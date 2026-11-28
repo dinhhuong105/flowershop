@@ -163,9 +163,17 @@ export type StoredImportRow = NormalizedRow & {
 
 /** Dữ liệu chạy tạm trên lô (payload JSON, gọn): chỉ lỗi đọc ban
  *  đầu + thời điểm bắt đầu + hạn giữ lô. Trạng thái từng hàng ở
- *  import_rows; ánh xạ ở mappingJson. */
+ *  import_rows; ánh xạ ở mappingJson.
+ *  Ngày 22 A4: lỗi DỮ LIỆU phát hiện lúc chuẩn hóa lại (giá sau hệ
+ *  số/làm tròn ra khỏi khoảng, tên/mô tả lỗi...) được tách riêng
+ *  thành dataErrors + dataErrorRowIds — chúng đã hiện ở bước 3
+ *  (xem trước) nên lúc chạy KHÔNG được đếm vào failed ("Lỗi khi
+ *  chạy") cũng không được liệt kê trong "Lỗi lúc chạy"; lỗi lúc
+ *  chạy chỉ dành cho lỗi hạ tầng (ảnh, trùng SKU, DB). */
 export type ImportRunPayload = {
   parseErrors: ParseError[];
+  dataErrors: ParseError[];
+  dataErrorRowIds: number[];
   runStartedAt: string | null;
   runLeaseUntil: string | null;
 };
@@ -185,6 +193,11 @@ export type ImportMappingJson = {
 export type ImportPayload = {
   rows: StoredImportRow[];
   errors: ParseError[];
+  // Ngày 22 A4: lỗi dữ liệu phát hiện lúc chuẩn hóa lại khi chạy
+  // (đã hiện ở bước 3) — hiện ở ô "Không nhập do lỗi dữ liệu",
+  // không đếm vào failed.
+  dataErrors: ParseError[];
+  dataErrorRowIds: number[];
   mapping: FieldMapping;
   mappingSaved: boolean;
   categoryMapping: Record<string, number | "skip">;
@@ -239,7 +252,7 @@ function emptyMappingJson(): ImportMappingJson {
 }
 
 function emptyRunPayload(): ImportRunPayload {
-  return { parseErrors: [], runStartedAt: null, runLeaseUntil: null };
+  return { parseErrors: [], dataErrors: [], dataErrorRowIds: [], runStartedAt: null, runLeaseUntil: null };
 }
 
 function parseMappingJson(value: unknown): ImportMappingJson {
@@ -295,8 +308,25 @@ function parseRunPayload(value: unknown): ImportRunPayload {
     : Array.isArray(v.errors)
       ? (v.errors as ParseError[])
       : [];
+  // Ngày 22 A4: lô cũ chưa có 2 trường này → mặc định rỗng.
+  const dataErrors = Array.isArray(v.dataErrors)
+    ? (v.dataErrors as ParseError[]).filter(
+        (e) =>
+          e !== null &&
+          typeof e === "object" &&
+          typeof (e as ParseError).line === "number" &&
+          typeof (e as ParseError).reason === "string",
+      )
+    : [];
+  const dataErrorRowIds = Array.isArray(v.dataErrorRowIds)
+    ? (v.dataErrorRowIds as unknown[]).filter(
+        (n): n is number => typeof n === "number" && Number.isInteger(n),
+      )
+    : [];
   return {
     parseErrors,
+    dataErrors,
+    dataErrorRowIds,
     runStartedAt:
       typeof v.runStartedAt === "string" ? v.runStartedAt : null,
     runLeaseUntil:
@@ -363,9 +393,14 @@ function toBatchView(row: BatchRowWithRows): ImportBatchView {
     };
   });
   const processed = rows.filter((r) => r.status !== "PENDING").length;
+  // Ngày 22 A4: hàng lỗi DỮ LIỆU lúc chuẩn hóa lại (dataErrorRowIds)
+  // không nằm trong "Lỗi lúc chạy" — danh sách này chỉ còn lỗi hạ
+  // tầng (ảnh, trùng SKU, DB) + hàng bỏ qua theo quy tắc.
+  const dataErrorRowIds = new Set(run.dataErrorRowIds);
   const runErrors: ImportPayload["runErrors"] = [];
   for (const r of rows) {
     if (r.status === "ERROR" || r.status === "SKIPPED") {
+      if (dataErrorRowIds.has(r.rowId)) continue;
       runErrors.push({
         line: r.line,
         reason: r.message ?? "",
@@ -404,6 +439,8 @@ function toBatchView(row: BatchRowWithRows): ImportBatchView {
     payload: {
       rows,
       errors: run.parseErrors,
+      dataErrors: run.dataErrors,
+      dataErrorRowIds: run.dataErrorRowIds,
       mapping: mapping.mapping,
       mappingSaved: mapping.mappingSaved,
       categoryMapping: mapping.categoryMapping,
@@ -1072,7 +1109,7 @@ function classifyRow(
     return { action: "error", reason: "giá phải là số nguyên (VND)" };
   }
   if (row.price < 1 || row.price > 1_000_000_000) {
-    return { action: "error", reason: "giá phải từ 1 đến 1.000.000.000 ₫" };
+    return { action: "error", reason: "Giá phải từ 1.000 ₫ đến 1.000.000.000 ₫" };
   }
   if (row.salePrice !== null && !Number.isInteger(row.salePrice)) {
     return { action: "error", reason: "giá khuyến mãi phải là số nguyên (VND)" };
@@ -1459,10 +1496,15 @@ export async function runImportChunk(batchId: number): Promise<RunChunkResult> {
   const payload = batch.payload;
   // Bộ đếm suy từ import_rows (đúng cả khi khối trước chết giữa
   // chừng mà chưa kịp cập nhật bộ đếm trên lô).
+  // Ngày 22 A4: hàng ERROR do lỗi DỮ LIỆU (đã liệt kê trong
+  // dataErrors) không đếm vào failed — chỉ lỗi hạ tầng mới đếm.
+  const dataErrorRowIds = new Set(payload.dataErrorRowIds);
   let created = payload.rows.filter((r) => r.status === "CREATED").length;
   let updated = payload.rows.filter((r) => r.status === "UPDATED").length;
   let skipped = payload.rows.filter((r) => r.status === "SKIPPED").length;
-  let errors = payload.rows.filter((r) => r.status === "ERROR").length;
+  let errors = payload.rows.filter(
+    (r) => r.status === "ERROR" && !dataErrorRowIds.has(r.rowId),
+  ).length;
   for (const r of payload.rows) {
     if (
       (r.status === "CREATED" || r.status === "UPDATED") &&
@@ -1483,12 +1525,23 @@ export async function runImportChunk(batchId: number): Promise<RunChunkResult> {
   }
 
   // Dòng lỗi lúc chuẩn hóa lại: ghi ERROR luôn để không kẹt lô.
+  // Ngày 22 A4: đây là lỗi DỮ LIỆU (đã hiện ở bước 3) — ghi vào
+  // dataErrors (ô "Không nhập do lỗi dữ liệu"), KHÔNG đếm vào
+  // failed và không liệt kê trong "Lỗi lúc chạy". Gộp với dataErrors
+  // đã có từ khối trước (khối sau chạy lại vẫn chuẩn hóa lại toàn
+  // bộ, nhưng hàng đã ERROR thì markRowTerminal không nhận lại nên
+  // không trùng).
   const { valid, errors: renormErrors } = renormalizeRows(batch);
+  const mergedDataErrors: ParseError[] = [...payload.dataErrors];
+  const mergedDataErrorRowIds: number[] = [...payload.dataErrorRowIds];
   for (const e of renormErrors) {
     const claimed = await markRowTerminal(db, e.rowId, "ERROR", e.reason, null);
     if (claimed) {
-      errors += 1;
       processed += 1;
+      if (!mergedDataErrorRowIds.includes(e.rowId)) {
+        mergedDataErrorRowIds.push(e.rowId);
+        mergedDataErrors.push({ line: e.line, reason: e.reason });
+      }
     }
   }
 
@@ -1634,6 +1687,8 @@ export async function runImportChunk(batchId: number): Promise<RunChunkResult> {
   const done = processed >= batch.rowsTotal;
   const runPayload: ImportRunPayload = {
     parseErrors: payload.errors,
+    dataErrors: mergedDataErrors,
+    dataErrorRowIds: mergedDataErrorRowIds,
     runStartedAt: payload.runStartedAt ?? new Date(startedAt).toISOString(),
     runLeaseUntil: null,
   };
@@ -1689,6 +1744,8 @@ export async function cancelImportBatch(
         finishedAt: null,
         payload: {
           parseErrors: batch.payload.errors,
+          dataErrors: batch.payload.dataErrors,
+          dataErrorRowIds: batch.payload.dataErrorRowIds,
           runStartedAt: batch.payload.runStartedAt,
           runLeaseUntil: null,
         } as unknown as object,

@@ -1,13 +1,15 @@
 // Nút Duyệt/Từ chối cho sản phẩm đang chờ duyệt, đặt trên trang
 // sửa sản phẩm (Ngày 21 A5). Duyệt lẻ MẶC ĐỊNH KHÔNG hiện (phải
 // tick "Hiện luôn" mới bán ngay); cả duyệt và từ chối đều có xác
-// nhận kèm số lượng. Từ chối = xóa (ghi nhật ký). Sau khi xong,
+// nhận kèm số lượng (Ngày 22 A1: hộp của ứng dụng, thay hộp thoại
+// gốc của trình duyệt). Từ chối = xóa (ghi nhật ký). Sau khi xong,
 // quay về danh sách sản phẩm.
 
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import {
   approveImportedAction,
   rejectImportedAction,
@@ -31,6 +33,10 @@ export default function ProductReviewActions({
     { ok: false, error: null, message: null },
   );
   const lastHandled = useRef<ImportActionState | null>(null);
+  const approveDialogRef = useRef<HTMLDialogElement | null>(null);
+  const rejectDialogRef = useRef<HTMLDialogElement | null>(null);
+  const approveFormRef = useRef<HTMLFormElement | null>(null);
+  const rejectFormRef = useRef<HTMLFormElement | null>(null);
 
   useEffect(() => {
     const done = approveState.ok ? approveState : rejectState.ok ? rejectState : null;
@@ -52,16 +58,8 @@ export default function ProductReviewActions({
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <form
+          ref={approveFormRef}
           action={approveDispatch}
-          onSubmit={(e) => {
-            if (
-              !window.confirm(
-                "Duyệt 1 sản phẩm này? Sản phẩm sẽ hết trạng thái chờ duyệt.",
-              )
-            ) {
-              e.preventDefault();
-            }
-          }}
           className="flex flex-wrap items-center gap-2"
         >
           <input type="hidden" name="ids" value={productId} />
@@ -70,31 +68,40 @@ export default function ProductReviewActions({
             Hiện luôn
           </label>
           <button
-            type="submit"
+            type="button"
+            onClick={() => approveDialogRef.current?.showModal()}
             className="flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-bold text-white transition-opacity hover:opacity-90"
           >
             Duyệt
           </button>
+          <ConfirmDialog
+            dialogRef={approveDialogRef}
+            title="Duyệt 1 sản phẩm này?"
+            message="Sản phẩm sẽ hết trạng thái chờ duyệt."
+            confirmLabel="Duyệt"
+            onConfirm={() => approveFormRef.current?.requestSubmit()}
+          />
         </form>
         <form
+          ref={rejectFormRef}
           action={rejectDispatch}
-          onSubmit={(e) => {
-            if (
-              !window.confirm(
-                "Từ chối (xóa) sản phẩm này? Sản phẩm sẽ bị xóa khỏi kho và ghi vào nhật ký.",
-              )
-            ) {
-              e.preventDefault();
-            }
-          }}
         >
           <input type="hidden" name="id" value={productId} />
           <button
-            type="submit"
+            type="button"
+            onClick={() => rejectDialogRef.current?.showModal()}
             className="flex min-h-11 items-center justify-center rounded-lg border border-danger bg-white px-4 text-sm font-bold text-danger transition-colors hover:bg-danger/5"
           >
             Từ chối
           </button>
+          <ConfirmDialog
+            dialogRef={rejectDialogRef}
+            title="Từ chối (xóa) sản phẩm này?"
+            message="Sản phẩm sẽ bị xóa khỏi kho và ghi vào nhật ký."
+            confirmLabel="Từ chối"
+            danger
+            onConfirm={() => rejectFormRef.current?.requestSubmit()}
+          />
         </form>
       </div>
       {error ? (

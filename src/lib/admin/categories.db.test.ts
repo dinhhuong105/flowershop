@@ -58,6 +58,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Danh Mục",
       slug: TEST_SLUG,
       sortOrder: 99,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,
@@ -78,6 +79,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Trùng",
       slug: TEST_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,
@@ -100,6 +102,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Đã Sửa",
       slug: TEST_SLUG_2,
       sortOrder: 5,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,
@@ -187,6 +190,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Cha",
       slug: CHA_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,
@@ -199,6 +203,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Con",
       slug: CON_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: chaId,
@@ -246,6 +251,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Cha",
       slug: CHA_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,
@@ -257,6 +263,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Con",
       slug: CON_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: chaId,
@@ -268,6 +275,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Cháu",
       slug: CON2_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: conId,
@@ -280,6 +288,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Cha",
       slug: CHA_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: chaId,
@@ -292,6 +301,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Khác",
       slug: CON2_SLUG,
       sortOrder: 2,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,
@@ -303,6 +313,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Cha",
       slug: CHA_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: otherId,
@@ -320,6 +331,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Cha",
       slug: CHA_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,
@@ -331,6 +343,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Con",
       slug: CON_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: chaId,
@@ -354,6 +367,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Cha",
       slug: CHA_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,
@@ -365,6 +379,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Con",
       slug: CON_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: chaId,
@@ -388,12 +403,82 @@ describe("admin categories (DB)", () => {
     await cleanupTree();
   });
 
+  it("A6 (Ngày 22): tạo/sửa mô tả danh mục + ghi nhật ký, trang danh mục đọc được mô tả", async () => {
+    await cleanupTestCategories();
+    const created = await createAdminCategory({
+      name: "DB Test Mô Tả",
+      slug: TEST_SLUG,
+      sortOrder: 1,
+      description: "Mô tả thử cho danh mục.",
+      seoTitle: "",
+      seoDescription: "",
+      parentId: null,
+      coverImage: null,
+      isFeatured: false,
+    });
+    assert.ok(!("conflict" in created), "không được trùng slug");
+    const catId = (created as { id: number }).id;
+    assert.equal((await getAdminCategory(catId))?.description, "Mô tả thử cho danh mục.");
+    // Trang danh mục dùng description làm dòng phụ.
+    const pageData = await getCategoryPage(TEST_SLUG, {
+      dip: null,
+      gia: null,
+      sx: null,
+      trang: 1,
+    });
+    assert.ok(pageData, "trang danh mục thử phải đọc được");
+    assert.equal(pageData.category.description, "Mô tả thử cho danh mục.");
+    // Sửa mô tả → ghi nhật ký category:<id>.description.
+    const updated = await updateAdminCategory(catId, {
+      name: "DB Test Mô Tả",
+      slug: TEST_SLUG,
+      sortOrder: 1,
+      description: "Mô tả đã sửa.",
+      seoTitle: "",
+      seoDescription: "",
+      parentId: null,
+      coverImage: null,
+      isFeatured: false,
+    });
+    assert.ok(updated !== null && !("conflict" in updated), "sửa phải thành công");
+    assert.equal((await getAdminCategory(catId))?.description, "Mô tả đã sửa.");
+    const audit = await db.settingsAudit.findFirst({
+      where: { key: `category:${catId}.description` },
+      select: { oldValue: true, newValue: true },
+    });
+    assert.ok(audit, "phải ghi nhật ký description");
+    assert.equal(audit.oldValue, "Mô tả thử cho danh mục.");
+    assert.equal(audit.newValue, "Mô tả đã sửa.");
+    // Xóa mô tả → null, trang không còn dòng phụ.
+    await updateAdminCategory(catId, {
+      name: "DB Test Mô Tả",
+      slug: TEST_SLUG,
+      sortOrder: 1,
+      description: null,
+      seoTitle: "",
+      seoDescription: "",
+      parentId: null,
+      coverImage: null,
+      isFeatured: false,
+    });
+    assert.equal((await getAdminCategory(catId))?.description, null);
+    const pageData2 = await getCategoryPage(TEST_SLUG, {
+      dip: null,
+      gia: null,
+      sx: null,
+      trang: 1,
+    });
+    assert.equal(pageData2?.category.description, null);
+    await cleanupTestCategories();
+  });
+
   it("B1: công tắc Nổi bật — đổi isFeatured + ghi nhật ký, Hoàn tác về giá trị cũ", async () => {
     await cleanupTree();
     const cha = await createAdminCategory({
       name: "DB Test Cha",
       slug: CHA_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,
@@ -423,6 +508,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Cha",
       slug: CHA_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,
@@ -434,6 +520,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test Con",
       slug: CON_SLUG,
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: chaId,
@@ -478,6 +565,7 @@ describe("admin categories (DB)", () => {
       name: "DB Test B4",
       slug: "dbtst-b4-cha",
       sortOrder: 1,
+      description: null,
       seoTitle: "",
       seoDescription: "",
       parentId: null,

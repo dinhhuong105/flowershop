@@ -27,7 +27,7 @@ export default async function AdminNewCategoryModal() {
         onSuccess="back"
         siteName={settings.siteName}
         parentOptions={parentOptions}
-        initial={{ name: "", slug: "", sortOrder: "0", seoTitle: "", seoDescription: "", parentId: "", coverImage: "", isFeatured: false }}
+        initial={{ name: "", slug: "", sortOrder: "0", description: "", seoTitle: "", seoDescription: "", parentId: "", coverImage: "", isFeatured: false }}
       />
     </ProductModal>
   );

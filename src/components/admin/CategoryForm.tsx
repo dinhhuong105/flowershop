@@ -30,6 +30,8 @@ export type CategoryFormInitial = {
   name: string;
   slug: string;
   sortOrder: string;
+  // Mô tả (Ngày 22 A6).
+  description: string;
   seoTitle: string;
   seoDescription: string;
   // Cây cha–con một cấp (Ngày 21 B1): "" = cấp 1 (không cha).
@@ -87,6 +89,10 @@ export default function CategoryForm({
   const slugRef = useRef<HTMLInputElement | null>(null);
   const slugTouchedRef = useRef(false);
   const [slugValue, setSlugValue] = useState(saved?.slug ?? initial.slug);
+  // Mô tả (Ngày 22 A6): đếm ký tự khi gõ (tối đa 300).
+  const [descriptionValue, setDescriptionValue] = useState(
+    saved?.description ?? initial.description,
+  );
   // Tên hiện tại để xem trước SEO (theo dõi khi gõ — xem SeoFieldsSection).
   const [nameValue, setNameValue] = useState(saved?.name ?? initial.name);
   // Ảnh đại diện (Ngày 21 B1): URL đã tải lên qua /api/admin/upload
@@ -207,6 +213,28 @@ export default function CategoryForm({
               Đổi đường dẫn sẽ làm link cũ của trang danh mục báo 404.
             </p>
           ) : null}
+        </div>
+
+        <div>
+          <label htmlFor="cf-description" className={labelClass}>
+            Mô tả
+          </label>
+          <textarea
+            id="cf-description"
+            name="description"
+            rows={3}
+            maxLength={300}
+            value={descriptionValue}
+            onChange={(e) => setDescriptionValue(e.target.value)}
+            aria-invalid={err("description") ? true : undefined}
+            aria-describedby={err("description") ? "description-error" : "cf-description-count"}
+            className={inputClass}
+            placeholder="Mô tả ngắn hiện dưới tiêu đề trang danh mục"
+          />
+          <p id="cf-description-count" className="mt-1 text-sm text-slate-500">
+            {descriptionValue.length}/300 ký tự — để trống thì trang danh mục không hiện mô tả.
+          </p>
+          {fieldError("description")}
         </div>
 
         <div>

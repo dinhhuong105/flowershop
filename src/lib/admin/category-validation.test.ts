@@ -7,12 +7,14 @@ import {
 } from "./category-validation";
 
 // Input hợp lệ tối thiểu (Ngày 21 B1: parentId "" = cấp 1,
-// coverImage "" = không ảnh, isFeatured "false" = không nổi bật).
+// coverImage "" = không ảnh, isFeatured "false" = không nổi bật;
+// Ngày 22 A6: description "" = không mô tả).
 function base(overrides: Partial<CategoryFormInput> = {}): CategoryFormInput {
   return {
     name: "Hoa Đẹp",
     slug: "hoa-dep",
     sortOrder: "1",
+    description: "",
     seoTitle: "",
     seoDescription: "",
     parentId: "",
@@ -137,5 +139,20 @@ describe("validateCategoryForm", () => {
     assert.equal(validateCategoryForm(base({ isFeatured: "on" })).values?.isFeatured, true);
     assert.equal(validateCategoryForm(base({ isFeatured: "false" })).values?.isFeatured, false);
     assert.equal(validateCategoryForm(base({ isFeatured: "" })).values?.isFeatured, false);
+  });
+
+  it("mô tả (Ngày 22 A6): rỗng → null; ≤ 300 ký tự → nhận; 301 → lỗi", () => {
+    assert.equal(validateCategoryForm(base({ description: "" })).values?.description, null);
+    assert.equal(
+      validateCategoryForm(base({ description: "Mô tả ngắn." })).values?.description,
+      "Mô tả ngắn.",
+    );
+    assert.equal(
+      validateCategoryForm(base({ description: "x".repeat(300) })).values?.description,
+      "x".repeat(300),
+    );
+    const over = validateCategoryForm(base({ description: "x".repeat(301) }));
+    assert.equal(over.values, null);
+    assert.equal(over.errors.description, "Mô tả danh mục tối đa 300 ký tự.");
   });
 });

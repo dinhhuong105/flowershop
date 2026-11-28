@@ -187,7 +187,7 @@ export function validateProductCore(input: ProductCoreInput): ProductCoreErrors 
     if (input.price === null || !Number.isInteger(input.price)) {
       errors.price = "Giá phải là số nguyên (VND).";
     } else if (input.price < MIN_PRODUCT_PRICE || input.price > MAX_PRODUCT_PRICE) {
-      errors.price = "Giá phải từ 1.000 đến 1.000.000.000 ₫.";
+      errors.price = "Giá phải từ 1.000 ₫ đến 1.000.000.000 ₫";
     }
     if (input.salePriceInvalid) {
       errors.salePrice = "Giá khuyến mãi phải là số nguyên (VND).";

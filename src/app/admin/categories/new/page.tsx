@@ -31,7 +31,7 @@ export default async function AdminNewCategoryPage() {
           onSuccess="list"
           siteName={settings.siteName}
           parentOptions={parentOptions}
-          initial={{ name: "", slug: "", sortOrder: "0", seoTitle: "", seoDescription: "", parentId: "", coverImage: "", isFeatured: false }}
+          initial={{ name: "", slug: "", sortOrder: "0", description: "", seoTitle: "", seoDescription: "", parentId: "", coverImage: "", isFeatured: false }}
         />
       </div>
     </div>

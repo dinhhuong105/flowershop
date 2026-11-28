@@ -36,6 +36,8 @@ export type AdminCategoryDetail = {
   name: string;
   slug: string;
   sortOrder: number;
+  // Mô tả (Ngày 22 A6).
+  description: string | null;
   productCount: number;
   seoTitle: string;
   seoDescription: string;
@@ -134,6 +136,7 @@ export async function getAdminCategory(id: number): Promise<AdminCategoryDetail 
       name: true,
       slug: true,
       sortOrder: true,
+      description: true,
       seoTitle: true,
       seoDescription: true,
       parentId: true,
@@ -148,6 +151,7 @@ export async function getAdminCategory(id: number): Promise<AdminCategoryDetail 
     name: row.name,
     slug: row.slug,
     sortOrder: row.sortOrder,
+    description: row.description,
     productCount: row._count.products,
     seoTitle: row.seoTitle,
     seoDescription: row.seoDescription,
@@ -250,6 +254,7 @@ export async function createAdminCategory(
         name: values.name,
         slug: values.slug,
         sortOrder: values.sortOrder,
+        description: values.description,
         seoTitle: values.seoTitle,
         seoDescription: values.seoDescription,
         parentId: values.parentId,
@@ -301,6 +306,8 @@ export async function updateAdminCategory(
     { field: "name", oldValue: existing.name, newValue: values.name },
     { field: "slug", oldValue: existing.slug, newValue: values.slug },
     { field: "sortOrder", oldValue: existing.sortOrder, newValue: values.sortOrder },
+    // Nhật ký mô tả (Ngày 22 A6).
+    { field: "description", oldValue: existing.description, newValue: values.description },
     { field: "seoTitle", oldValue: existing.seoTitle, newValue: values.seoTitle },
     { field: "seoDescription", oldValue: existing.seoDescription, newValue: values.seoDescription },
     // Nhật ký parentId/coverImage/isFeatured (Ngày 21 B1).
@@ -319,6 +326,7 @@ export async function updateAdminCategory(
         name: values.name,
         slug: values.slug,
         sortOrder: values.sortOrder,
+        description: values.description,
         seoTitle: values.seoTitle,
         seoDescription: values.seoDescription,
         parentId: values.parentId,

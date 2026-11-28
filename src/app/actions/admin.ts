@@ -230,6 +230,7 @@ function categoryFormDataToInput(formData: FormData): CategoryFormInput {
     name: get("name"),
     slug: get("slug"),
     sortOrder: get("sortOrder"),
+    description: get("description"),
     seoTitle: get("seoTitle"),
     seoDescription: get("seoDescription"),
     parentId: get("parentId"),

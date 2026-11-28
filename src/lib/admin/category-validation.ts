@@ -20,11 +20,17 @@ import {
 // nâng giới hạn tên SẢN PHẨM lên 160, danh mục không đổi).
 export const MAX_CATEGORY_NAME_LENGTH = 120;
 
+// Mô tả danh mục (Ngày 22 A6): văn bản thuần, tối đa 300 ký tự,
+// rỗng = không có mô tả (trang danh mục không hiện câu tự sinh).
+export const MAX_CATEGORY_DESCRIPTION_LENGTH = 300;
+
 // Dữ liệu thô từ FormData (mọi trường đều là chuỗi).
 export type CategoryFormInput = {
   name: string;
   slug: string;
   sortOrder: string;
+  // Mô tả (Ngày 22 A6): văn bản thuần ≤ 300 ký tự, rỗng = không có.
+  description: string;
   // SEO riêng (Ngày 14 D1): rỗng = dùng tên/mô tả như hiện nay.
   seoTitle: string;
   seoDescription: string;
@@ -41,6 +47,7 @@ export type CategoryFormValues = {
   name: string;
   slug: string;
   sortOrder: number;
+  description: string | null;
   seoTitle: string;
   seoDescription: string;
   parentId: number | null;
@@ -53,6 +60,7 @@ export type CategoryFormErrors = Partial<
     | "name"
     | "slug"
     | "sortOrder"
+    | "description"
     | "seoTitle"
     | "seoDescription"
     | "parentId"
@@ -98,6 +106,12 @@ export function validateCategoryForm(input: CategoryFormInput): {
     errors.sortOrder = "Thứ tự sắp xếp phải là số nguyên.";
   } else if (sortOrder < MIN_PRODUCT_SORT_ORDER || sortOrder > MAX_PRODUCT_SORT_ORDER) {
     errors.sortOrder = "Thứ tự sắp xếp phải từ 0 đến 9999.";
+  }
+
+  // Mô tả (Ngày 22 A6): văn bản thuần, tối đa 300 ký tự.
+  const description = input.description.trim();
+  if (description.length > MAX_CATEGORY_DESCRIPTION_LENGTH) {
+    errors.description = "Mô tả danh mục tối đa 300 ký tự.";
   }
 
   // SEO riêng (Ngày 14 D1): cho phép rỗng, tối đa 120/160 ký tự.
@@ -148,6 +162,7 @@ export function validateCategoryForm(input: CategoryFormInput): {
       name,
       slug,
       sortOrder: sortOrder as number,
+      description: description === "" ? null : description,
       seoTitle,
       seoDescription,
       parentId,

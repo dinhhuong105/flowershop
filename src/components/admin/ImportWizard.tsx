@@ -11,6 +11,7 @@
 "use client";
 
 import Link from "next/link";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { formatVND } from "@/lib/format";
 import type {
@@ -118,6 +119,14 @@ export default function ImportWizard({
   } | null>(null);
   const stopRef = useRef(false);
   const [undoMessage, setUndoMessage] = useState<string | null>(null);
+  // Ngày 22 A1/A2: hộp xác nhận hoàn tác của ứng dụng (thay hộp
+  // thoại gốc của trình duyệt) + sau khi hoàn tác xong thì tải lại lô để
+  // trạng thái "Đã hoàn tác" hiện ngay, nút biến mất không cần tải
+  // lại trang (batchRef để effect chỉ phụ thuộc undoState).
+  const undoDialogRef = useRef<HTMLDialogElement | null>(null);
+  const undoFormRef = useRef<HTMLFormElement | null>(null);
+  const batchRef = useRef(batch);
+  batchRef.current = batch;
 
   // Bước 1.
   const [startState, startDispatch] = useActionState<ImportStartState, FormData>(
@@ -327,6 +336,10 @@ export default function ImportWizard({
     if (!batch) return;
     stopRef.current = true;
     await cancelImportAction(batch.id);
+    // Ngày 22 A2: hủy giữa chừng cũng tải lại lô (trạng thái về
+    // "Chờ xử lý") theo cùng đường làm mới sau khi chạy xong.
+    const fresh = await getImportBatchForPage(batch.id).catch(() => null);
+    if (fresh) setBatch(fresh);
   }
 
   // Bước 6: hoàn tác.
@@ -335,7 +348,20 @@ export default function ImportWizard({
     { ok: false, error: null, message: null },
   );
   useEffect(() => {
-    if (undoState.ok && undoState.message) setUndoMessage(undoState.message);
+    if (!undoState.ok) return;
+    if (undoState.message) setUndoMessage(undoState.message);
+    // Ngày 22 A2: tải lại lô để trạng thái "Đã hoàn tác" hiện ngay
+    // và nút "Hoàn tác lô" biến mất không cần tải lại trang.
+    const id = batchRef.current?.id;
+    if (id !== undefined && id !== null) {
+      getImportBatchForPage(id)
+        .then((fresh) => {
+          if (fresh) setBatch(fresh);
+        })
+        .catch(() => {
+          // Lỗi tải lại không chặn thông báo hoàn tác đã hiện.
+        });
+    }
   }, [undoState]);
 
   const steps = ["Nguồn", "Ánh xạ", "Xem trước", "Xác nhận", "Chạy", "Kết quả"];
@@ -491,7 +517,7 @@ export default function ImportWizard({
           </div>
           <div>
             <h3 className="text-sm font-semibold">Tùy chọn giá</h3>
-            <p className="text-sm text-slate-500">Hệ số nhân áp lên giá và giá khuyến mãi trước khi làm tròn; giá sau chuyển đổi phải là số nguyên VND từ 1 đến 1.000.000.000 ₫, giá khuyến mãi nhỏ hơn giá gốc.</p>
+            <p className="text-sm text-slate-500">Hệ số nhân áp lên giá và giá khuyến mãi trước khi làm tròn; giá sau chuyển đổi phải từ 1.000 ₫ đến 1.000.000.000 ₫, giá khuyến mãi nhỏ hơn giá gốc.</p>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="map-multiplier" className="block text-sm font-semibold">Hệ số nhân (0,1–10)</label>
@@ -701,7 +727,7 @@ export default function ImportWizard({
             <div className="rounded-lg bg-green-50 px-3 py-2"><dt className="text-xs text-green-700">Tạo mới</dt><dd className="text-lg font-bold text-green-800">{batch.created}</dd></div>
             <div className="rounded-lg bg-blue-50 px-3 py-2"><dt className="text-xs text-blue-700">Cập nhật</dt><dd className="text-lg font-bold text-blue-800">{batch.updated}</dd></div>
             <div className="rounded-lg bg-amber-50 px-3 py-2"><dt className="text-xs text-amber-700">Bỏ qua</dt><dd className="text-lg font-bold text-amber-800">{batch.skipped}</dd></div>
-            <div className="rounded-lg bg-red-50 px-3 py-2"><dt className="text-xs text-red-700">Không nhập do lỗi dữ liệu</dt><dd className="text-lg font-bold text-red-800">{batch.payload.errors.length}</dd></div>
+            <div className="rounded-lg bg-red-50 px-3 py-2"><dt className="text-xs text-red-700">Không nhập do lỗi dữ liệu</dt><dd className="text-lg font-bold text-red-800">{batch.payload.errors.length + batch.payload.dataErrors.length}</dd></div>
             <div className="rounded-lg bg-red-50 px-3 py-2"><dt className="text-xs text-red-700">Lỗi khi chạy</dt><dd className="text-lg font-bold text-red-800">{batch.failed}</dd></div>
           </dl>
           <p className="text-sm text-slate-600">
@@ -709,17 +735,20 @@ export default function ImportWizard({
             {` · Tổng lỗi: ${importBatchErrorTotal(batch)}`}
             {batch.notes ? ` · ${batch.notes}` : ""}
           </p>
-          {batch.payload.errors.length > 0 && (
+          {/* Ngày 22 A4: lỗi dữ liệu gồm lỗi đọc ban đầu + lỗi phát
+              hiện lúc chuẩn hóa lại khi chạy (đã hiện ở bước 3) —
+              gộp chung một danh sách, không nằm trong "Lỗi lúc chạy". */}
+          {batch.payload.errors.length + batch.payload.dataErrors.length > 0 && (
             <div>
-              <h3 className="text-sm font-semibold">Lỗi đọc dữ liệu ban đầu (tối đa 50 dòng)</h3>
+              <h3 className="text-sm font-semibold">Lỗi dữ liệu (tối đa 50 dòng)</h3>
               <ul className="mt-1 max-h-60 space-y-1 overflow-auto rounded-lg bg-red-50 p-3 text-sm">
-                {batch.payload.errors.slice(0, 50).map((e, i) => (
+                {[...batch.payload.errors, ...batch.payload.dataErrors].slice(0, 50).map((e, i) => (
                   <li key={i}>Dòng {e.line}: {e.reason}</li>
                 ))}
               </ul>
               <button
                 type="button"
-                onClick={() => downloadErrorsCsv(`loi-doc-lo-${batch.id}.csv`, batch.payload.errors)}
+                onClick={() => downloadErrorsCsv(`loi-doc-lo-${batch.id}.csv`, [...batch.payload.errors, ...batch.payload.dataErrors])}
                 className="mt-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold hover:bg-slate-50"
               >
                 Tải CSV lỗi đọc
@@ -751,7 +780,7 @@ export default function ImportWizard({
               Xem hàng chờ duyệt
             </Link>
             {batch.status === "DONE" && (
-              <form action={undoDispatch} className="inline-flex flex-wrap items-center gap-2">
+              <form ref={undoFormRef} action={undoDispatch} className="inline-flex flex-wrap items-center gap-2">
                 <input type="hidden" name="batchId" value={batch.id} />
                 {totpEnabled && (
                   <input
@@ -766,16 +795,20 @@ export default function ImportWizard({
                   />
                 )}
                 <button
-                  type="submit"
+                  type="button"
                   className="rounded-lg border border-danger px-4 py-2 text-sm font-bold text-danger hover:bg-danger/5"
-                  onClick={(e) => {
-                    if (!window.confirm("Hoàn tác lô này? Mọi sản phẩm của lô còn chờ duyệt (chưa có đơn) sẽ bị xóa. Bản ghi lô vẫn còn để đối chiếu.")) {
-                      e.preventDefault();
-                    }
-                  }}
+                  onClick={() => undoDialogRef.current?.showModal()}
                 >
                   Hoàn tác lô
                 </button>
+                <ConfirmDialog
+                  dialogRef={undoDialogRef}
+                  title="Hoàn tác lô này?"
+                  message="Mọi sản phẩm của lô còn chờ duyệt (chưa có đơn) sẽ bị xóa. Bản ghi lô vẫn còn để đối chiếu."
+                  confirmLabel="Hoàn tác lô"
+                  danger
+                  onConfirm={() => undoFormRef.current?.requestSubmit()}
+                />
               </form>
             )}
             {undoState.error && (

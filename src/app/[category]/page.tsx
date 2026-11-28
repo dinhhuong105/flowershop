@@ -5,7 +5,6 @@ import Link from "next/link";
 import { PAGE_SIZE } from "@/config/catalog";
 import { getCategoryPage } from "@/lib/catalog";
 import { hasActiveFilter, parseCatalogParams } from "@/lib/catalog-params";
-import { CATEGORY_DESCRIPTIONS } from "@/lib/category-descriptions";
 import { getCachedPublishedPageBySlug } from "@/lib/pages-cache";
 import { getSettings } from "@/lib/settings-cache";
 import { renderMarkdown } from "@/lib/markdown";
@@ -69,9 +68,13 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   // không thì như hiện nay. Chỉ thêm openGraph khi có SEO riêng —
   // không thì <head> phải y hệt baseline (og:title mặc định của
   // layout, không tự ghi đè).
+  // Ngày 22 A6: meta description mặc định = mô tả danh mục (cột
+  // description, đã backfill đúng chữ CATEGORY_DESCRIPTIONS cũ cho
+  // 4 danh mục hiện hữu nên <head> của chúng không đổi); cả hai
+  // trống thì dùng mô tả mặc định của shop, KHÔNG tự sinh câu mẫu.
+  const settings = await getSettings();
   const defaultDescription =
-    CATEGORY_DESCRIPTIONS[slug] ??
-    `Mua ${category.name.toLowerCase()} tươi đẹp, giao tận nơi trong ngày.`;
+    category.description ?? settings.defaultDescription;
   const hasSeo = category.seoTitle !== "" || category.seoDescription !== "";
   const title = category.seoTitle !== "" ? category.seoTitle : category.name;
   const description =
@@ -84,7 +87,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     ...(hasSeo
       ? {
           openGraph: {
-            title: `${title} | ${(await getSettings()).siteName}`,
+            title: `${title} | ${settings.siteName}`,
             description,
             type: "website",
             locale: "vi_VN",
@@ -191,10 +194,14 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         <div className="shell relative py-10 sm:py-12">
           <Breadcrumb categoryName={category.name} tone="dark" />
           <h1 className="mt-4 text-white">{category.name}</h1>
-          <p className="mt-2 max-w-2xl text-base text-white/85">
-            {CATEGORY_DESCRIPTIONS[slug] ??
-              `Mua ${category.name.toLowerCase()} tươi đẹp, giao tận nơi trong ngày.`}
-          </p>
+          {/* Ngày 22 A6: chỉ hiện mô tả khi danh mục có mô tả thật;
+              cả description lẫn seoDescription trống thì KHÔNG hiện
+              câu mẫu tự sinh. */}
+          {category.description ? (
+            <p className="mt-2 max-w-2xl text-base text-white/85">
+              {category.description}
+            </p>
+          ) : null}
         </div>
       </section>
       <div className="shell pb-12">

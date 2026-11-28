@@ -5,9 +5,12 @@ import { getDisplayPrice } from "@/lib/pricing";
 import { buyNow } from "@/app/actions/cart";
 import { asFormAction } from "@/lib/form-action";
 import type { FeaturedProduct } from "@/lib/queries";
+import { getHoverImage, getProductBadges } from "@/lib/product-card";
 import QuickViewButton from "./QuickViewButton";
 
-// Thẻ sản phẩm (Ngày 4, theo M12/M14 + mục 3.3 phụ lục; Ngày 21 B3).
+// Thẻ sản phẩm (Ngày 4, theo M12/M14 + mục 3.3 phụ lục; Ngày 21 B3;
+// Ngày 22 A3/A5: ảnh hover + huy hiệu tách thành hàm thuần ở
+// lib/product-card.ts để test đơn vị).
 //
 // Bố cục: ảnh 4/5 (hover zoom 1.06, 400ms — CSS .product-card trong
 // globals.css), ảnh thứ hai hiện khi rê chuột nếu SP có ≥ 2 ảnh
@@ -15,7 +18,8 @@ import QuickViewButton from "./QuickViewButton";
 // tối đa 2: "-{n}%" từ giá/KM, "Mới" nếu tạo trong 14 ngày, "Hết
 // hàng" khi inStock = false — thứ tự ưu tiên: Hết hàng, -X%, Mới
 // ("Giao nhanh" đã bỏ, không nằm trong danh sách huy hiệu của đặc tả
-// Ngày 21 B3); tên danh mục, tên sản phẩm (tối đa 2 dòng), giá; hàng
+// Ngày 21 B3); màu Ngày 22 A5: giảm giá đỏ, Mới xanh lá, Hết hàng
+// xám đậm; tên danh mục, tên sản phẩm (tối đa 2 dòng), giá; hàng
 // nút "Xem chi tiết" + "Mua ngay". Tên sản phẩm là stretched link
 // (lớp .stretched-link phủ toàn thẻ): bấm vào đâu trên thẻ cũng vào
 // trang chi tiết, TRỪ hai nút (hai nút nằm trên lớp phủ nhờ relative
@@ -44,18 +48,15 @@ export default function ProductCard({
 }) {
   const price = getDisplayPrice(product);
   const image = product.images[0] ?? "/images/placeholder.svg";
-  const secondImage = product.images[1] ?? null;
+  const secondImage = getHoverImage(product.images);
   const detailHref = `/${product.categorySlug}/${product.slug}`;
-  // Huy hiệu (Ngày 21 B3): chỉ 3 loại từ dữ liệu thật, tối đa 2,
-  // ưu tiên Hết hàng → -X% → Mới.
-  const isNew =
-    Date.now() - new Date(product.createdAt).getTime() <= 14 * 24 * 60 * 60 * 1000;
-  const badges: Array<{ key: string; label: string }> = [];
-  if (!product.inStock) badges.push({ key: "het-hang", label: "Hết hàng" });
-  if (price.discountPercent !== null) {
-    badges.push({ key: "giam", label: `-${price.discountPercent}%` });
-  }
-  if (badges.length < 2 && isNew) badges.push({ key: "moi", label: "Mới" });
+  // Huy hiệu (Ngày 21 B3, màu Ngày 22 A5): chỉ 3 loại từ dữ liệu
+  // thật, tối đa 2, ưu tiên Hết hàng → -X% → Mới.
+  const badges = getProductBadges({
+    inStock: product.inStock,
+    discountPercent: price.discountPercent,
+    createdAt: product.createdAt,
+  });
   return (
     <article
       data-testid={testId}
@@ -88,7 +89,7 @@ export default function ProductCard({
             {badges.map((b) => (
               <span
                 key={b.key}
-                className="rounded-[2px] bg-danger px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white"
+                className={`rounded-[2px] px-2 py-1 text-[11px] font-bold uppercase tracking-wide ${b.className}`}
               >
                 {b.label}
               </span>

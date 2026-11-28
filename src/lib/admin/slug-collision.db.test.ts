@@ -33,7 +33,7 @@ const SEED_PAGE_SLUG = "gioi-thieu"; // trang seed (nháp)
 const TEST_PAGE_SLUG = "trang-va-cham-test";
 
 function categoryValues(slug: string) {
-  return { name: `Danh mục ${slug}`, slug, sortOrder: 99, seoTitle: "", seoDescription: "", parentId: null, coverImage: null, isFeatured: false };
+  return { name: `Danh mục ${slug}`, slug, sortOrder: 99, description: null, seoTitle: "", seoDescription: "", parentId: null, coverImage: null, isFeatured: false };
 }
 
 describe("va chạm slug danh mục ↔ trang tĩnh (Ngày 15 B1)", () => {

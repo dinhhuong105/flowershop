@@ -18,4 +18,17 @@ describe("importBatchErrorTotal (Ngày 21 A3a)", () => {
     ];
     assert.equal(importBatchErrorTotal({ failed: 3, payload: { errors } }), 5);
   });
+  it("Ngày 22 A4: 1 lỗi dữ liệu lúc chạy + 1 lỗi chạy → tổng 2, không trùng đếm", () => {
+    const errors = [{ line: 2, reason: "giá không phải số" }];
+    const dataErrors = [{ line: 7, reason: "Giá phải từ 1.000 ₫ đến 1.000.000.000 ₫" }];
+    assert.equal(
+      importBatchErrorTotal({ failed: 1, payload: { errors, dataErrors } }),
+      3,
+    );
+    // Lỗi dữ liệu không có trong failed thì tổng vẫn đúng.
+    assert.equal(
+      importBatchErrorTotal({ failed: 0, payload: { errors, dataErrors } }),
+      2,
+    );
+  });
 });

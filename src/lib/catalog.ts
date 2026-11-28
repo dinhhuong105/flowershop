@@ -10,6 +10,9 @@ export type CategoryPageData = {
     id: number;
     name: string;
     slug: string;
+    // Mô tả (Ngày 22 A6): null = không có mô tả, trang không hiện
+    // câu tự sinh; có thì dùng làm dòng phụ + meta description mặc định.
+    description: string | null;
     // SEO riêng (Ngày 14 D1/D2): rỗng = dùng tên/mô tả như hiện nay.
     seoTitle: string;
     seoDescription: string;
@@ -72,6 +75,7 @@ async function fetchCategoryPage(
     id: number;
     name: string;
     slug: string;
+    description: string | null;
     seoTitle: string;
     seoDescription: string;
     children: Array<{ id: number; name: string; slug: string }>;
@@ -100,6 +104,7 @@ async function fetchCategoryPage(
         id: true,
         name: true,
         slug: true,
+        description: true,
         seoTitle: true,
         seoDescription: true,
         coverImage: true,

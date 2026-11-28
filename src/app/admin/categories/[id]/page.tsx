@@ -5,7 +5,6 @@ import { getSettings } from "@/lib/settings-cache";
 import { getAdminCategory, listTopLevelCategories } from "@/lib/admin/categories";
 import { updateCategoryAction } from "@/app/actions/admin";
 import CategoryForm from "@/components/admin/CategoryForm";
-import { CATEGORY_DESCRIPTIONS } from "@/lib/category-descriptions";
 
 export const dynamic = "force-dynamic";
 
@@ -43,13 +42,14 @@ export default async function AdminEditCategoryPage({
           originalSlug={category.slug}
           siteName={settings.siteName}
           urlPath={`/${category.slug}`}
-          fallbackDescription={CATEGORY_DESCRIPTIONS[category.slug] ?? ""}
+          fallbackDescription={category.description ?? ""}
           parentOptions={parentOptions}
           currentId={category.id}
           initial={{
             name: category.name,
             slug: category.slug,
             sortOrder: String(category.sortOrder),
+            description: category.description ?? "",
             seoTitle: category.seoTitle,
             seoDescription: category.seoDescription,
             parentId: category.parentId === null ? "" : String(category.parentId),

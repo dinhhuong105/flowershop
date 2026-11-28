@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { isReservedSlug } from "@/lib/reserved-slugs";
+import { CATEGORY_DESCRIPTIONS } from "@/lib/category-descriptions";
 import { isProductionDatabaseUrl, shouldSeed } from "@/lib/seed-guard";
 import { seedDefaultSettings } from "@/lib/settings";
 import { seedDefaultPages } from "@/lib/admin/pages";
@@ -10,11 +11,13 @@ const prisma = new PrismaClient();
 const PLACEHOLDER_IMAGE = "/images/placeholder.svg";
 
 // Danh mục mẫu theo đúng bảng 4.1 của đặc tả Ngày 1.
+// Mô tả (Ngày 22 A6): lấy từ CATEGORY_DESCRIPTIONS — cùng chữ với
+// migration backfill, để DB mới seed đã có mô tả ngay.
 const categories = [
-  { slug: "hoa-tuoi", name: "Hoa tươi", sortOrder: 1 },
-  { slug: "gio-trai-cay", name: "Giỏ trái cây", sortOrder: 2 },
-  { slug: "hop-trai-cay", name: "Hộp trái cây", sortOrder: 3 },
-  { slug: "lan-ho-diep", name: "Lan hồ điệp", sortOrder: 4 },
+  { slug: "hoa-tuoi", name: "Hoa tươi", sortOrder: 1, description: CATEGORY_DESCRIPTIONS["hoa-tuoi"] },
+  { slug: "gio-trai-cay", name: "Giỏ trái cây", sortOrder: 2, description: CATEGORY_DESCRIPTIONS["gio-trai-cay"] },
+  { slug: "hop-trai-cay", name: "Hộp trái cây", sortOrder: 3, description: CATEGORY_DESCRIPTIONS["hop-trai-cay"] },
+  { slug: "lan-ho-diep", name: "Lan hồ điệp", sortOrder: 4, description: CATEGORY_DESCRIPTIONS["lan-ho-diep"] },
 ];
 
 // Sản phẩm mẫu theo đúng bảng 4.2 của đặc tả Ngày 1.
