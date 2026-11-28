@@ -341,6 +341,52 @@ chuyển khoản.
   `Header.tsx` + `layout.tsx` (TopBar vào trong `<header>`),
   `MegaMenu.tsx` (chống race focus/click).
 
+## 13. Phụ lục đẩy live + kiểm chứng độc lập của Pi Em (28/11, sau khi đẩy)
+
+- **Đẩy live:** remote main `8973a21` → **`8da5495`** (5 commit trên
+  `8973a21`, không gồm ci.yml); local main `f66eebc` (ci.yml local-only
+  trên `8da5495`).
+- **Kiểm chứng độc lập của Pi Em trên cây cuối (`f144fa9` = nội dung
+  `8da5495`):** unit **543/543**; test:db **152/152 ×3 tuần tự**;
+  typecheck 0; lint 0 lỗi / 2 cảnh báo; audit 0; build OK, First Load
+  `/` = **115 kB**; test:security **TẤT CẢ ĐẠT** (scan 79 ok,
+  live-check 63/63, scan-live 21/21, bước migrate diff "No difference
+  detected"); smoke local 20/21 (1 FAIL duy nhất là artifact sitemap
+  localhost, giống mẫu Ngày 19/20); F2 local 3/6 (3 FAIL đều
+  localhost-expected); CDP chính **115/115**; CDP admin **6/6**;
+  heads 4/5 (chỉ khác canonical `?trang=2` có chủ ý, B4); DB sạch
+  **21|0|3|0|4|25|0|0|0|0|0|0** (settings 25 = 24 + `topBarNote` mới).
+- **Sửa của Pi Em trước khi đẩy (1 lệch thật):** FK `parentId` ở
+  migration B1 dùng `ON DELETE SET NULL`, đặc tả B1 yêu cầu
+  `ON DELETE RESTRICT` (xóa cha bằng SQL thô sẽ lặng lẽ đẩy con lên
+  cấp 1). Kiểm ứng dụng đã chặn (has-children) nhưng DB phải chặn ở
+  tầng cuối. Đã đổi sang RESTRICT + migration mới
+  `20261128222110_day21_b1_fk_restrict` + test DB chứng minh xóa thô
+  bị chặn (P2010/23503) và con vẫn giữ parentId — commit `8da5495`.
+- **Lưu ý lúc kiểm lại CDP:** lần chạy đầu 113/115, 2 FAIL đều B2
+  (mega menu + drawer mở nhưng không thấy con) — nguyên nhân là
+  fixture tạo trực tiếp bằng SQL sau khi server đã chạy, cache menu
+  (`nav-categories`) chưa được làm mới; khởi động lại server rồi chạy
+  lại → **115/115**. Không phải lỗi code (đổi danh mục qua admin có
+  `revalidateTag` nên menu cập nhật ngay).
+- **Dọn dẹp DB local:** đã xóa 3 đơn thử + 3 dòng rate-limit còn sót
+  của đợt kiểm Ngày 21 và 1 phiên admin + 1 dòng rate-limit của probe
+  Pi Em; DB cuối sạch như trên.
+- **Live sau đẩy (đo 28/11 ~22:40):** smoke **21/21**; F2 **6/6**;
+  TTFB ấm trung vị 5 mẫu: `/` **0,67 s**, `/hoa-tuoi` **0,65 s**,
+  `/tin-tuc` **0,57 s** (không xấu hơn Ngày 20: 0,94/1,00 s);
+  security-scan-live **22/22**; indexing vẫn TẮT (noindex + robots
+  Disallow: /).
+- **Checkout COD-only trên live — ĐÃ XÁC NHẬN 28/11 22:42–22:43**
+  (trình duyệt đám mây, kiểm tra chỉ đọc, 0 đơn): thêm "Bó Hồng Đỏ
+  Tình Yêu" (801.000 ₫) vào giỏ → /checkout chỉ có đúng một phương
+  thức **"Thanh toán khi nhận hàng (COD)"** ("Thanh toán bằng tiền
+  mặt khi nhận hoa."); toàn bộ trang không có chữ "Chuyển khoản" /
+  "ngân hàng" / "QR", không có ảnh QR.
+- **Chờ sau phụ lục này:** A4 chạy thử nhập trên live + kiểm biến
+  `SAFE_FETCH_ALLOW_LOOPBACK` không có trên Vercel + kiểm bằng mắt
+  hover ảnh 2 (cần Chrome của Henry) — sẽ bổ sung §14 sau khi chạy.
+
 ## 12. Đẩy live
 
 CHƯA ĐẨY — Pi Em kiểm độc lập rồi đẩy (theo quy tắc đứng). Sau khi
