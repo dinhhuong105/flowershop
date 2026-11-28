@@ -479,3 +479,101 @@ A9 phần admin + A1.3 Skew Protection, rồi gửi báo cáo này cho Claude
 để lấy verdict Ngày 22 → sang Ngày 23 (giỏ hàng + thanh toán, trang
 tin tức công khai, B7 gợi ý tìm kiếm, B5/B6 để lại, rà soát toàn
 diện).
+
+## 13. Kiểm độc lập của Pi Em + 1 lỗi thật tìm được trước khi đẩy
+
+Pi Em đọc hết báo cáo trên, kiểm lại từng điểm rồi mới đẩy.
+
+**Điểm kiểm độc lập (cây 9f29e82, trước khi sửa lỗi dưới):**
+- Git: 4 commit trên `d06f81b`, cây sạch, `ci.yml` không đổi (diff
+  `d06f81b..HEAD` cho ci.yml rỗng), 54 file +2527/−338.
+- Grep `src`: 0 `window.confirm`/`alert(`/`prompt(` (trừ test và
+  ConfirmDialog). `error.tsx` (admin) + `global-error.tsx` có mặt,
+  `console.error` chỉ ghi digest. `ConfirmDialog` dùng ở
+  ImportWizard + ProductReviewActions.
+- Badge: `product-card.ts` — het-hang `bg-slate-800`, giam
+  `bg-danger`, moi `bg-green-800`. Migration A6
+  `20261129010000_day22_a6_category_descriptions` có mặt, backfill
+  từ `CATEGORY_DESCRIPTIONS`. Thông điệp giá đúng khoảng ở
+  `import-batches.ts:1112` + `product-validation.ts:190`.
+  JSON-LD builder: `priceCurrency VND`, `InStock`/`OutOfStock`,
+  loại ảnh placeholder khỏi `image`, không `aggregateRating`.
+  Breadcrumb `aria-label="breadcrumb"` tại
+  `src/components/catalog/Breadcrumb.tsx:27`.
+- Unit: **568/568 PASS**. test:db lần đầu **169/169 ×3** nhưng lần
+  chạy kiểm lại của Pi Em ra 167 pass + 2 cancelled — nguyên nhân:
+  coordinator dọn mất fixture bắt buộc TEST-001 (trạng thái DB đúng
+  là 21 SP, không phải 20). Chạy `scripts/recreate-test-data.ts`
+  rồi chạy lại: **169/169 ×3, 0 fail, 0 cancelled**.
+- Typecheck **0 lỗi**. Lint **0 lỗi / 2 cảnh báo** (cả 2 là `<img>`
+  cũ). `npm audit --omit=dev`: **0 lỗ hổng**.
+- Build OK: First Load `/` = 115 kB (xem log build), `/[category]`
+  114 kB, `/[category]/[product]` 119 kB, shared 103 kB.
+- test:security lần đầu 62/63 — 1 FAIL S4 ("log server không ghi lý
+  do chặn Origin") do `npm run build` chạy khi server đang chạy đã
+  xóa `.next/standalone-server.log` (bẫy đã ghi trong AGENTS.md);
+  khởi động lại server rồi chạy lại → **TẤT CẢ ĐẠT** (scan 80 ok,
+  live-check 63/63, scan-live 21/21).
+- Smoke local **20/21** (1 FAIL duy nhất là artifact sitemap
+  localhost đã biết). F2 local **3/6** (3 FAIL đều
+  localhost-expected).
+- Heads live (Ngày 21) vs local: lần đầu 2/6 SAME — 4 trang khác
+  nhau đều chỉ thiếu `<meta name="robots" content="noindex,
+  nofollow"/>` ở local, vì test:db của Pi Em đã seed lại
+  `seo.allowIndexing = true`. Đặt lại `false` + khởi động lại
+  server → **6/6 SAME** (home, hoa-tuoi, d22-cha, pdp, tin-tuc,
+  search); `<head>` PDP giống hệt, 1151 ký tự cả hai.
+- Ảnh mắt kiểm: hộp thoại hoàn tác mới (đúng kiểu app, nút đỏ
+  "Hoàn tác lô" + "Hủy"), bước 3 xem trước hiện "Dòng 7: Giá phải
+  từ 1.000 ₫ đến 1.000.000.000 ₫" với 1 lỗi.
+
+**1 LỖI THẬT — SP không ảnh làm trang danh mục 500 (tìm được lúc
+chạy lại probe D, commit `bce99b4`):**
+- Triệu chứng: fixture danh mục cha/con do Pi Em tạo (SP tạo trực
+  tiếp qua Prisma, không truyền `images`) → `/d22-cha` và `/d22-con`
+  đều trả **500**; log server: `TypeError: Cannot read properties
+  of null (reading '0')` tại ProductCard (`images[0]`, chunk 36).
+- Nguyên nhân: cột `products.images` là `TEXT[]` nullable, không có
+  `@default` — tạo SP mà không truyền `images` thì DB lưu **NULL**.
+  Prisma `findMany` che thành `[]`, nhưng truy vấn SQL thô
+  (`$queryRaw` ở `fetchCategoryPage`) trả đúng `null` → ProductCard
+  crash. Đường tạo SP qua form/import luôn truyền `images` (kể cả
+  `[]`) nên production hôm nay chưa gặp — nhưng cột cho phép NULL
+  nên bất kỳ SP nào không ảnh cũng làm sập trang danh mục của nó.
+- Sửa (commit `bce99b4`, 6 file): `catalog.ts` ép `images:
+  p.images ?? []`; cùng một mẫu ở `cart.ts` (`r.images[0]` — giỏ
+  hàng sẽ 500 tương tự nếu SP không ảnh vào giỏ) và
+  `admin/products.ts` (`r.images[0]` — danh sách admin); phòng thủ
+  thêm trong ProductCard (`product.images ?? []`).
+- Test hồi quy mới `src/lib/catalog.db.test.ts` (2 test, đã thêm vào
+  script `test:db`): tạo SP **không truyền images** rồi assert
+  `getCategoryPage` trả `images []` và `listAdminProducts` không
+  throw. Kiểm chứng test bắt đúng lỗi: revert tạm `catalog.ts` →
+  test rớt 1/2 (đúng test trang danh mục); có sửa → 2/2 PASS.
+- Sau sửa: test:db **171/171 ×3** (169 cũ + 2 mới). Lần chạy kiểm
+  lại đầu tiên ra 170/171 — 1 FAIL ở `catalog-p5.db.test.ts` ("4
+  danh mục seed mẫu", thực tế 6) do fixture d22 của Pi Em chưa dọn
+  (ô nhiễm do Pi Em, không phải lỗi code); dọn fixture rồi chạy lại
+  → **171/171 ×3**.
+- Build lại sau sửa: OK, First Load không đổi (`/` 115 kB, PDP 119
+  kB). Khởi động lại server + curl: `/d22-cha` **200**, liệt kê cả
+  2 SP (cha + con); `/d22-con` **200**, chỉ SP của nó.
+- CDP chạy lại trên cây cuối (có sửa): probe D **50/50 PASS**,
+  probe A4 **9/9 PASS**.
+- DB local cuối: **21|0|3|0|4|25|0|0|0|0|0|0**,
+  `seo.allowIndexing = false` (đã dọn fixture d22, 3 đơn thử của
+  recreate-test-data, 9 dòng audit + 4 dòng rate-limit của probe
+  A4).
+- **VM replacement giữa chừng kiểm độc lập:** PostgreSQL + Chrome
+  bị xóa sạch sau khi Pi Em chạy xong test:security (lúc tạo fixture
+  d22). Đã khôi phục đúng quy trình: `apt-get update` → cài lại
+  `postgresql-16` (lúc đầu kẹt lock dpkg do 1 tiến trình apt khác
+  đang chạy, chờ xong rồi `pg_ctlcluster 16 main start`) →
+  `rebuild-flower-db.mjs` (phải chạy trong thư mục repo vì script
+  đọc `.env` tương đối) → `prisma migrate deploy` (đủ migration,
+  gồm A6 Ngày 22) → `db:seed` (4 danh mục, 20 SP) →
+  `recreate-test-data.ts` (TEST-001) → cài lại Chrome 158 → đặt lại
+  `allowIndexing=false`. Toàn bộ CDP chạy LẠI trên stack mới và cho
+  cùng kết quả.
+
+## 14. Đẩy live + kiểm live (Pi Em điền sau khi đẩy)
