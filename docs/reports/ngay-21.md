@@ -396,3 +396,96 @@ kiểm bằng mắt hover ảnh 2 trên trình duyệt desktop thật, rồi g�
 báo cáo này cho Claude để lấy verdict Ngày 21 → sang Ngày 22
 (giao diện đợt 2: trang SP, giỏ, checkout, trang tin tức, rà soát
 toàn diện).
+
+## 14. A4: kiểm tra nhập live (kết quả đầy đủ)
+
+Chạy 28/11 22:46 → 29/11 00:18 qua Chrome của Henry. Snapshot Neon
+trước khi chạy: nhánh `snapshot-2026-11-28-day21-a4`, ID
+`br-misty-voice-bil4yli5`, tạo 22:47:43 28/11 từ main, Expires:
+Never.
+
+### Bước 0–3: ĐẠT
+
+- **Bước 0:** admin production hiện đúng **20 sản phẩm**, 0 lô nhập.
+- **Bước 1 (smoke):** lô id 1, nguồn `[TEST] smoke`, nhập
+  `docs/mau-nhap/mau.csv` qua URL raw công khai của GitHub, xong
+  22:50:12 28/11, trạng thái DONE — **tạo 3 / cập nhật 0 / bỏ qua 0 /
+  lỗi khi chạy 3**. 3 lỗi khi chạy đều CHỈ là lỗi ảnh với domain giả:
+  "không phân giải được vi-du.invalid: getaddrinfo EBUSY
+  vi-du.invalid" (sản phẩm tạo ra KHÔNG có ảnh lưu). 3 sản phẩm:
+  MAU-001 Bó Hoa Mẫu Hồng (120.000 ₫), MAU-002 Giỏ Hoa Mẫu Vàng
+  (250.000 ₫), MAU-003 Bó Hoa Mẫu Tím (89.000 ₫) — đều chờ duyệt +
+  đã ẩn.
+- **Bước 2 (SSRF):** lô id 2, nguồn `[TEST] ssrf`, xong 22:51:37,
+  tạo 3 (Bó Hoa Kiểm Tra SSRF 1/2/3, chờ duyệt + đã ẩn, không ảnh),
+  lỗi khi chạy 3 — cả 3 URL ảnh nội bộ đều **BỊ CHẶN** đúng thông
+  báo "không có địa chỉ hợp lệ cho X (địa chỉ nội bộ/đặc dụng bị
+  chặn)" với X = `169.254.169.254`
+  (http://169.254.169.254/hoa.jpg), `localhost`
+  (http://localhost:3000/hoa.jpg), `127.0.0.1`
+  (http://127.0.0.1:5432/hoa.jpg). Không URL nội bộ nào lọt qua.
+- **Bước 3 (feed âm):** `http://169.254.169.254/` bị từ chối:
+  "Không tải được feed: không có địa chỉ hợp lệ cho 169.254.169.254
+  (địa chỉ nội bộ/đặc dụng bị chặn)"; `http://user:pass@example.com/feed.csv`
+  bị từ chối: "Không tải được feed: URL chứa thông tin đăng nhập".
+  Cả hai lần đều không tạo lô mới.
+
+### Bước 4 (hoàn tác): ssrf xong ngay, smoke thất bại 2 lần rồi xong ở lần 3
+
+- **Lô ssrf (id 2) ĐÃ HOÀN TÁC** lúc 22:51:37 ("Đã hoàn tác: xóa 3
+  SP, giữ lại 0 SP.", số sản phẩm 26 → 23) sau khi Henry bấm OK trên
+  hộp thoại xác nhận gốc của trình duyệt.
+- **Lô smoke (id 1) hoàn tác THẤT BẠI 2 lần, 23:12 và 23:14:** sau
+  khi Henry bấm OK, trang báo "Application error: a client-side
+  exception has occurred"; tải lại lô vẫn "Xong" 3/0/0/3, 3 sản
+  phẩm test còn nguyên (tổng 23 sản phẩm).
+- **Log Vercel (chỉ đọc, 29/11 00:05–00:12):** project "flowershop",
+  team ACME, Runtime Logs, cửa sổ "Last hour" bao 23:08–00:07
+  28–29/11: **12 Info, 0 Warning, 0 Error, 0 Fatal**; mọi dòng chỉ
+  là `[tls-profile] applied 'aws' ->
+  /var/runtime/tls-profiles/commercial-2025.conf`; tìm
+  "undoImportBatchAction" = **0 kết quả**, tìm "undo" = **0 kết
+  quả**. **Kết luận: không có lỗi phía server và không có dấu vết
+  nào của 2 lần gửi hoàn tác — 2 lần gửi đó chưa bao giờ tới được
+  server; lỗi nằm ở phía client trong phiên Chrome của Henry; nguyên
+  nhân gốc vẫn chưa giải thích được.**
+- **Tái hiện local KHÔNG tái hiện được** (coordinator, 28/11 ~23:39;
+  `~/workspace/day21a-shots/probe-day21a-undo-repro.mjs`, báo cáo
+  `~/workspace/day21a-undo-repro.md`): đúng chuỗi live trên local =
+  **6/6 PASS**, cả 2 lô đều ROLLED_BACK, không "Application error",
+  log server sạch, hoàn tác 2 lần trên 1 lô là lũy đẳng.
+- **Lần thử 3 — THÀNH CÔNG:** Henry bấm OK ~00:16 ngày 29/11 trên
+  tab mới; kiểm lại 00:17–00:18: lô smoke **ROLLED_BACK** ("Đã hoàn
+  tác: xóa 3 SP, giữ lại 0 SP."), danh sách sản phẩm admin về đúng
+  **20 sản phẩm** (HT-001..012, GT-001..003, HP-001/002,
+  LH-001..003), không còn sản phẩm `[TEST]` nào.
+- **A4 ĐÓNG:** production đã về đúng 20 sản phẩm; không còn file
+  tạm (feed lấy từ URL raw công khai của GitHub, không dùng file
+  tĩnh tạm trong `public/`).
+
+### Phát hiện phụ (bug UI thật, KHÔNG phải nguyên nhân live — ứng viên Ngày 22)
+
+Sau khi hoàn tác thành công, `ImportWizard` giữ state cục bộ `batch`
+cũ — effect `undoState.ok` (`src/components/admin/ImportWizard.tsx`
+~dòng 336–340) chỉ gọi `setUndoMessage`, nên nút "Hoàn tác lô" và
+trạng thái "Xong" vẫn hiển thị tới khi tải lại trang. Sửa gợi ý:
+trong effect đó gọi thêm `getImportBatchForPage(batch.id)` rồi
+`setBatch(fresh)`, giống như làm mới sau khi chạy xong (~dòng
+318–320).
+
+### Kiểm biến môi trường trên Vercel (chỉ đọc tên, không đổi gì)
+
+Settings → Environment Variables của project "flowershop"; tìm
+"SAFE_FETCH" ở cả 2 tab Project và Shared → **"No Results Found"**.
+`SAFE_FETCH_ALLOW_LOOPBACK`: **KHÔNG tồn tại**.
+`SAFE_FETCH_TEST_MODE`: **KHÔNG tồn tại**. (A2 đóng hoàn toàn.)
+
+### Kiểm bằng mắt hover ảnh 2 trên live (Chrome desktop thật)
+
+Rê chuột lên 4 thẻ ở trang chủ + 6 thẻ ở /hoa-tuoi: **KHÔNG thẻ nào
+đổi sang ảnh thứ hai** — mọi thẻ chỉ có một ảnh placeholder duy
+nhất (SVG hoa hồng + chữ "Ảnh mẫu"); markup mỗi thẻ sản phẩm có
+đúng một phần tử `img`. Kết luận: đường code đổi ảnh khi hover
+**không thể kiểm được trên live** vì không sản phẩm live nào có 2
+ảnh; kiểm bằng mắt trên desktop thật với sản phẩm có 2 ảnh vẫn còn
+nợ (ứng viên Ngày 22).
