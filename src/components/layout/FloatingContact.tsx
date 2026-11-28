@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { telHref, zaloHref } from "@/config/site";
 
 // Nút nổi Gọi/Zalo (mục 3.3 phụ lục): hover nở ra hiện nhãn, vòng sóng
@@ -6,6 +9,9 @@ import { telHref, zaloHref } from "@/config/site";
 // .env mẫu là số giữ chỗ, đã bị lọc ở site.ts) — gắn tel:/zalo.me tới
 // số giả sẽ là "ô chết". Khi Henry cung cấp số thật, component này tự
 // hiện lại. Hotline/Zalo lấy từ Cài đặt shop (Ngày 11 B5) qua prop.
+// Ngày 22 C2: khi thanh mua cố định của trang chi tiết hiện
+// (sự kiện `sticky-buy:visible`), nút này ẩn đi để không bị thanh
+// che và không chồng chéo (thanh đã có nút Gọi/Zalo của riêng nó).
 export default function FloatingContact({
   hotline,
   zalo,
@@ -13,7 +19,17 @@ export default function FloatingContact({
   hotline: string;
   zalo: string;
 }) {
+  const [stickyBuyVisible, setStickyBuyVisible] = useState(false);
+  useEffect(() => {
+    const onStickyBuy = (e: Event) => {
+      setStickyBuyVisible((e as CustomEvent<boolean>).detail === true);
+    };
+    window.addEventListener("sticky-buy:visible", onStickyBuy);
+    return () => window.removeEventListener("sticky-buy:visible", onStickyBuy);
+  }, []);
+
   if (!hotline && !zalo) return null;
+  if (stickyBuyVisible) return null;
   return (
     <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-3">
       {hotline ? (

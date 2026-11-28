@@ -5,10 +5,15 @@ import { getProduct, getRelated } from "@/lib/product";
 import { getDisplayPrice } from "@/lib/pricing";
 import { siteConfig, telHref } from "@/config/site";
 import { getSettings } from "@/lib/settings-cache";
+import { escapeJsonForScript } from "@/lib/security-headers";
+import { productBreadcrumbJsonLd, productJsonLd } from "@/lib/product-jsonld";
+import { getDeliveryPolicyPage, getMinActiveShippingFee } from "@/lib/delivery-info";
 import Breadcrumb from "@/components/catalog/Breadcrumb";
 import UspStrip from "@/components/layout/UspStrip";
 import Gallery from "@/components/product/Gallery";
 import PriceBlock from "@/components/product/PriceBlock";
+import ProductDescription from "@/components/product/ProductDescription";
+import DeliveryInfo from "@/components/product/DeliveryInfo";
 import AddToCartForm from "@/components/product/AddToCartForm";
 import ProductTags from "@/components/product/ProductTags";
 import CommitmentBlock from "@/components/product/CommitmentBlock";
@@ -59,21 +64,57 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProductPage({ params }: Props) {
   const { category, product } = await params;
-  const p = await getProduct(category, product);
-  // Hotline/Zalo/tên shop lấy từ Cài đặt shop (Ngày 11 B5).
-  const settings = await getSettings();
+  // Sản phẩm + cài đặt chạy song song; liên quan + phí giao +
+  // trang chính sách chạy song song sau khi có sản phẩm (liên quan
+  // cần categoryId) — không tăng độ sâu chuỗi truy vấn so với nền
+  // (Ngày 22 C5: related thêm 1 truy vấn chạy song song).
+  const [p, settings] = await Promise.all([getProduct(category, product), getSettings()]);
   if (!p) notFound();
-  const related = await getRelated(p);
+  const [related, minFee, policyPage] = await Promise.all([
+    getRelated(p),
+    getMinActiveShippingFee(),
+    getDeliveryPolicyPage(),
+  ]);
   const price = getDisplayPrice(p);
   const zaloText = `Xin chào, tôi muốn đặt mua: ${p.name}${p.sku ? ` - [${p.sku}]` : ""}`;
+  // JSON-LD (Ngày 22 C4): BreadcrumbList + Product, chỉ trường có
+  // dữ liệu, thoát < an toàn (S3). Title/description/canonical/og
+  // giữ như nền (xem generateMetadata).
+  const breadcrumbJsonLd = productBreadcrumbJsonLd({
+    parent: p.parentCategory,
+    category: { name: p.categoryName, slug: p.categorySlug },
+    productName: p.name,
+    productSlug: p.slug,
+    categorySlug: p.categorySlug,
+  });
+  const productLd = productJsonLd({
+    name: p.name,
+    slug: p.slug,
+    categorySlug: p.categorySlug,
+    description: p.description,
+    images: p.images,
+    sku: p.sku,
+    price: price.current,
+    inStock: p.inStock,
+  });
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: escapeJsonForScript(JSON.stringify(breadcrumbJsonLd)) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: escapeJsonForScript(JSON.stringify(productLd)) }}
+      />
       <div className="shell pb-12 pt-6">
         <Breadcrumb
           categoryName={p.categoryName}
           categorySlug={p.categorySlug}
           productName={p.name}
+          parentName={p.parentCategory?.name}
+          parentSlug={p.parentCategory?.slug}
         />
 
         <div className="mt-4 grid gap-8 lg:grid-cols-2">
@@ -84,10 +125,13 @@ export default async function ProductPage({ params }: Props) {
             discountPercent={price.discountPercent}
           />
 
-          <div>
-            <span className="block text-xs font-bold uppercase tracking-[0.08em] text-gold-text">
+          <div className="min-w-0">
+            <Link
+              href={`/${p.categorySlug}`}
+              className="block w-fit text-xs font-bold uppercase tracking-[0.08em] text-gold-text hover:underline"
+            >
               {p.categoryName}
-            </span>
+            </Link>
             <h1
               data-testid="pdp-title"
               className="mt-2 font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl"
@@ -113,7 +157,11 @@ export default async function ProductPage({ params }: Props) {
             </p>
 
             <div className="mt-4">
-              <PriceBlock current={price.current} original={price.original} />
+              <PriceBlock
+                current={price.current}
+                original={price.original}
+                discountPercent={price.discountPercent}
+              />
             </div>
 
             {siteConfig.deliveryNotes.length > 0 ? (
@@ -124,7 +172,7 @@ export default async function ProductPage({ params }: Props) {
               </ul>
             ) : null}
 
-            <p className="mt-4 leading-relaxed text-ink-soft">{p.description}</p>
+            <ProductDescription description={p.description} />
 
             <AddToCartForm productId={p.id} inStock={p.inStock} />
 
@@ -135,7 +183,7 @@ export default async function ProductPage({ params }: Props) {
                     href={`https://zalo.me/${settings.zalo}?text=${encodeURIComponent(zaloText)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex min-h-11 flex-1 items-center justify-center rounded-[3px] border border-[#0068ff] px-3 text-sm font-bold text-[#0068ff] transition-colors duration-150 hover:bg-[#0068ff]/5 active:scale-[0.97]"
+                    className="flex min-h-11 flex-1 items-center justify-center rounded-[3px] border border-[#0057b8] px-3 text-sm font-bold text-[#0057b8] transition-colors duration-150 hover:bg-[#0057b8]/5 active:scale-[0.97]"
                   >
                     Tư vấn Zalo
                   </a>
@@ -150,6 +198,14 @@ export default async function ProductPage({ params }: Props) {
                 ) : null}
               </div>
             ) : null}
+
+            <DeliveryInfo
+              minFee={minFee}
+              openHours={settings.openHours}
+              hotline={settings.hotline}
+              zalo={settings.zalo}
+              policyPage={policyPage}
+            />
 
             {p.sku ? (
               <p data-testid="pdp-sku" className="mt-4 text-sm text-muted">

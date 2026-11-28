@@ -47,4 +47,14 @@ describe("isValidQuantity", () => {
       assert.equal(isValidQuantity(bad), false, `${String(bad)}`);
     }
   });
+
+  it("Ngày 22 C2/C5: từ chối giá trị lạ từ trình duyệt (số rất lớn, chuỗi có khoảng trắng, boolean)", () => {
+    for (const bad of [1e9, Number.MAX_SAFE_INTEGER, 10.5, -0.5, " 5 ", "5.0", true, false]) {
+      assert.equal(isValidQuantity(bad), false, `${String(bad)}`);
+    }
+    // clampQuantity cũng kẹp số rất lớn về 20, không bao giờ nổ giỏ.
+    assert.equal(clampQuantity(1e9), 20);
+    assert.equal(clampQuantity(Number.MAX_SAFE_INTEGER), 20);
+    assert.equal(clampQuantity(-0.5), 1);
+  });
 });

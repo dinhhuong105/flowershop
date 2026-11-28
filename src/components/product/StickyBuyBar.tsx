@@ -4,19 +4,20 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatVND } from "@/lib/format";
 import { telHref, zaloHref } from "@/config/site";
-import { buyNow } from "@/app/actions/cart";
-import { asFormAction } from "@/lib/form-action";
+import { addToCart } from "@/app/actions/cart";
 
-// Thanh mua hàng cố định trang chi tiết (mục 5.2 đặc tả Ngày 4):
-// chỉ di động (≤767px), hiện khi hộp mua hàng (#pdp-buy-box) đã cuộn
-// khỏi màn hình (IntersectionObserver), trượt lên 250ms. Gồm giá hiện
-// tại (+ giá gốc gạch ngang), nút Gọi/Zalo (chỉ khi Cài đặt shop có số
-// thật — hiện chưa có nên ẩn; Ngày 11 B5 qua prop), nút "Mua ngay" (form buyNow, số lượng
-// 1, submit thường → redirect /cart). Khi hiện, phát sự kiện
-// `sticky-buy:visible` để BackToTop ẩn đi, tránh chồng chéo; đồng thời
-// render một khoảng đệm 76px qua portal vào cuối document.body (sau
-// footer) để thanh không che nội dung cuối trang. Hết hàng → không
-// render gì.
+// Thanh mua hàng cố định trang chi tiết (mục 5.2 đặc tả Ngày 4 +
+// Ngày 22 C2): chỉ di động (≤767px), hiện khi hộp mua hàng
+// (#pdp-buy-box) đã cuộn khỏi màn hình (IntersectionObserver),
+// trượt lên 250ms. Gồm giá hiện tại (+ giá gốc gạch ngang), nút
+// Gọi/Zalo (chỉ khi Cài đặt shop có số thật), nút "Thêm vào giỏ"
+// (gọi RPC addToCart, số lượng 1 — Ngày 22 C2 đổi từ "Mua ngay"
+// sang "Thêm vào giỏ" theo đặc tả; thành công hiện "✓ Đã thêm" +
+// phát sự kiện `cart:added` để Toast hiện + Header bump). Khi hiện,
+// phát sự kiện `sticky-buy:visible` để BackToTop và FloatingContact
+// ẩn đi, tránh chồng chéo; đồng thời render một khoảng đệm 76px qua
+// portal vào cuối document.body (sau footer) để thanh không che nội
+// dung cuối trang. Hết hàng → không render gì.
 export default function StickyBuyBar({
   productId,
   current,
@@ -34,6 +35,9 @@ export default function StickyBuyBar({
 }) {
   const [visible, setVisible] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   // Portal cần document.body (chỉ có sau khi mount — tránh lệch SSR).
   const [mounted, setMounted] = useState(false);
 
@@ -68,6 +72,24 @@ export default function StickyBuyBar({
     window.dispatchEvent(new CustomEvent("sticky-buy:visible", { detail: shown }));
   }, [shown]);
 
+  async function handleAddToCart() {
+    if (!inStock || pending) return;
+    setPending(true);
+    setError(null);
+    const formData = new FormData();
+    formData.set("productId", String(productId));
+    formData.set("quantity", "1");
+    const res = await addToCart(formData);
+    setPending(false);
+    if (res.ok) {
+      setSuccess(true);
+      window.dispatchEvent(new CustomEvent("cart:added", { detail: { count: res.count } }));
+      window.setTimeout(() => setSuccess(false), 1200);
+    } else {
+      setError(res.error);
+    }
+  }
+
   if (!inStock) return null;
 
   return (
@@ -87,7 +109,7 @@ export default function StickyBuyBar({
         data-testid="sticky-buy-bar"
         aria-hidden={!shown}
         className={`fixed inset-x-0 bottom-0 z-50 border-t border-line bg-white px-4 py-3 shadow-[0_-8px_24px_rgba(8,56,42,0.12)] transition-transform duration-250 ease-out md:hidden ${
-          shown ? "translate-y-0" : "translate-y-full"
+          shown ? "visible translate-y-0" : "invisible translate-y-full"
         }`}
       >
         <div className="flex items-center gap-3">
@@ -121,17 +143,21 @@ export default function StickyBuyBar({
               Zalo
             </a>
           ) : null}
-          <form action={asFormAction(buyNow)} className="shrink-0">
-            <input type="hidden" name="productId" value={productId} />
-            <input type="hidden" name="quantity" value={1} />
-            <button
-              type="submit"
-              className="flex min-h-11 items-center justify-center rounded-[3px] bg-gold-300 px-5 text-sm font-bold uppercase tracking-wide text-green-900 transition-all duration-150 hover:opacity-90 active:scale-[0.97]"
-            >
-              Mua ngay
-            </button>
-          </form>
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            disabled={pending}
+            data-testid="sticky-add-to-cart"
+            className="flex min-h-11 shrink-0 items-center justify-center rounded-[3px] bg-gold-300 px-5 text-sm font-bold uppercase tracking-wide text-green-900 transition-all duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {pending ? "Đang thêm…" : success ? "✓ Đã thêm" : "Thêm vào giỏ"}
+          </button>
         </div>
+        {error ? (
+          <p role="alert" className="mt-2 text-sm font-medium text-danger">
+            {error}
+          </p>
+        ) : null}
       </div>
     </>
   );

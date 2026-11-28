@@ -1,16 +1,21 @@
 import Link from "next/link";
 
-// Breadcrumb 2 cấp (Trang chủ › danh mục) hoặc 3 cấp (Trang chủ ›
-// danh mục › sản phẩm, khi truyền productName + categorySlug).
+// Breadcrumb 2 cấp (Trang chủ › danh mục) hoặc 3–4 cấp (Trang chủ ›
+// danh mục cha › danh mục › sản phẩm, khi truyền productName +
+// categorySlug; Ngày 22 C1 thêm cấp cha khi có).
 export default function Breadcrumb({
   categoryName,
   categorySlug,
   productName,
+  parentName,
+  parentSlug,
   tone = "light",
 }: {
   categoryName: string;
   categorySlug?: string;
   productName?: string;
+  parentName?: string;
+  parentSlug?: string;
   tone?: "light" | "dark";
 }) {
   const linkClass =
@@ -19,7 +24,7 @@ export default function Breadcrumb({
       : "text-muted transition-colors duration-150 hover:text-green-800 hover:underline";
   const currentClass = tone === "dark" ? "font-semibold text-white" : "font-semibold text-ink";
   return (
-    <nav aria-label="Breadcrumb">
+    <nav aria-label="breadcrumb">
       <ol className="flex flex-wrap items-center gap-2 text-sm">
         <li>
           <Link href="/" className={`flex min-h-11 items-center gap-1.5 ${linkClass}`}>
@@ -44,6 +49,18 @@ export default function Breadcrumb({
         <li aria-hidden="true" className={tone === "dark" ? "text-white/60" : "text-muted"}>
           ›
         </li>
+        {parentName && parentSlug ? (
+          <>
+            <li>
+              <Link href={`/${parentSlug}`} className={`flex min-h-11 items-center ${linkClass}`}>
+                {parentName}
+              </Link>
+            </li>
+            <li aria-hidden="true" className={tone === "dark" ? "text-white/60" : "text-muted"}>
+              ›
+            </li>
+          </>
+        ) : null}
         {productName ? (
           <>
             <li>

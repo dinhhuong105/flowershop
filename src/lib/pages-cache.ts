@@ -53,6 +53,17 @@ export const getCachedFooterPages = cache(
   },
 );
 
+// Tất cả trang đã xuất bản (Ngày 22 C2: tìm trang chính sách giao
+// hàng để link từ khối Giao hàng — chỉ khi có trang đã xuất bản).
+// Dùng chung lần đọc footer rows với chân trang nên không thêm
+// truy vấn khi cache đã ấm.
+export const getCachedPublishedPages = cache(
+  async (): Promise<Array<{ slug: string; title: string }>> => {
+    const rows = await getFooterRows();
+    return rows.map((r) => ({ slug: r.slug, title: r.title }));
+  },
+);
+
 export const getCachedLegacyReplacements = cache(
   async (): Promise<Map<string, string>> => {
     const rows = await getFooterRows();

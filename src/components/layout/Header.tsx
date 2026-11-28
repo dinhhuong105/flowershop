@@ -143,44 +143,54 @@ export default function Header({
         </div>
         <div className="ml-auto flex items-center gap-1 sm:gap-2 lg:ml-0">
           <MobileSearchBar />
-          <Link
-            href="/cart"
-            aria-label={cartCount > 0 ? `Giỏ hàng, ${cartCount} sản phẩm` : "Giỏ hàng"}
-            className="relative flex min-h-11 items-center gap-2 rounded-[3px] px-2 text-ink transition-colors duration-150 hover:bg-cream-100 hover:text-green-800"
-          >
-            {/* G-2: huy hiệu gắn vào GÓC TRÊN-PHẢI CỦA BIỂU TƯỢNG (span
-                relative bọc svg), không phải của cả liên kết — trước đây
-                huy hiệu lấn lên chữ "Giỏ hàng" ở màn hình rộng. */}
-            <span className="relative inline-flex">
-              <span className={bump ? "animate-pop inline-flex" : "inline-flex"}>
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M6 7h12l1.2 13.2a1 1 0 0 1-1 1.1H5.8a1 1 0 0 1-1-1.1L6 7Z" />
-                  <path d="M9 10V6a3 3 0 0 1 6 0v4" />
-                </svg>
-              </span>
-              {cartCount > 0 ? (
-                <span
-                  data-testid="cart-count"
-                  className={`absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white ${
-                    bump ? "animate-pop" : ""
-                  }`}
-                >
-                  {cartCount > 9 ? "9+" : cartCount}
+          {/* G-2: huy hiệu số nằm NGOÀI liên kết (div relative bọc cả hai)
+              để axe label-content-name-mismatch không tính số vào chuỗi
+              nhìn thấy của liên kết: trong liên kết, chuỗi nhìn thấy là
+              "N" + "Giỏ hàng" dính nhau (token "Ngiỏ") ở desktop và chỉ
+              "N" ở mobile (chữ bị ẩn) — không có tên truy cập nào chứa
+              cả hai dãy token cùng lúc; ngoài liên kết, chuỗi nhìn thấy
+              là "Giỏ hàng" nên "Giỏ hàng, N sản phẩm" khớp. Vị trí giữ
+              nguyên như cũ: icon cách trái liên kết 8 px (px-2), rộng
+              24 px, cách trên (44−24)/2 = 10 px → huy hiệu left 20 px,
+              top 2 px (bằng −right-2/−top-2 cũ). */}
+          <div className="relative">
+            <Link
+              href="/cart"
+              aria-label={cartCount > 0 ? `Giỏ hàng, ${cartCount} sản phẩm` : "Giỏ hàng"}
+              className="flex min-h-11 items-center gap-2 rounded-[3px] px-2 text-ink transition-colors duration-150 hover:bg-cream-100 hover:text-green-800"
+            >
+              <span className="inline-flex">
+                <span className={bump ? "animate-pop inline-flex" : "inline-flex"}>
+                  <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 7h12l1.2 13.2a1 1 0 0 1-1 1.1H5.8a1 1 0 0 1-1-1.1L6 7Z" />
+                    <path d="M9 10V6a3 3 0 0 1 6 0v4" />
+                  </svg>
                 </span>
-              ) : null}
-            </span>
-            <span className="hidden text-sm font-semibold sm:inline">Giỏ hàng</span>
-          </Link>
+              </span>
+              <span className="hidden text-sm font-semibold sm:inline">Giỏ hàng</span>
+            </Link>
+            {cartCount > 0 ? (
+              <span
+                data-testid="cart-count"
+                aria-hidden="true"
+                className={`absolute left-5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white ${
+                  bump ? "animate-pop" : ""
+                }`}
+              >
+                {cartCount > 9 ? "9+" : cartCount}
+              </span>
+            ) : null}
+          </div>
           <MobileMenu categories={categories} settings={settings} />
         </div>
       </div>

@@ -53,7 +53,9 @@ export default function AddToCartForm({
         <input type="hidden" name="productId" value={productId} />
         <div className="flex items-center gap-3">
           <span className="text-sm font-semibold text-ink">Số lượng:</span>
-          <QuantityStepper disabled={!inStock} />
+          {/* Ngày 22 C2: trang chi tiết chọn 1–10; máy chủ vẫn kẹp
+              1–20 theo quy tắc giỏ chung (xem cart-rules). */}
+          <QuantityStepper disabled={!inStock} max={10} />
         </div>
         <div className="mt-4 flex gap-3">
           {/* G-8c: chữ 13px, không giãn khoảng cách chữ, padding hẹp hơn
