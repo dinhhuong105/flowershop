@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getSettings } from "@/lib/settings-cache";
-import { getAdminCategory } from "@/lib/admin/categories";
+import { getAdminCategory, listTopLevelCategories } from "@/lib/admin/categories";
 import { updateCategoryAction } from "@/app/actions/admin";
 import CategoryForm from "@/components/admin/CategoryForm";
 import ProductModal from "@/components/admin/ProductModal";
@@ -22,9 +22,10 @@ export default async function AdminEditCategoryModal({
   const { id } = await params;
   const categoryId = Number(id);
   if (!Number.isInteger(categoryId) || categoryId <= 0) notFound();
-  const [category, settings] = await Promise.all([
+  const [category, settings, parentOptions] = await Promise.all([
     getAdminCategory(categoryId),
     getSettings(),
+    listTopLevelCategories(),
   ]);
   if (!category) notFound();
   return (
@@ -37,12 +38,17 @@ export default async function AdminEditCategoryModal({
         siteName={settings.siteName}
         urlPath={`/${category.slug}`}
         fallbackDescription={CATEGORY_DESCRIPTIONS[category.slug] ?? ""}
+        parentOptions={parentOptions}
+        currentId={category.id}
         initial={{
           name: category.name,
           slug: category.slug,
           sortOrder: String(category.sortOrder),
           seoTitle: category.seoTitle,
           seoDescription: category.seoDescription,
+          parentId: category.parentId === null ? "" : String(category.parentId),
+          coverImage: category.coverImage ?? "",
+          isFeatured: category.isFeatured,
         }}
       />
     </ProductModal>

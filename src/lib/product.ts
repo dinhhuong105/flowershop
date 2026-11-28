@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { rankRelated } from "./related";
-import { getNavCategories } from "./queries";
+import { flattenNavCategories, getNavCategories } from "./queries";
 import type { ProductSummary } from "./queries";
 
 // Truy xuất trang chi tiết sản phẩm (mục 5.1 đặc tả Ngày 4).
@@ -62,7 +62,7 @@ export const getProduct = cache(
     if (!p) return null;
     const categories = await getNavCategories();
     const categoryName =
-      categories.find((c) => c.id === p.categoryId)?.name ?? categorySlug;
+      flattenNavCategories(categories).find((c) => c.id === p.categoryId)?.name ?? categorySlug;
     return {
       id: p.id,
       name: p.name,
@@ -107,11 +107,14 @@ export async function getRelated(product: ProductDetail): Promise<ProductSummary
         sku: true,
         sortOrder: true,
         categoryId: true,
+        createdAt: true,
       },
     }),
     getNavCategories(),
   ]);
-  const byId = new Map(categories.map((c) => [c.id, c]));
+  const byId = new Map(
+    flattenNavCategories(categories).map((c) => [c.id, c]),
+  );
   const withCategory = candidates.map((p) => ({
     ...p,
     category: {
@@ -132,5 +135,6 @@ export async function getRelated(product: ProductDetail): Promise<ProductSummary
     isFastDelivery: p.isFastDelivery,
     inStock: p.inStock,
     sku: p.sku,
+    createdAt: p.createdAt,
   }));
 }

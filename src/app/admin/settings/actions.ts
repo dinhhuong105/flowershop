@@ -83,6 +83,7 @@ export async function saveContactSettingsAction(
     facebook: formDataString(formData, "facebook"),
     instagram: formDataString(formData, "instagram"),
     tiktok: formDataString(formData, "tiktok"),
+    topBarNote: formDataString(formData, "topBarNote"),
   });
   if (Object.keys(errors).length > 0) {
     return { ok: false, message: "Kiểm tra lại các trường tô đỏ.", errors };

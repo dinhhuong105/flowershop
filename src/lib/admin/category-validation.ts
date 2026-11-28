@@ -28,6 +28,13 @@ export type CategoryFormInput = {
   // SEO riêng (Ngày 14 D1): rỗng = dùng tên/mô tả như hiện nay.
   seoTitle: string;
   seoDescription: string;
+  // Cây cha–con một cấp (Ngày 21 B1): rỗng = cấp 1 (không cha);
+  // có giá trị = id danh mục cha (phải là cấp 1, xem categories.ts).
+  parentId: string;
+  // Ảnh đại diện (Ngày 21 B1): URL đã tải lên, rỗng = không có.
+  coverImage: string;
+  // Nổi bật (Ngày 21 B1): checkbox chỉ gửi "on" khi được chọn.
+  isFeatured: string;
 };
 
 export type CategoryFormValues = {
@@ -36,10 +43,23 @@ export type CategoryFormValues = {
   sortOrder: number;
   seoTitle: string;
   seoDescription: string;
+  parentId: number | null;
+  coverImage: string | null;
+  isFeatured: boolean;
 };
 
 export type CategoryFormErrors = Partial<
-  Record<"name" | "slug" | "sortOrder" | "seoTitle" | "seoDescription", string>
+  Record<
+    | "name"
+    | "slug"
+    | "sortOrder"
+    | "seoTitle"
+    | "seoDescription"
+    | "parentId"
+    | "coverImage"
+    | "isFeatured",
+    string
+  >
 >;
 
 // Đọc một trường số nguyên từ chuỗi: "1.5", "abc", "" → null.
@@ -90,6 +110,37 @@ export function validateCategoryForm(input: CategoryFormInput): {
     errors.seoDescription = "Mô tả SEO tối đa 160 ký tự.";
   }
 
+  // Danh mục cha (Ngày 21 B1): rỗng = cấp 1; có giá trị phải là
+  // số nguyên dương (id). Kiểm tra "cha có tồn tại + là cấp 1 +
+  // không phải chính nó + danh mục đang sửa không có con" nằm ở
+  // categories.ts (cần truy vấn DB) — ở đây chỉ kiểm định dạng.
+  const parentIdRaw = input.parentId.trim();
+  let parentId: number | null = null;
+  if (parentIdRaw !== "") {
+    const parsed = parseIntField(parentIdRaw);
+    if (parsed === null || parsed <= 0) {
+      errors.parentId = "Danh mục cha không hợp lệ.";
+    } else {
+      parentId = parsed;
+    }
+  }
+
+  // Ảnh đại diện (Ngày 21 B1): rỗng = không có; có giá trị thì
+  // phải là đường dẫn nội bộ (/...) hoặc URL http(s) tuyệt đối,
+  // tối đa 500 ký tự (URL Blob tải lên).
+  const coverImage = input.coverImage.trim();
+  if (coverImage.length > 500) {
+    errors.coverImage = "Đường dẫn ảnh đại diện tối đa 500 ký tự.";
+  } else if (
+    coverImage !== "" &&
+    !coverImage.startsWith("/") &&
+    !/^https?:\/\/\S+$/.test(coverImage)
+  ) {
+    errors.coverImage = "Ảnh đại diện phải là đường dẫn /... hoặc URL http(s).";
+  }
+
+  const isFeatured = input.isFeatured === "on";
+
   if (Object.keys(errors).length > 0) return { errors, values: null };
   return {
     errors,
@@ -99,6 +150,9 @@ export function validateCategoryForm(input: CategoryFormInput): {
       sortOrder: sortOrder as number,
       seoTitle,
       seoDescription,
+      parentId,
+      coverImage: coverImage === "" ? null : coverImage,
+      isFeatured,
     },
   };
 }

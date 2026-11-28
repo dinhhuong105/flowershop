@@ -25,6 +25,9 @@ export type ShopSettings = {
   facebook: string;
   instagram: string;
   tiktok: string;
+  // Ghi chú thanh trên (Ngày 21 B2): dòng chữ hiện ở top bar sau
+  // hotline/giờ; rỗng = không hiện dòng này.
+  topBarNote: string;
   // Ngân hàng nhận chuyển khoản (Ngày 12 B1): nguồn thật duy nhất
   // là cài đặt này (trước đây là biến môi trường BANK_* — giờ env
   // chỉ còn là giá trị mặc định khi chưa lưu, xem DEFAULT_SETTINGS).
@@ -62,6 +65,7 @@ export const SETTING_KEYS = {
   facebook: "contact.facebook",
   instagram: "contact.instagram",
   tiktok: "contact.tiktok",
+  topBarNote: "contact.topBarNote",
   bankCode: "bank.bankCode",
   accountNumber: "bank.accountNumber",
   accountName: "bank.accountName",
@@ -90,6 +94,7 @@ export const CONTACT_FIELDS = [
   "facebook",
   "instagram",
   "tiktok",
+  "topBarNote",
 ] as const;
 export const BANK_FIELDS = [
   "bankCode",
@@ -170,6 +175,7 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   facebook: "",
   instagram: "",
   tiktok: "",
+  topBarNote: "",
   ...defaultBankFromEnv(),
   // Khác B1 một chữ: mẫu mặc định là "DH {ORDER_CODE}" (đúng nội
   // dung chuyển khoản hiện hành từ Ngày 5), không phải "{ORDER_CODE}"
@@ -265,10 +271,11 @@ export function validateContactValues(input: {
   facebook?: string;
   instagram?: string;
   tiktok?: string;
+  topBarNote?: string;
 }): {
   values: Pick<
     ShopSettings,
-    "hotline" | "zalo" | "email" | "address" | "openHours" | "facebook" | "instagram" | "tiktok"
+    "hotline" | "zalo" | "email" | "address" | "openHours" | "facebook" | "instagram" | "tiktok" | "topBarNote"
   >;
   errors: SettingsFieldErrors;
 } {
@@ -280,6 +287,7 @@ export function validateContactValues(input: {
   const facebook = (input.facebook ?? "").trim();
   const instagram = (input.instagram ?? "").trim();
   const tiktok = (input.tiktok ?? "").trim();
+  const topBarNote = (input.topBarNote ?? "").trim();
   const errors: SettingsFieldErrors = {};
   const hotlineError = checkPhone(hotline);
   if (hotlineError) errors.hotline = hotlineError;
@@ -294,8 +302,9 @@ export function validateContactValues(input: {
   if (instagramError) errors.instagram = instagramError;
   const tiktokError = checkSocialUrl(tiktok);
   if (tiktokError) errors.tiktok = tiktokError;
+  if (topBarNote.length > 200) errors.topBarNote = "Ghi chú thanh trên tối đa 200 ký tự.";
   return {
-    values: { hotline, zalo, email, address, openHours, facebook, instagram, tiktok },
+    values: { hotline, zalo, email, address, openHours, facebook, instagram, tiktok, topBarNote },
     errors,
   };
 }

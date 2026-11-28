@@ -147,7 +147,11 @@ export default async function RootLayout({
             >
               Bỏ qua tới nội dung chính
             </a>
-            <TopBar hotline={settings.hotline} />
+            <TopBar
+              hotline={settings.hotline}
+              openHours={settings.openHours}
+              topBarNote={settings.topBarNote}
+            />
             <Header categories={categories} cartCount={cartCount} settings={settings} />
           </>
         )}

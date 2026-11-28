@@ -26,6 +26,19 @@ describe("parseCatalogParams", () => {
     assert.deepEqual(parseCatalogParams({ trang: "2" }), { ...BASE, trang: 2 });
   });
 
+  it("khoảng giá mới (Ngày 21 B4): duoi-500k / 500k-1tr / tren-2tr hợp lệ; duoi-1tr cũ → null", () => {
+    assert.equal(parseCatalogParams({ gia: "duoi-500k" }).gia, "duoi-500k");
+    assert.equal(parseCatalogParams({ gia: "500k-1tr" }).gia, "500k-1tr");
+    assert.equal(parseCatalogParams({ gia: "tren-2tr" }).gia, "tren-2tr");
+    assert.equal(parseCatalogParams({ gia: "duoi-1tr" }).gia, null);
+  });
+
+  it("sx mới (Ngày 21 B4): moi-nhat giữ; mac-dinh chuẩn hóa về null", () => {
+    assert.equal(parseCatalogParams({ sx: "moi-nhat" }).sx, "moi-nhat");
+    assert.equal(parseCatalogParams({ sx: "mac-dinh" }).sx, null);
+    assert.equal(hasActiveFilter(parseCatalogParams({ sx: "mac-dinh" })), false);
+  });
+
   it("giá trị không hợp lệ thành null", () => {
     assert.equal(parseCatalogParams({ dip: "abc" }).dip, null);
     assert.equal(parseCatalogParams({ gia: "xyz" }).gia, null);
@@ -122,7 +135,7 @@ describe("hasActiveFilter", () => {
 
   it("dip/gia/sx khác null thì true", () => {
     assert.equal(hasActiveFilter({ ...BASE, dip: "sinh-nhat" }), true);
-    assert.equal(hasActiveFilter({ ...BASE, gia: "duoi-1tr" }), true);
+    assert.equal(hasActiveFilter({ ...BASE, gia: "duoi-500k" }), true);
     assert.equal(hasActiveFilter({ ...BASE, sx: "gia-tang" }), true);
   });
 });

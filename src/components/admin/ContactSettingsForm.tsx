@@ -32,6 +32,7 @@ export default function ContactSettingsForm({
     facebook: string;
     instagram: string;
     tiktok: string;
+    topBarNote: string;
   };
 }) {
   const router = useRouter();
@@ -123,7 +124,11 @@ export default function ContactSettingsForm({
           hint: "Hiện ở chân trang và trang Liên hệ; để trống thì ẩn.",
         })}
         {textField("openHours", "cs-openHours", "Giờ mở cửa", initial.openHours, {
-          hint: "Hiện ở chân trang và trang Liên hệ; để trống thì ẩn.",
+          hint: "Hiện ở đầu trang, chân trang và trang Liên hệ; để trống thì ẩn.",
+        })}
+        {textField("topBarNote", "cs-topBarNote", "Ghi chú thanh trên", initial.topBarNote, {
+          placeholder: "vd Giao hoa tận nơi trong ngày",
+          hint: "Dòng chữ hiện ở thanh trên cùng, sau hotline và giờ mở cửa; để trống thì không hiện dòng này.",
         })}
         {textField("facebook", "cs-facebook", "Facebook", initial.facebook, {
           type: "url",

@@ -106,6 +106,13 @@ export const PrinterIcon = (
   </Icon>
 );
 
+// Ngôi sao (Ngày 21 B1): công tắc nhanh "Nổi bật" của danh mục.
+export const StarIcon = (
+  <Icon>
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+  </Icon>
+);
+
 // ĐỢT 4 — 25/11 (theo nhận xét của Claude: nút xóa trên mobile
 // nên giữ lớn hơn): prop largeOnMobile cho nút xóa — 44 px dưới
 // breakpoint sm, 30 px từ sm trở lên. Nút icon khác vẫn 30 px mọi

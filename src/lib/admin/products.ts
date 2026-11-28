@@ -228,11 +228,35 @@ export async function getAdminProduct(id: number): Promise<AdminProductDetail | 
   };
 }
 
-export async function listAdminCategories(): Promise<Array<{ id: number; name: string }>> {
-  return db.category.findMany({
+export async function listAdminCategories(): Promise<
+  Array<{ id: number; name: string; parentId: number | null }>
+> {
+  const rows = await db.category.findMany({
     orderBy: { sortOrder: "asc" },
-    select: { id: true, name: true },
+    select: { id: true, name: true, parentId: true },
   });
+  // Thứ tự cây (Ngày 21 B1): cha trước, con ngay sau cha — để
+  // ô chọn danh mục trong form sản phẩm thụt lề được.
+  const childrenOf = new Map<number, typeof rows>();
+  for (const r of rows) {
+    if (r.parentId !== null) {
+      const list = childrenOf.get(r.parentId) ?? [];
+      list.push(r);
+      childrenOf.set(r.parentId, list);
+    }
+  }
+  const ordered: typeof rows = [];
+  for (const r of rows) {
+    if (r.parentId !== null) continue;
+    ordered.push(r);
+    for (const child of childrenOf.get(r.id) ?? []) ordered.push(child);
+  }
+  for (const r of rows) {
+    if (r.parentId !== null && !rows.some((p) => p.id === r.parentId)) {
+      ordered.push(r);
+    }
+  }
+  return ordered;
 }
 
 // Lỗi trùng lặp (slug trong danh mục / SKU toàn hệ thống) — trả về

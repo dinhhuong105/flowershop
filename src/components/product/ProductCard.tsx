@@ -7,15 +7,19 @@ import { asFormAction } from "@/lib/form-action";
 import type { FeaturedProduct } from "@/lib/queries";
 import QuickViewButton from "./QuickViewButton";
 
-// Thẻ sản phẩm (Ngày 4, theo M12/M14 + mục 3.3 phụ lục).
+// Thẻ sản phẩm (Ngày 4, theo M12/M14 + mục 3.3 phụ lục; Ngày 21 B3).
 //
 // Bố cục: ảnh 4/5 (hover zoom 1.06, 400ms — CSS .product-card trong
-// globals.css), huy hiệu "Giao nhanh" và "-{n}%" góc trái trên, "Tạm
-// hết hàng" góc phải trên khi inStock = false; tên danh mục, tên sản
-// phẩm (tối đa 2 dòng), giá; hàng nút "Xem chi tiết" + "Mua ngay".
-// Tên sản phẩm là stretched link (lớp .stretched-link phủ toàn thẻ):
-// bấm vào đâu trên thẻ cũng vào trang chi tiết, TRỪ hai nút (hai nút
-// nằm trên lớp phủ nhờ relative + z-10).
+// globals.css), ảnh thứ hai hiện khi rê chuột nếu SP có ≥ 2 ảnh
+// (chỉ desktop, `hidden lg:block`); huy hiệu CHỈ từ dữ liệu thật,
+// tối đa 2: "-{n}%" từ giá/KM, "Mới" nếu tạo trong 14 ngày, "Hết
+// hàng" khi inStock = false — thứ tự ưu tiên: Hết hàng, -X%, Mới
+// ("Giao nhanh" đã bỏ, không nằm trong danh sách huy hiệu của đặc tả
+// Ngày 21 B3); tên danh mục, tên sản phẩm (tối đa 2 dòng), giá; hàng
+// nút "Xem chi tiết" + "Mua ngay". Tên sản phẩm là stretched link
+// (lớp .stretched-link phủ toàn thẻ): bấm vào đâu trên thẻ cũng vào
+// trang chi tiết, TRỪ hai nút (hai nút nằm trên lớp phủ nhờ relative
+// + z-10).
 //
 // KHÁC ĐẶC TẢ NHỎ: nút "Thêm vào giỏ" (icon, form addToCart) không có
 // trong thẻ — thêm vào giỏ chỉ có trên trang chi tiết; thẻ chỉ có
@@ -40,7 +44,18 @@ export default function ProductCard({
 }) {
   const price = getDisplayPrice(product);
   const image = product.images[0] ?? "/images/placeholder.svg";
+  const secondImage = product.images[1] ?? null;
   const detailHref = `/${product.categorySlug}/${product.slug}`;
+  // Huy hiệu (Ngày 21 B3): chỉ 3 loại từ dữ liệu thật, tối đa 2,
+  // ưu tiên Hết hàng → -X% → Mới.
+  const isNew =
+    Date.now() - new Date(product.createdAt).getTime() <= 14 * 24 * 60 * 60 * 1000;
+  const badges: Array<{ key: string; label: string }> = [];
+  if (!product.inStock) badges.push({ key: "het-hang", label: "Hết hàng" });
+  if (price.discountPercent !== null) {
+    badges.push({ key: "giam", label: `-${price.discountPercent}%` });
+  }
+  if (badges.length < 2 && isNew) badges.push({ key: "moi", label: "Mới" });
   return (
     <article
       data-testid={testId}
@@ -56,23 +71,30 @@ export default function ProductCard({
           unoptimized
           className="product-card-img animate-fade-in h-full w-full object-cover"
         />
-        <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
-          {product.isFastDelivery ? (
-            <span className="rounded-[2px] bg-green-900 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
-              Giao nhanh
-            </span>
-          ) : null}
-          {price.discountPercent !== null ? (
-            <span className="rounded-[2px] bg-danger px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
-              Ưu đãi -{price.discountPercent}%
-            </span>
-          ) : null}
-        </div>
-        {product.inStock ? null : (
-          <span className="absolute right-2 top-2 rounded-[2px] bg-danger px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
-            Tạm hết hàng
-          </span>
-        )}
+        {secondImage ? (
+          <Image
+            src={secondImage}
+            alt=""
+            aria-hidden="true"
+            width={400}
+            height={500}
+            loading="lazy"
+            unoptimized
+            className="product-card-img absolute inset-0 hidden h-full w-full object-cover opacity-0 transition-opacity duration-300 group-hover:opacity-100 lg:block"
+          />
+        ) : null}
+        {badges.length > 0 ? (
+          <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
+            {badges.map((b) => (
+              <span
+                key={b.key}
+                className="rounded-[2px] bg-danger px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white"
+              >
+                {b.label}
+              </span>
+            ))}
+          </div>
+        ) : null}
       </div>
       <div className="flex flex-1 flex-col p-3">
         <span className="block text-xs font-bold uppercase tracking-[0.08em] text-gold-text">
@@ -116,7 +138,7 @@ export default function ProductCard({
               type="submit"
               disabled={!product.inStock}
               aria-label={
-                product.inStock ? `Mua ngay ${product.name}` : `${product.name} tạm hết hàng`
+                product.inStock ? `Mua ngay ${product.name}` : `${product.name} hết hàng`
               }
               className="flex min-h-11 w-full items-center justify-center rounded-[3px] bg-gold-300 px-2 text-sm font-bold uppercase tracking-wide text-green-900 transition-all duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
             >

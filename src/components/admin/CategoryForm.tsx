@@ -15,9 +15,11 @@
 "use client";
 
 import { useEffect, useRef, useState, useActionState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { slugifyName } from "@/lib/admin/product-validation";
+import { MAX_UPLOAD_BYTES } from "@/lib/admin/upload-rules";
 import SeoFieldsSection from "@/components/admin/SeoFieldsSection";
 import {
   initialAdminCategoryState,
@@ -30,6 +32,10 @@ export type CategoryFormInitial = {
   sortOrder: string;
   seoTitle: string;
   seoDescription: string;
+  // Cây cha–con một cấp (Ngày 21 B1): "" = cấp 1 (không cha).
+  parentId: string;
+  coverImage: string;
+  isFeatured: boolean;
 };
 
 const inputClass =
@@ -45,6 +51,10 @@ export default function CategoryForm({
   urlPath = "",
   fallbackDescription = "",
   onSuccess = "list",
+  // Danh mục cấp 1 cho ô chọn "Danh mục cha" (Ngày 21 B1).
+  parentOptions = [],
+  // Id danh mục đang sửa (để loại chính nó khỏi ô chọn cha).
+  currentId,
 }: {
   mode: "create" | "edit";
   initial: CategoryFormInitial;
@@ -62,6 +72,8 @@ export default function CategoryForm({
   // Sau khi lưu thành công: "back" quay lại trang trước (popup),
   // "list" về /admin/categories (trang trực tiếp). Mặc định "list".
   onSuccess?: "back" | "list";
+  parentOptions?: Array<{ id: number; name: string }>;
+  currentId?: number;
 }) {
   const router = useRouter();
   const [state, dispatch] = useActionState(action, initialAdminCategoryState);
@@ -77,6 +89,48 @@ export default function CategoryForm({
   const [slugValue, setSlugValue] = useState(saved?.slug ?? initial.slug);
   // Tên hiện tại để xem trước SEO (theo dõi khi gõ — xem SeoFieldsSection).
   const [nameValue, setNameValue] = useState(saved?.name ?? initial.name);
+  // Ảnh đại diện (Ngày 21 B1): URL đã tải lên qua /api/admin/upload
+  // (mẫu ProductForm); lưu vào input ẩn "coverImage" để gửi kèm form.
+  const [coverImage, setCoverImage] = useState(saved?.coverImage ?? initial.coverImage);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  async function handleCoverUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploadError(null);
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setUploadError("File quá lớn (tối đa 2 MB/ảnh).");
+      return;
+    }
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/admin/upload", { method: "POST", body: form });
+      const data: unknown = await res.json().catch(() => null);
+      if (
+        res.ok &&
+        data &&
+        typeof data === "object" &&
+        (data as { ok?: unknown }).ok === true &&
+        typeof (data as { url?: unknown }).url === "string"
+      ) {
+        setCoverImage((data as { url: string }).url);
+      } else {
+        const message =
+          data && typeof data === "object" && typeof (data as { error?: unknown }).error === "string"
+            ? (data as { error: string }).error
+            : "Không tải được ảnh, vui lòng thử lại.";
+        setUploadError(message);
+      }
+    } catch {
+      setUploadError("Không kết nối được máy chủ, vui lòng thử lại.");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   const err = (field: keyof AdminCategoryState["fieldErrors"]) =>
     state.fieldErrors[field] ?? null;
@@ -172,6 +226,97 @@ export default function CategoryForm({
             className={inputClass}
           />
           {fieldError("sortOrder")}
+        </div>
+
+        <div>
+          <label htmlFor="cf-parent" className={labelClass}>
+            Danh mục cha
+          </label>
+          <select
+            id="cf-parent"
+            name="parentId"
+            defaultValue={saved?.parentId ?? initial.parentId}
+            aria-invalid={err("parentId") ? true : undefined}
+            aria-describedby={err("parentId") ? "parentId-error" : undefined}
+            className={inputClass}
+          >
+            <option value="">— Không có (danh mục cấp 1) —</option>
+            {parentOptions
+              .filter((p) => p.id !== currentId)
+              .map((p) => (
+                <option key={p.id} value={String(p.id)}>
+                  {p.name}
+                </option>
+              ))}
+          </select>
+          {fieldError("parentId")}
+          <p className="mt-1 text-sm text-slate-500">
+            Chỉ danh mục cấp 1 mới được làm cha; danh mục đã có con thì
+            không thể đặt làm con của danh mục khác.
+          </p>
+        </div>
+
+        <div>
+          <span className={labelClass}>Ảnh đại diện</span>
+          <input type="hidden" name="coverImage" value={coverImage} />
+          {coverImage ? (
+            <div className="mt-2 flex items-center gap-3">
+              <span className="block h-20 w-20 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                <Image
+                  src={coverImage}
+                  alt="Ảnh đại diện danh mục"
+                  width={80}
+                  height={80}
+                  unoptimized
+                  className="h-full w-full object-cover"
+                />
+              </span>
+              <button
+                type="button"
+                onClick={() => setCoverImage("")}
+                className="flex min-h-11 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-900 transition-colors hover:bg-slate-100"
+              >
+                Gỡ ảnh
+              </button>
+            </div>
+          ) : (
+            <p className="mt-1 text-sm text-slate-500">Chưa có ảnh đại diện.</p>
+          )}
+          <label
+            htmlFor="cf-cover-upload"
+            className="mt-2 inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-900 transition-colors hover:bg-slate-100"
+          >
+            {uploading ? "Đang tải lên…" : "Tải ảnh lên"}
+          </label>
+          <input
+            id="cf-cover-upload"
+            type="file"
+            accept="image/*"
+            onChange={handleCoverUpload}
+            disabled={uploading}
+            className="sr-only"
+          />
+          {uploadError ? (
+            <p role="alert" className="mt-1 text-sm font-medium text-danger">
+              {uploadError}
+            </p>
+          ) : null}
+          {fieldError("coverImage")}
+        </div>
+
+        <div>
+          <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-900">
+            <input
+              type="checkbox"
+              name="isFeatured"
+              defaultChecked={
+                (saved?.isFeatured ?? (initial.isFeatured ? "on" : "false")) === "on"
+              }
+              className="h-5 w-5 accent-blue-600"
+            />
+            Nổi bật (hiện ở khối danh mục nổi bật trên trang chủ)
+          </label>
+          {fieldError("isFeatured")}
         </div>
       </section>
 

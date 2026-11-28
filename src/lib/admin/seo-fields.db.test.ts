@@ -118,6 +118,9 @@ describe("SEO riêng sản phẩm/danh mục (Ngày 14 D1/D3)", () => {
       sortOrder: 99,
       seoTitle: "Danh mục SEO Test",
       seoDescription: "Mô tả danh mục kiểm thử.",
+      parentId: null,
+      coverImage: null,
+      isFeatured: false,
     });
     assert.ok(!("conflict" in created));
     categoryId = (created as { id: number }).id;
@@ -128,6 +131,9 @@ describe("SEO riêng sản phẩm/danh mục (Ngày 14 D1/D3)", () => {
       sortOrder: 99,
       seoTitle: "Tiêu đề danh mục mới",
       seoDescription: "",
+      parentId: null,
+      coverImage: null,
+      isFeatured: false,
     });
     assert.ok(updated !== null && !("conflict" in updated));
     const after = await getAdminCategory(categoryId);

@@ -21,6 +21,14 @@ export type AdminCategoryRow = {
   productCount: number;
   // Nguồn dữ liệu (Ngày 17 P1) — chuỗi thô, xem products.ts.
   source: string;
+  // Cây cha–con một cấp (Ngày 21 B1): parentId null = cấp 1;
+  // productCount ĐÃ gồm sản phẩm của các con; depth 0 = cha,
+  // 1 = con (để bảng thụt lề); childCount để khóa nút xóa cha.
+  parentId: number | null;
+  coverImage: string | null;
+  isFeatured: boolean;
+  childCount: number;
+  depth: 0 | 1;
 };
 
 export type AdminCategoryDetail = {
@@ -31,6 +39,10 @@ export type AdminCategoryDetail = {
   productCount: number;
   seoTitle: string;
   seoDescription: string;
+  parentId: number | null;
+  coverImage: string | null;
+  isFeatured: boolean;
+  childCount: number;
 };
 
 export async function listAdminCategoriesWithCounts(
@@ -48,17 +60,70 @@ export async function listAdminCategoriesWithCounts(
       slug: true,
       sortOrder: true,
       source: true,
-      _count: { select: { products: true } },
+      parentId: true,
+      coverImage: true,
+      isFeatured: true,
+      _count: { select: { products: true, children: true } },
     },
   });
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    slug: r.slug,
-    sortOrder: r.sortOrder,
-    source: r.source,
-    productCount: r._count.products,
-  }));
+  // Số sản phẩm của cha GỒM cả con (Ngày 21 B1); thứ tự cây: cha
+  // theo sortOrder, ngay sau mỗi cha là các con của nó theo sortOrder.
+  const ownCount = new Map(rows.map((r) => [r.id, r._count.products]));
+  const childrenOf = new Map<number, typeof rows>();
+  for (const r of rows) {
+    if (r.parentId !== null) {
+      const list = childrenOf.get(r.parentId) ?? [];
+      list.push(r);
+      childrenOf.set(r.parentId, list);
+    }
+  }
+  const toRow = (r: (typeof rows)[number], depth: 0 | 1): AdminCategoryRow => {
+    const childIds = (childrenOf.get(r.id) ?? []).map((c) => c.id);
+    const productCount =
+      r._count.products +
+      childIds.reduce((sum, id) => sum + (ownCount.get(id) ?? 0), 0);
+    return {
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      sortOrder: r.sortOrder,
+      source: r.source,
+      productCount,
+      parentId: r.parentId,
+      coverImage: r.coverImage,
+      isFeatured: r.isFeatured,
+      childCount: childIds.length,
+      depth,
+    };
+  };
+  const ordered: AdminCategoryRow[] = [];
+  for (const r of rows) {
+    if (r.parentId !== null) continue;
+    ordered.push(toRow(r, 0));
+    for (const child of childrenOf.get(r.id) ?? []) {
+      ordered.push(toRow(child, 1));
+    }
+  }
+  // Danh mục con mồ côi (cha bị lọc bởi source): vẫn hiện ở cuối,
+  // thụt lề như con.
+  for (const r of rows) {
+    if (r.parentId !== null && !rows.some((p) => p.id === r.parentId)) {
+      ordered.push(toRow(r, 1));
+    }
+  }
+  return ordered;
+}
+
+/** Danh mục cấp 1 (parentId null) cho ô chọn "Danh mục cha" —
+ *  chỉ cấp 1 mới được làm cha (Ngày 21 B1: chỉ một cấp). */
+export async function listTopLevelCategories(): Promise<
+  Array<{ id: number; name: string; slug: string }>
+> {
+  return db.category.findMany({
+    where: { parentId: null },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+    select: { id: true, name: true, slug: true },
+  });
 }
 
 export async function getAdminCategory(id: number): Promise<AdminCategoryDetail | null> {
@@ -71,7 +136,10 @@ export async function getAdminCategory(id: number): Promise<AdminCategoryDetail 
       sortOrder: true,
       seoTitle: true,
       seoDescription: true,
-      _count: { select: { products: true } },
+      parentId: true,
+      coverImage: true,
+      isFeatured: true,
+      _count: { select: { products: true, children: true } },
     },
   });
   if (!row) return null;
@@ -83,12 +151,52 @@ export async function getAdminCategory(id: number): Promise<AdminCategoryDetail 
     productCount: row._count.products,
     seoTitle: row.seoTitle,
     seoDescription: row.seoDescription,
+    parentId: row.parentId,
+    coverImage: row.coverImage,
+    isFeatured: row.isFeatured,
+    childCount: row._count.children,
   };
 }
 
+// Kiểm cha (Ngày 21 B1) — cần truy vấn DB nên nằm ở đây, không ở
+// category-validation.ts. Quy tắc: cha phải tồn tại + là cấp 1
+// (parentId null); không tự làm cha của mình; danh mục đã có con
+// thì không được nhận cha (giữ đúng một cấp, không vòng).
+async function validateParent(
+  parentId: number | null,
+  selfId: number | null,
+  hasChildren: boolean,
+): Promise<{ field: "parentId"; message: string } | null> {
+  if (parentId === null) return null;
+  if (selfId !== null && parentId === selfId) {
+    return { field: "parentId", message: "Danh mục không thể tự làm cha của mình." };
+  }
+  if (hasChildren) {
+    return {
+      field: "parentId",
+      message: "Danh mục đã có danh mục con, không thể đặt làm con của danh mục khác.",
+    };
+  }
+  const parent = await db.category.findUnique({
+    where: { id: parentId },
+    select: { parentId: true },
+  });
+  if (!parent) {
+    return { field: "parentId", message: "Danh mục cha không tồn tại." };
+  }
+  if (parent.parentId !== null) {
+    return {
+      field: "parentId",
+      message: "Chỉ danh mục cấp 1 mới được làm cha (không làm cây 2 cấp).",
+    };
+  }
+  return null;
+}
+
 // Lỗi trùng lặp slug — trả về trường lỗi để biểu mẫu hiện đúng
-// chỗ, không ném lỗi 500.
-export type CategorySaveConflict = { field: "slug"; message: string };
+// chỗ, không ném lỗi 500. Ngày 21 B1: lỗi cha (parentId) cũng đi
+// chung kiểu này (xem validateParent).
+export type CategorySaveConflict = { field: "slug" | "parentId"; message: string };
 
 // Slug danh mục không được trùng slug bất kỳ trang tĩnh nào
 // (Ngày 15 B1 — chiều ngược lại: trang tĩnh đã chặn chiều kia từ
@@ -132,6 +240,8 @@ export async function createAdminCategory(
   }
   const pageClash = await findPageSlugClash(values.slug);
   if (pageClash) return { conflict: pageClash };
+  const parentError = await validateParent(values.parentId, null, false);
+  if (parentError) return { conflict: parentError };
   // Nguồn "manual" (P1) + nhật ký vòng đời "created" (P5), cùng
   // transaction với tạo danh mục.
   const created = await db.$transaction(async (tx) => {
@@ -142,6 +252,9 @@ export async function createAdminCategory(
         sortOrder: values.sortOrder,
         seoTitle: values.seoTitle,
         seoDescription: values.seoDescription,
+        parentId: values.parentId,
+        coverImage: values.coverImage,
+        isFeatured: values.isFeatured,
         source: "manual",
       },
       select: { id: true },
@@ -158,7 +271,10 @@ export async function updateAdminCategory(
   id: number,
   values: CategoryFormValues,
 ): Promise<{ id: number } | { conflict: CategorySaveConflict } | null> {
-  const existing = await db.category.findUnique({ where: { id } });
+  const existing = await db.category.findUnique({
+    where: { id },
+    include: { _count: { select: { children: true } } },
+  });
   if (!existing) return null;
   const slugClash = await db.category.findFirst({
     where: { slug: values.slug, id: { not: id } },
@@ -174,6 +290,12 @@ export async function updateAdminCategory(
   }
   const pageClash = await findPageSlugClash(values.slug);
   if (pageClash) return { conflict: pageClash };
+  const parentError = await validateParent(
+    values.parentId,
+    id,
+    existing._count.children > 0,
+  );
+  if (parentError) return { conflict: parentError };
   const prefix = `category:${id}`;
   const fieldRows = changedFieldAudits(prefix, [
     { field: "name", oldValue: existing.name, newValue: values.name },
@@ -181,6 +303,10 @@ export async function updateAdminCategory(
     { field: "sortOrder", oldValue: existing.sortOrder, newValue: values.sortOrder },
     { field: "seoTitle", oldValue: existing.seoTitle, newValue: values.seoTitle },
     { field: "seoDescription", oldValue: existing.seoDescription, newValue: values.seoDescription },
+    // Nhật ký parentId/coverImage/isFeatured (Ngày 21 B1).
+    { field: "parentId", oldValue: existing.parentId, newValue: values.parentId },
+    { field: "coverImage", oldValue: existing.coverImage, newValue: values.coverImage },
+    { field: "isFeatured", oldValue: existing.isFeatured, newValue: values.isFeatured },
   ]);
   const auditRows =
     fieldRows.length > 0
@@ -195,6 +321,9 @@ export async function updateAdminCategory(
         sortOrder: values.sortOrder,
         seoTitle: values.seoTitle,
         seoDescription: values.seoDescription,
+        parentId: values.parentId,
+        coverImage: values.coverImage,
+        isFeatured: values.isFeatured,
       },
     });
     await writeCatalogAudits(tx, auditRows);
@@ -202,21 +331,63 @@ export async function updateAdminCategory(
   return { id };
 }
 
+/** Công tắc nhanh "Nổi bật" (Ngày 21 B1): đổi isFeatured + ghi
+ *  nhật ký; Hoàn tác = gọi lại với giá trị cũ (mẫu ToggleActiveButton). */
+export async function setCategoryFeatured(
+  id: number,
+  isFeatured: boolean,
+): Promise<{ ok: true; previous: boolean } | { ok: false; error: string }> {
+  const existing = await db.category.findUnique({
+    where: { id },
+    select: { id: true, name: true, isFeatured: true },
+  });
+  if (!existing) return { ok: false, error: "Không tìm thấy danh mục." };
+  if (existing.isFeatured === isFeatured) {
+    return { ok: true, previous: existing.isFeatured };
+  }
+  const prefix = `category:${id}`;
+  await db.$transaction(async (tx) => {
+    await tx.category.update({
+      where: { id },
+      data: { isFeatured },
+    });
+    await writeCatalogAudits(tx, [
+      ...changedFieldAudits(prefix, [
+        { field: "isFeatured", oldValue: existing.isFeatured, newValue: isFeatured },
+      ]),
+    ]);
+  });
+  return { ok: true, previous: existing.isFeatured };
+}
+
 export type DeleteCategoryResult =
   | { ok: true }
   | { ok: false; reason: "not-found" }
-  | { ok: false; reason: "has-products"; productCount: number };
+  | { ok: false; reason: "has-products"; productCount: number }
+  | { ok: false; reason: "has-children"; childCount: number };
 
-// Xóa danh mục — chỉ khi không còn sản phẩm nào. Kiểm số sản phẩm
-// ngay trong action (không tin con số từ giao diện): nếu vừa có
-// sản phẩm mới thì từ chối, tránh xóa nhầm. Ghi nhật ký vòng đời
-// "deleted" (P5) trong cùng transaction với xóa.
+// Xóa danh mục — chỉ khi không còn sản phẩm nào VÀ không còn danh
+// mục con (Ngày 21 B1: xóa cha có con bị từ chối kèm lý do). Kiểm
+// số sản phẩm/con ngay trong action (không tin con số từ giao diện):
+// nếu vừa có sản phẩm/con mới thì từ chối, tránh xóa nhầm. Ghi nhật
+// ký vòng đời "deleted" (P5) trong cùng transaction với xóa.
 export async function deleteAdminCategory(id: number): Promise<DeleteCategoryResult> {
   const existing = await db.category.findUnique({
     where: { id },
-    select: { id: true, name: true, _count: { select: { products: true } } },
+    select: {
+      id: true,
+      name: true,
+      _count: { select: { products: true, children: true } },
+    },
   });
   if (!existing) return { ok: false, reason: "not-found" };
+  if (existing._count.children > 0) {
+    return {
+      ok: false,
+      reason: "has-children",
+      childCount: existing._count.children,
+    };
+  }
   if (existing._count.products > 0) {
     return {
       ok: false,

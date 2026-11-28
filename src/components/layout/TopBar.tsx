@@ -1,18 +1,38 @@
+// Top bar (mục 4.1 phụ lục): nền green-900, chữ trắng 13px, cao 36px.
+// Nội dung CHỈ từ Cài đặt shop (Ngày 21 B2): hotline, giờ mở cửa,
+// ghi chú thanh trên — mục nào trống thì ẩn mục đó; cả ba trống thì
+// ẩn luôn thanh (không hiện chữ giữ chỗ). Desktop: các mục căn giữa,
+// ngăn cách bằng đường kẻ đứng mảnh. Mobile: một dòng duy nhất đổi
+// luân phiên (fade, 4s mỗi mục, dừng khi reduced-motion). Mục hotline
+// gắn tel: khi có số thật.
 "use client";
 
 import { useEffect, useState } from "react";
-import { siteConfig, telHref } from "@/config/site";
+import { telHref } from "@/config/site";
 
-// Top bar (mục 4.1 phụ lục): nền green-900, chữ trắng 13px, cao 36px.
-// Desktop: 3 mục căn giữa, ngăn cách bằng đường kẻ đứng mảnh. Mobile:
-// một dòng duy nhất đổi luân phiên (fade, 4s mỗi mục, dừng khi
-// reduced-motion). Mục "Hỗ trợ tư vấn" chỉ gắn tel: khi có số thật.
-// Hotline lấy từ Cài đặt shop (Ngày 11 B5) qua prop.
-export default function TopBar({ hotline }: { hotline: string }) {
-  const items = siteConfig.topBar;
+export default function TopBar({
+  hotline,
+  openHours,
+  topBarNote,
+}: {
+  hotline: string;
+  openHours: string;
+  topBarNote: string;
+}) {
+  const items: Array<{ key: string; text: string; href?: string }> = [];
+  if (hotline) {
+    items.push({ key: "hotline", text: `Hỗ trợ tư vấn: ${hotline}`, href: telHref(hotline) });
+  }
+  if (openHours) {
+    items.push({ key: "hours", text: `Giờ mở cửa: ${openHours}` });
+  }
+  if (topBarNote) {
+    items.push({ key: "note", text: topBarNote });
+  }
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
+    if (items.length <= 1) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = window.setInterval(() => {
       if (!document.hidden) setIndex((i) => (i + 1) % items.length);
@@ -20,15 +40,17 @@ export default function TopBar({ hotline }: { hotline: string }) {
     return () => window.clearInterval(id);
   }, [items.length]);
 
-  const renderItem = (text: string, key: string) => {
-    if (text === "Hỗ trợ tư vấn" && hotline) {
+  if (items.length === 0) return null;
+
+  const renderItem = (item: { key: string; text: string; href?: string }) => {
+    if (item.href) {
       return (
-        <a key={key} href={telHref(hotline)} className="hover:underline">
-          {text}: {hotline}
+        <a key={item.key} href={item.href} className="hover:underline">
+          {item.text}
         </a>
       );
     }
-    return <span key={key}>{text}</span>;
+    return <span key={item.key}>{item.text}</span>;
   };
 
   return (
@@ -37,17 +59,17 @@ export default function TopBar({ hotline }: { hotline: string }) {
         {/* Mobile: một mục đổi luân phiên. */}
         <div className="sm:hidden" aria-live="polite">
           <span key={index} className="animate-topbar-fade">
-            {renderItem(items[index], `m-${index}`)}
+            {renderItem(items[index % items.length])}
           </span>
         </div>
-        {/* Desktop: 3 mục căn giữa, ngăn cách bằng kẻ đứng. */}
+        {/* Desktop: các mục căn giữa, ngăn cách bằng kẻ đứng. */}
         <div className="hidden items-center justify-center sm:flex">
-          {items.map((text, i) => (
-            <span key={text} className="flex items-center">
+          {items.map((item, i) => (
+            <span key={item.key} className="flex items-center">
               {i > 0 ? (
                 <span aria-hidden="true" className="mx-4 h-4 w-px bg-white/30" />
               ) : null}
-              {renderItem(text, `d-${i}`)}
+              {renderItem(item)}
             </span>
           ))}
         </div>

@@ -16,10 +16,13 @@ export default function DeleteCategoryButton({
   categoryId,
   name,
   productCount,
+  childCount = 0,
 }: {
   categoryId: number;
   name: string;
   productCount: number;
+  // Số danh mục con (Ngày 21 B1): cha có con thì khóa nút xóa.
+  childCount?: number;
 }) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [state, dispatch] = useActionState(
@@ -36,6 +39,19 @@ export default function DeleteCategoryButton({
     return (
       <AdminIconButton
         label={`Còn ${productCount} sản phẩm, không xóa được`}
+        icon={TrashIcon}
+        disabled
+        tooltipAlign="right"
+        largeOnMobile
+        className="border border-slate-200 bg-white text-slate-300"
+      />
+    );
+  }
+
+  if (childCount > 0) {
+    return (
+      <AdminIconButton
+        label={`Còn ${childCount} danh mục con, không xóa được`}
         icon={TrashIcon}
         disabled
         tooltipAlign="right"

@@ -79,7 +79,9 @@ export default function ProductForm({
   onSuccess = "list",
 }: {
   mode: "create" | "edit";
-  categories: Array<{ id: number; name: string }>;
+  // Danh mục theo thứ tự cây (Ngày 21 B1): cha trước, con ngay sau
+  // cha — ô chọn thụt lề tên con để phân biệt.
+  categories: Array<{ id: number; name: string; parentId: number | null }>;
   initial: ProductFormInitial;
   action: (
     prevState: AdminProductState,
@@ -316,7 +318,10 @@ export default function ProductForm({
             id="pf-category"
             label="Danh mục"
             name="categoryId"
-            options={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+            options={categories.map((c) => ({
+              value: String(c.id),
+              label: c.parentId === null ? c.name : `↳ ${c.name}`,
+            }))}
             defaultValue={saved?.categoryId ?? initial.categoryId}
           />
           {fieldError("categoryId")}

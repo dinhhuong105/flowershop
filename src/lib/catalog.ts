@@ -13,6 +13,13 @@ export type CategoryPageData = {
     // SEO riêng (Ngày 14 D1/D2): rỗng = dùng tên/mô tả như hiện nay.
     seoTitle: string;
     seoDescription: string;
+    // Cây cha–con (Ngày 21 B1/B4): con của danh mục này (rỗng nếu
+    // là danh mục con hoặc không có con) — dùng cho chip con; ảnh
+    // đại diện danh mục; cha của danh mục này (null nếu là cấp 1) —
+    // dùng cho breadcrumb/JSON-LD.
+    children: Array<{ id: number; name: string; slug: string }>;
+    parent: { name: string; slug: string } | null;
+    coverImage: string | null;
   };
   products: ProductSummary[]; // tối đa PAGE_SIZE, đã lọc/sắp xếp/phân trang, kèm categorySlug
   total: number; // tổng sản phẩm khớp bộ lọc (trước phân trang)
@@ -57,7 +64,9 @@ async function fetchCategoryPage(
       ? Prisma.sql`ORDER BY ${currentPriceSql} ASC, p."sortOrder" ASC, p."id" ASC`
       : params.sx === "gia-giam"
         ? Prisma.sql`ORDER BY ${currentPriceSql} DESC, p."sortOrder" ASC, p."id" ASC`
-        : Prisma.sql`ORDER BY p."sortOrder" ASC, p."id" ASC`;
+        : params.sx === "moi-nhat"
+          ? Prisma.sql`ORDER BY p."createdAt" DESC, p."id" DESC`
+          : Prisma.sql`ORDER BY p."sortOrder" ASC, p."id" ASC`;
 
   type CategoryRow = {
     id: number;
@@ -65,6 +74,9 @@ async function fetchCategoryPage(
     slug: string;
     seoTitle: string;
     seoDescription: string;
+    children: Array<{ id: number; name: string; slug: string }>;
+    parent: { name: string; slug: string } | null;
+    coverImage: string | null;
   };
   type ProductRow = {
     id: number;
@@ -76,20 +88,39 @@ async function fetchCategoryPage(
     isFastDelivery: boolean;
     inStock: boolean;
     sku: string | null;
+    createdAt: Date;
+    categorySlug: string;
+    categoryName: string;
     total: bigint;
   };
   const [category, productRows, tagRows] = await Promise.all([
     db.category.findUnique({
       where: { slug },
-      select: { id: true, name: true, slug: true, seoTitle: true, seoDescription: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        seoTitle: true,
+        seoDescription: true,
+        coverImage: true,
+        parent: { select: { name: true, slug: true } },
+        children: {
+          select: { id: true, name: true, slug: true },
+          orderBy: { sortOrder: "asc" },
+        },
+      },
     }) as Promise<CategoryRow | null>,
+    // Trang cha liệt kê SP của nó + các con (Ngày 21 B1): khớp
+    // danh mục có slug này HOẶC danh mục con của nó. Trang con chỉ
+    // liệt kê SP của chính nó (parentId của nó khác id của nó).
     db.$queryRaw<Array<ProductRow>>(Prisma.sql`
       SELECT p."id", p."name", p."slug", p."price", p."salePrice",
-        p."images", p."isFastDelivery", p."inStock", p."sku",
+        p."images", p."isFastDelivery", p."inStock", p."sku", p."createdAt",
+        c."slug" AS "categorySlug", c."name" AS "categoryName",
         COUNT(*) OVER() AS "total"
       FROM "products" AS p
       JOIN "categories" AS c ON c."id" = p."categoryId"
-      WHERE c."slug" = ${slug}
+      WHERE (c."slug" = ${slug} OR c."parentId" = (SELECT "id" FROM "categories" WHERE "slug" = ${slug}))
         AND ${Prisma.join(conditions, " AND ")}
       ${orderBy}
       LIMIT ${PAGE_SIZE} OFFSET ${(params.trang - 1) * PAGE_SIZE}
@@ -98,7 +129,7 @@ async function fetchCategoryPage(
       SELECT DISTINCT unnest(p."tags") AS "tag"
       FROM "products" AS p
       JOIN "categories" AS c ON c."id" = p."categoryId"
-      WHERE c."slug" = ${slug} AND p."isActive" = true AND p."needsReview" = false
+      WHERE (c."slug" = ${slug} OR c."parentId" = (SELECT "id" FROM "categories" WHERE "slug" = ${slug})) AND p."isActive" = true AND p."needsReview" = false
     `),
   ]);
   if (!category) return null;
@@ -108,14 +139,18 @@ async function fetchCategoryPage(
     id: p.id,
     name: p.name,
     slug: p.slug,
-    categorySlug: category.slug,
-    categoryName: category.name,
+    // Slug/tên danh mục THEO TỪNG SẢN PHẨM (Ngày 21 B1): trang cha
+    // liệt kê cả SP của con — SP con giữ slug của chính nó thì link
+    // chi tiết /<con>/<sp> mới đúng (getProduct khớp slug chính xác).
+    categorySlug: p.categorySlug,
+    categoryName: p.categoryName,
     price: p.price,
     salePrice: p.salePrice,
     images: p.images,
     isFastDelivery: p.isFastDelivery,
     inStock: p.inStock,
     sku: p.sku,
+    createdAt: p.createdAt,
   }));
 
   const tagSet = new Set(tagRows.map((r) => r.tag));

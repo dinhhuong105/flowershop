@@ -6,6 +6,9 @@ export type NavCategory = {
   id: number;
   name: string;
   slug: string;
+  // Cây cha–con một cấp (Ngày 21 B1): chỉ cấp 1 ở gốc, con nằm
+  // trong `children` theo sortOrder (dùng cho mega menu B2).
+  children: NavCategory[];
 };
 
 export type HomeCategory = {
@@ -30,6 +33,8 @@ export type ProductSummary = {
   isFastDelivery: boolean;
   inStock: boolean;
   sku: string | null;
+  // Ngày 21 B3: huy hiệu "Mới" nếu tạo trong 14 ngày.
+  createdAt: Date;
 };
 
 export type FeaturedProduct = ProductSummary;
@@ -40,12 +45,46 @@ export type FeaturedProduct = ProductSummary;
 // cache() (gộp các lần gọi trong cùng request — layout và trang chủ
 // dùng chung một lần đọc). Trước đây menu và trang chủ mỗi nơi một
 // truy vấn danh mục giống hệt nhau.
+// Ngày 21 B1: trả cây một cấp — cấp 1 ở gốc, con trong `children`.
+function buildNavTree(
+  rows: Array<{ id: number; name: string; slug: string; parentId: number | null }>,
+): NavCategory[] {
+  const childrenOf = new Map<number, NavCategory[]>();
+  for (const r of rows) {
+    if (r.parentId !== null) {
+      const list = childrenOf.get(r.parentId) ?? [];
+      list.push({ id: r.id, name: r.name, slug: r.slug, children: [] });
+      childrenOf.set(r.parentId, list);
+    }
+  }
+  const tree: NavCategory[] = [];
+  for (const r of rows) {
+    if (r.parentId !== null) continue;
+    tree.push({
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      children: childrenOf.get(r.id) ?? [],
+    });
+  }
+  // Con mồ côi (cha không có trong DB — không xảy ra qua UI vì xóa
+  // cha có con bị chặn, chỉ phòng dữ liệu cũ): đưa lên gốc.
+  for (const r of rows) {
+    if (r.parentId !== null && !rows.some((p) => p.id === r.parentId)) {
+      tree.push({ id: r.id, name: r.name, slug: r.slug, children: [] });
+    }
+  }
+  return tree;
+}
+
 const cachedNavCategories = unstable_cache(
-  async (): Promise<NavCategory[]> =>
-    db.category.findMany({
+  async (): Promise<NavCategory[]> => {
+    const rows = await db.category.findMany({
       orderBy: { sortOrder: "asc" },
-      select: { id: true, name: true, slug: true },
-    }),
+      select: { id: true, name: true, slug: true, parentId: true },
+    });
+    return buildNavTree(rows);
+  },
   ["nav-categories"],
   { tags: ["nav-categories"] },
 );
@@ -57,16 +96,24 @@ async function readNavCategories(): Promise<NavCategory[]> {
   try {
     return await cachedNavCategories();
   } catch {
-    return db.category.findMany({
+    const rows = await db.category.findMany({
       orderBy: { sortOrder: "asc" },
-      select: { id: true, name: true, slug: true },
+      select: { id: true, name: true, slug: true, parentId: true },
     });
+    return buildNavTree(rows);
   }
 }
 
 export const getNavCategories = cache(
   async (): Promise<NavCategory[]> => readNavCategories(),
 );
+
+/** Làm phẳng cây danh mục (cấp 1 + con) thành danh sách tra theo id
+ *  — dùng khi cần tên/slug của một danh mục bất kỳ (vd trang chi
+ *  tiết, sản phẩm liên quan), vì cây gốc chỉ có cấp 1. */
+export function flattenNavCategories(categories: NavCategory[]): NavCategory[] {
+  return categories.flatMap((c) => [c, ...c.children]);
+}
 
 // Dữ liệu trang chủ: mỗi danh mục kèm tối đa 4 sản phẩm đầu theo
 // sortOrder (chỉ isActive). Danh mục không có sản phẩm thì mảng rỗng
@@ -101,6 +148,7 @@ export async function getHomeData(): Promise<{
         inStock: true,
         sku: true,
         categoryId: true,
+        createdAt: true,
       },
     }),
   ]);
@@ -126,6 +174,7 @@ export async function getHomeData(): Promise<{
           isFastDelivery: p.isFastDelivery,
           inStock: p.inStock,
           sku: p.sku,
+          createdAt: p.createdAt,
         }),
       );
     return {

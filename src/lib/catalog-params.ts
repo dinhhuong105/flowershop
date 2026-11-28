@@ -38,7 +38,10 @@ export function parseCatalogParams(
   return {
     dip: dipRaw !== undefined && DIP_VALUES.has(dipRaw) ? dipRaw : null,
     gia: giaRaw !== undefined && GIA_VALUES.has(giaRaw) ? giaRaw : null,
-    sx: sxRaw !== undefined && SX_VALUES.has(sxRaw) ? sxRaw : null,
+    // "mac-dinh" là sắp xếp mặc định — chuẩn hóa về null để nó không
+    // bị tính là "bộ lọc đang bật" (robots/canonical giữ như không sx).
+    sx:
+      sxRaw !== undefined && SX_VALUES.has(sxRaw) && sxRaw !== "mac-dinh" ? sxRaw : null,
     trang,
   };
 }

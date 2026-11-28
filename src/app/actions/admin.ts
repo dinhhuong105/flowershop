@@ -15,6 +15,7 @@ import {
   createAdminCategory,
   deleteAdminCategory,
   getAdminCategory,
+  setCategoryFeatured,
   updateAdminCategory,
 } from "@/lib/admin/categories";
 import {
@@ -231,6 +232,10 @@ function categoryFormDataToInput(formData: FormData): CategoryFormInput {
     sortOrder: get("sortOrder"),
     seoTitle: get("seoTitle"),
     seoDescription: get("seoDescription"),
+    parentId: get("parentId"),
+    coverImage: get("coverImage"),
+    // Checkbox "Nổi bật": chỉ gửi khi được chọn ("on").
+    isFeatured: formData.get("isFeatured") === "on" ? "on" : "false",
   };
 }
 
@@ -314,9 +319,39 @@ export async function deleteCategoryAction(
       error: `Danh mục còn ${result.productCount} sản phẩm, không xóa được.`,
     };
   }
+  if (!result.ok && result.reason === "has-children") {
+    return {
+      ok: false,
+      error: `Danh mục còn ${result.childCount} danh mục con, không xóa được. Hãy xóa hoặc chuyển các danh mục con trước.`,
+    };
+  }
   revalidatePath("/", "layout");
   revalidatePath("/admin/categories");
   // Ngày 19 B2: danh mục menu cache theo tag "nav-categories".
+  revalidateTag("nav-categories");
+  return { ok: true, error: null };
+}
+
+export type ToggleCategoryFeaturedState = { ok: boolean; error: string | null };
+
+// Công tắc nhanh "Nổi bật" (Ngày 21 B1): đổi isFeatured + ghi nhật
+// ký; Hoàn tác = gọi lại action này với giá trị cũ (mẫu
+// ToggleActiveButton). Không có hộp xác nhận — đổi xong hiện toast
+// có nút Hoàn tác 5 giây (xem ToggleFeaturedButton).
+export async function toggleCategoryFeaturedAction(
+  prevState: ToggleCategoryFeaturedState,
+  formData: FormData,
+): Promise<ToggleCategoryFeaturedState> {
+  await requireAdmin();
+  const id = Number(formData.get("categoryId"));
+  const nextFeatured = formData.get("isFeatured") === "true";
+  if (!Number.isInteger(id) || id <= 0) {
+    return { ok: false, error: "Không tìm thấy danh mục." };
+  }
+  const result = await setCategoryFeatured(id, nextFeatured);
+  if (!result.ok) return { ok: false, error: result.error };
+  revalidatePath("/", "layout");
+  revalidatePath("/admin/categories");
   revalidateTag("nav-categories");
   return { ok: true, error: null };
 }

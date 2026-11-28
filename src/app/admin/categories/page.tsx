@@ -6,6 +6,7 @@ import { listAdminCategoriesWithCounts } from "@/lib/admin/categories";
 import { isProductSource, productSourceLabel } from "@/lib/admin/product-source";
 import AdminIconButton, { PencilIcon } from "@/components/admin/AdminIconButton";
 import DeleteCategoryButton from "@/components/admin/DeleteCategoryButton";
+import ToggleFeaturedButton from "@/components/admin/ToggleFeaturedButton";
 import CategoriesFilterBar from "@/components/admin/CategoriesFilterBar";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +70,7 @@ export default async function AdminCategoriesPage({
                   <th scope="col" className="px-4 py-3 font-semibold">Số sản phẩm</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Nguồn</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Thứ tự</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Nổi bật</th>
                   <th scope="col" className="px-4 py-3 font-semibold">
                     <span className="sr-only">Thao tác</span>
                   </th>
@@ -79,8 +81,14 @@ export default async function AdminCategoriesPage({
                   <tr key={c.id} data-testid="admin-category-row" className="border-b border-slate-200 last:border-b-0 hover:bg-slate-50/70">
                     <td className="px-4 py-3">
                       <Link href={`/admin/categories/${c.id}`} className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:text-blue-600 hover:underline">
-                        {c.name}
+                        {c.depth === 1 ? <span className="mr-2 text-slate-400" aria-hidden="true">↳</span> : null}
+                        <span className={c.depth === 1 ? "pl-2" : ""}>{c.name}</span>
                       </Link>
+                      {c.isFeatured ? (
+                        <span className="ml-2 rounded-full bg-gold-500/10 px-2 py-0.5 text-xs font-bold text-gold-500">
+                          Nổi bật
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3">
                       <Link href={`/${c.slug}`} className="text-slate-500 hover:text-blue-600 hover:underline">
@@ -90,6 +98,9 @@ export default async function AdminCategoriesPage({
                     <td className="px-4 py-3">{c.productCount}</td>
                     <td className="px-4 py-3">{productSourceLabel(c.source)}</td>
                     <td className="px-4 py-3">{c.sortOrder}</td>
+                    <td className="px-4 py-3">
+                      <ToggleFeaturedButton categoryId={c.id} isFeatured={c.isFeatured} />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <AdminIconButton
@@ -103,6 +114,7 @@ export default async function AdminCategoriesPage({
                           categoryId={c.id}
                           name={c.name}
                           productCount={c.productCount}
+                          childCount={c.childCount}
                         />
                       </div>
                     </td>
@@ -117,8 +129,14 @@ export default async function AdminCategoriesPage({
             {categories.map((c) => (
               <li key={c.id} data-testid="admin-category-row" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <Link href={`/admin/categories/${c.id}`} className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:text-blue-600 hover:underline">
+                  {c.depth === 1 ? <span className="mr-2 text-slate-400" aria-hidden="true">↳</span> : null}
                   {c.name}
                 </Link>
+                {c.isFeatured ? (
+                  <span className="ml-2 rounded-full bg-gold-500/10 px-2 py-0.5 text-xs font-bold text-gold-500">
+                    Nổi bật
+                  </span>
+                ) : null}
                 <p className="mt-1 text-sm text-slate-500">
                   /{c.slug} · {c.productCount} sản phẩm · Nguồn: {productSourceLabel(c.source)} · Thứ tự {c.sortOrder}
                 </p>
@@ -129,10 +147,12 @@ export default async function AdminCategoriesPage({
                     icon={PencilIcon}
                     className="border border-blue-600 bg-white text-blue-600 hover:bg-slate-100"
                   />
+                  <ToggleFeaturedButton categoryId={c.id} isFeatured={c.isFeatured} />
                   <DeleteCategoryButton
                     categoryId={c.id}
                     name={c.name}
                     productCount={c.productCount}
+                    childCount={c.childCount}
                   />
                 </div>
               </li>

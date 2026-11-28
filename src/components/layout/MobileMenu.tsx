@@ -4,25 +4,24 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { telHref, zaloHref } from "@/config/site";
 import type { ShopSettings } from "@/lib/settings";
+import type { NavCategory } from "@/lib/queries";
 
-type CategoryLink = {
-  name: string;
-  slug: string;
-};
-
-// Menu di động (mục 3.3 phụ lục): ngăn kéo trượt từ trái
+// Menu di động (mục 3.3 phụ lục, Ngày 21 B2): ngăn kéo trượt từ trái
 // translateX(-100%→0) 300ms, nền mờ fade 200ms, các mục vào so le 40ms.
 // Đóng bằng Esc, bấm nền mờ, bấm liên kết. Khóa cuộn nền; trả focus về
 // nút mở. Chỉ hiện nút Gọi/Zalo khi có số thật trong Cài đặt shop
-// (Ngày 11 B5) qua prop settings.
+// (Ngày 11 B5) qua prop settings. Danh mục cha có con thì thu gọn/mở
+// rộng được (nút ▾ riêng, aria-expanded/controls); bấm tên cha vẫn
+// vào trang cha.
 export default function MobileMenu({
   categories,
   settings,
 }: {
-  categories: CategoryLink[];
+  categories: NavCategory[];
   settings: ShopSettings;
 }) {
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -41,7 +40,14 @@ export default function MobileMenu({
     };
   }, [open ]);
 
-  const links = [{ name: "Trang chủ", slug: "" }, ...categories];
+  const toggleExpanded = (id: number) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   return (
     <div className="lg:hidden">
@@ -102,23 +108,75 @@ export default function MobileMenu({
         </div>
         <nav aria-label="Menu di động" className="flex-1 overflow-y-auto px-4 py-3">
           <ul>
-            {links.map((c, i) => (
-              <li
-                key={c.slug || "trang-chu"}
-                style={{ transitionDelay: open ? `${i * 40}ms` : "0ms" }}
-                className={`transition-all duration-300 ${
-                  open ? "translate-x-0 opacity-100" : "-translate-x-4 opacity-0"
-                }`}
+            <li
+              style={{ transitionDelay: open ? "0ms" : "0ms" }}
+              className={`transition-all duration-300 ${
+                open ? "translate-x-0 opacity-100" : "-translate-x-4 opacity-0"
+              }`}
+            >
+              <Link
+                href="/"
+                onClick={() => setOpen(false)}
+                className="flex min-h-11 items-center border-b border-line py-2 font-medium text-ink transition-colors duration-150 hover:text-green-800"
               >
-                <Link
-                  href={c.slug ? `/${c.slug}` : "/"}
-                  onClick={() => setOpen(false)}
-                  className="flex min-h-11 items-center border-b border-line py-2 font-medium text-ink transition-colors duration-150 hover:text-green-800"
+                Trang chủ
+              </Link>
+            </li>
+            {categories.map((c, i) => {
+              const hasChildren = c.children.length > 0;
+              const isExpanded = expanded.has(c.id);
+              return (
+                <li
+                  key={c.slug}
+                  style={{ transitionDelay: open ? `${(i + 1) * 40}ms` : "0ms" }}
+                  className={`transition-all duration-300 ${
+                    open ? "translate-x-0 opacity-100" : "-translate-x-4 opacity-0"
+                  }`}
                 >
-                  {c.name}
-                </Link>
-              </li>
-            ))}
+                  <div className="flex items-center border-b border-line">
+                    <Link
+                      href={`/${c.slug}`}
+                      onClick={() => setOpen(false)}
+                      className="flex min-h-11 flex-1 items-center py-2 font-medium text-ink transition-colors duration-150 hover:text-green-800"
+                    >
+                      {c.name}
+                    </Link>
+                    {hasChildren ? (
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        aria-controls={`mobile-children-${c.id}`}
+                        aria-label={isExpanded ? `Thu gọn ${c.name}` : `Mở rộng ${c.name}`}
+                        onClick={() => toggleExpanded(c.id)}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[3px] text-ink transition-colors duration-150 hover:bg-cream-100 hover:text-green-800"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`inline-block text-xs transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`}
+                        >
+                          ▾
+                        </span>
+                      </button>
+                    ) : null}
+                  </div>
+                  {hasChildren && isExpanded ? (
+                    <ul id={`mobile-children-${c.id}`}>
+                      {c.children.map((child) => (
+                        <li key={child.slug}>
+                          <Link
+                            href={`/${child.slug}`}
+                            onClick={() => setOpen(false)}
+                            className="flex min-h-11 items-center border-b border-line py-2 pl-5 text-sm text-ink-soft transition-colors duration-150 hover:text-green-800"
+                          >
+                            {child.name}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
           {settings.hotline || settings.zalo ? (
             <div className="flex flex-col gap-2 py-4">

@@ -1,16 +1,23 @@
+// Dropdown "Danh mục sản phẩm" (mục 3.3 + 4.2 phụ lục, Ngày 21 B2):
+// mở bằng hover (độ trễ ra 120ms để tránh chớp), bằng chuột (bấm nút)
+// và bằng bàn phím (Tab tới nút + Enter/Space/ArrowDown mở; mũi tên
+// lên/xuống di chuyển giữa các liên kết, Home/End nhảy đầu/cuối,
+// Esc đóng + trả focus về nút). `aria-expanded` + `aria-controls`,
+// đóng khi bấm ra ngoài, KHÔNG bẫy focus (Tab rời menu thì đóng).
+// Panel hiện cây một cấp: mỗi cột là một danh mục cấp 1 (link đậm)
+// + các con của nó; danh mục không có con là link trực tiếp.
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { NavCategory } from "@/lib/queries";
 
-// Dropdown "Danh mục sản phẩm" (mục 3.3 + 4.2 phụ lục): mở bằng hover
-// (độ trễ ra 120ms để tránh chớp) và bằng phím/focus, `aria-expanded`,
-// vào opacity 0→1 + translateY(8px→0) 200ms, Esc đóng, mũi tên xoay 180°.
-// CSS thuần cho hover kết hợp state nhỏ cho bàn phím/chạm.
 export default function MegaMenu({ categories }: { categories: NavCategory[] }) {
   const [open, setOpen] = useState(false);
   const closeTimer = useRef<number | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const linkRefs = useRef<Array<HTMLAnchorElement | null>>([]);
 
   const openMenu = () => {
     if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
@@ -20,39 +27,108 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
     if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
     closeTimer.current = window.setTimeout(() => setOpen(false), 120);
   };
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === "Escape") setOpen(false);
+  const closeMenu = (returnFocus: boolean) => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    setOpen(false);
+    if (returnFocus) buttonRef.current?.focus();
   };
-  // Esc phải đóng cả khi mở bằng hover (lúc đó focus vẫn ở body, keydown
-  // không nổi bọt qua wrapper) nên nghe thêm ở document khi menu đang mở.
+
+  const focusLink = (index: number) => {
+    const links = linkRefs.current.filter((el): el is HTMLAnchorElement => el !== null);
+    if (links.length === 0) return;
+    const next = ((index % links.length) + links.length) % links.length;
+    links[next]?.focus();
+  };
+  const focusedLinkIndex = (): number => {
+    const active = document.activeElement;
+    return linkRefs.current.findIndex((el) => el === active);
+  };
+
+  const onButtonKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!open) setOpen(true);
+      // Focus link đầu tiên sau khi panel mở (state cập nhật async).
+      window.setTimeout(() => focusLink(0), 0);
+    }
+  };
+  const onPanelKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      focusLink(focusedLinkIndex() + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      const current = focusedLinkIndex();
+      focusLink(current <= 0 ? linkRefs.current.length - 1 : current - 1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      focusLink(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      focusLink(linkRefs.current.length - 1);
+    }
+  };
+
+  // Esc phải đóng cả khi mở bằng hover (lúc đó focus vẫn ở body,
+  // keydown không nổi bọt qua wrapper) nên nghe thêm ở document khi
+  // menu đang mở. Bấm ra ngoài cũng đóng.
   useEffect(() => {
     if (!open) return;
     const onDocKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") closeMenu(true);
+    };
+    const onDocMouseDown = (event: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
     };
     document.addEventListener("keydown", onDocKeyDown);
-    return () => document.removeEventListener("keydown", onDocKeyDown);
+    document.addEventListener("mousedown", onDocMouseDown);
+    return () => {
+      document.removeEventListener("keydown", onDocKeyDown);
+      document.removeEventListener("mousedown", onDocMouseDown);
+    };
   }, [open ]);
+
   const onBlur = (event: React.FocusEvent) => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
       setOpen(false);
     }
   };
 
+  // Thứ tự link phẳng để điều hướng bằng mũi tên: cha rồi các con,
+  // theo đúng thứ tự hiển thị trong panel.
+  let linkIndex = -1;
+  const nextLinkRef = () => {
+    linkIndex += 1;
+    const i = linkIndex;
+    return (el: HTMLAnchorElement | null) => {
+      linkRefs.current[i] = el;
+    };
+  };
+
   return (
     <div
+      ref={wrapperRef}
       className="relative"
       onMouseEnter={openMenu}
       onMouseLeave={scheduleClose}
-      onKeyDown={onKeyDown}
       onBlur={onBlur}
     >
       <button
+        ref={buttonRef}
         type="button"
         aria-expanded={open}
         aria-haspopup="true"
+        aria-controls="mega-menu-panel"
         onClick={() => setOpen((v) => !v)}
         onFocus={openMenu}
+        onKeyDown={onButtonKeyDown}
         className="flex min-h-11 items-center gap-2 rounded-[3px] bg-green-800 px-4 text-[13px] font-bold uppercase tracking-wide text-white transition-colors duration-150 hover:bg-green-700 active:scale-[0.97]"
       >
         <svg
@@ -76,23 +152,38 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
         </span>
       </button>
       <div
+        id="mega-menu-panel"
         data-testid="mega-menu"
-        className={`absolute left-0 top-full z-50 w-[520px] max-w-[90vw] pt-2 transition-all duration-200 ${
+        onKeyDown={onPanelKeyDown}
+        className={`absolute left-0 top-full z-50 w-[520px] max-w-[90vw] pt-2 transition-all duration-200 motion-reduce:transition-none ${
           open
             ? "visible translate-y-0 opacity-100"
             : "invisible translate-y-2 opacity-0 pointer-events-none"
         }`}
       >
-        <div className="grid grid-cols-2 gap-1 rounded-[3px] border border-line bg-white p-3 shadow-[0_12px_28px_rgba(8,56,42,0.14)]">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-[3px] border border-line bg-white p-3 shadow-[0_12px_28px_rgba(8,56,42,0.14)]">
           {categories.map((c) => (
-            <Link
-              key={c.slug}
-              href={`/${c.slug}`}
-              onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center rounded-[3px] px-3 font-medium text-ink transition-colors duration-150 hover:bg-cream-100 hover:text-green-800"
-            >
-              {c.name}
-            </Link>
+            <div key={c.slug} className="min-w-0">
+              <Link
+                ref={nextLinkRef()}
+                href={`/${c.slug}`}
+                onClick={() => setOpen(false)}
+                className="flex min-h-11 items-center rounded-[3px] px-3 font-bold text-ink transition-colors duration-150 hover:bg-cream-100 hover:text-green-800"
+              >
+                {c.name}
+              </Link>
+              {c.children.map((child) => (
+                <Link
+                  key={child.slug}
+                  ref={nextLinkRef()}
+                  href={`/${child.slug}`}
+                  onClick={() => setOpen(false)}
+                  className="flex min-h-11 items-center rounded-[3px] px-3 pl-6 text-sm text-ink-soft transition-colors duration-150 hover:bg-cream-100 hover:text-green-800"
+                >
+                  {child.name}
+                </Link>
+              ))}
+            </div>
           ))}
         </div>
       </div>

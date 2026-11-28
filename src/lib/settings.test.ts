@@ -87,7 +87,7 @@ describe("validateContactValues", () => {
     assert.equal(typeof errors.facebook, "string");
     assert.equal(typeof errors.instagram, "string");
   });
-  it("địa chỉ / giờ mở cửa > 200 ký tự → lỗi", () => {
+  it("địa chỉ / giờ mở cửa / ghi chú thanh trên > 200 ký tự → lỗi", () => {
     const { errors } = validateContactValues({
       hotline: "",
       zalo: "",
@@ -97,9 +97,28 @@ describe("validateContactValues", () => {
       facebook: "",
       instagram: "",
       tiktok: "",
+      topBarNote: "x".repeat(201),
     });
     assert.equal(typeof errors.address, "string");
     assert.equal(typeof errors.openHours, "string");
+    assert.equal(typeof errors.topBarNote, "string");
+  });
+  it("ghi chú thanh trên (Ngày 21 B2): trim + ≤ 200 → nhận; rỗng → ''", () => {
+    const ok = validateContactValues({
+      hotline: "",
+      zalo: "",
+      email: "",
+      address: "",
+      openHours: "",
+      facebook: "",
+      instagram: "",
+      tiktok: "",
+      topBarNote: "  Giao hoa tận nơi trong ngày  ",
+    });
+    assert.deepEqual(ok.errors, {});
+    assert.equal(ok.values.topBarNote, "Giao hoa tận nơi trong ngày");
+    const empty = validateContactValues({ topBarNote: "" });
+    assert.equal(empty.values.topBarNote, "");
   });
 });
 

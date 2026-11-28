@@ -50,8 +50,8 @@ describe("settings (DB)", () => {
   });
 
   after(async () => {
-    // Trả DB về trạng thái seed: 24 khóa mặc định (12 cũ + 5 bank +
-    // 2 telegram, Ngày 12 + 5 seo, Ngày 13).
+    // Trả DB về trạng thái seed: 25 khóa mặc định (12 cũ + 5 bank +
+    // 2 telegram, Ngày 12 + 5 seo, Ngày 13 + 1 topBarNote, Ngày 21 B2).
     await cleanupSettings();
     await seedDefaultSettings();
   });
@@ -187,9 +187,9 @@ describe("settings (DB)", () => {
     assert.equal(await seedDefaultSettings(), 0);
     const partial = await readSettingsFromDb();
     assert.equal(partial.siteName, "Tên Shop Test");
-    // Xóa hết rồi seed → tạo đủ 24 khóa mặc định.
+    // Xóa hết rồi seed → tạo đủ 25 khóa mặc định.
     await cleanupSettings();
-    assert.equal(await seedDefaultSettings(), 24);
+    assert.equal(await seedDefaultSettings(), 25);
     assert.deepEqual(mergeSettings(await readSettingsFromDb()), DEFAULT_SETTINGS);
     // Seed lần nữa → 0 (đã có dữ liệu).
     assert.equal(await seedDefaultSettings(), 0);

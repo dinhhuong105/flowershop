@@ -229,6 +229,9 @@ describe("cột Nguồn + nhật ký sản phẩm/danh mục/khu vực (Ngày 17
       sortOrder: 99,
       seoTitle: "",
       seoDescription: "",
+      parentId: null,
+      coverImage: null,
+      isFeatured: false,
     });
     assert.ok(!("conflict" in created));
     categoryId = (created as { id: number }).id;
@@ -248,6 +251,9 @@ describe("cột Nguồn + nhật ký sản phẩm/danh mục/khu vực (Ngày 17
       sortOrder: 99,
       seoTitle: "",
       seoDescription: "",
+      parentId: null,
+      coverImage: null,
+      isFeatured: false,
     });
     assert.ok(updated !== null && !("conflict" in updated));
     const nameRows = await auditRows(`category:${categoryId}.name`);

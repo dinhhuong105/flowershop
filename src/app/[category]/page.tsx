@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
 import { PAGE_SIZE } from "@/config/catalog";
 import { getCategoryPage } from "@/lib/catalog";
 import { hasActiveFilter, parseCatalogParams } from "@/lib/catalog-params";
@@ -8,6 +9,7 @@ import { CATEGORY_DESCRIPTIONS } from "@/lib/category-descriptions";
 import { getCachedPublishedPageBySlug } from "@/lib/pages-cache";
 import { getSettings } from "@/lib/settings-cache";
 import { renderMarkdown } from "@/lib/markdown";
+import { escapeJsonForScript } from "@/lib/security-headers";
 import Breadcrumb from "@/components/catalog/Breadcrumb";
 import FilterBar from "@/components/catalog/FilterBar";
 import ProductGrid from "@/components/catalog/ProductGrid";
@@ -59,8 +61,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     notFound();
   }
   const { category } = data;
-  const canonical =
-    parsed.trang > 1 && !hasActiveFilter(parsed) ? `/${slug}?trang=${parsed.trang}` : `/${slug}`;
+  // Canonical (Ngày 21 B4): LUÔN trỏ URL không tham số, kể cả khi
+  // đang ở trang 2+ hoặc đã lọc/sắp xếp — trang có tham số không
+  // được coi là trang chuẩn.
+  const canonical = `/${slug}`;
   // SEO riêng (Ngày 14 D2): có seoTitle/seoDescription thì dùng,
   // không thì như hiện nay. Chỉ thêm openGraph khi có SEO riêng —
   // không thì <head> phải y hệt baseline (og:title mặc định của
@@ -122,9 +126,40 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const { category, products, total, totalPages, availableTags } = data;
   const from = total === 0 ? 0 : (parsed.trang - 1) * PAGE_SIZE + 1;
   const to = Math.min(parsed.trang * PAGE_SIZE, total);
+  // JSON-LD BreadcrumbList (Ngày 21 B4): Trang chủ → [cha] → danh mục.
+  // Chỉ tên + URL (không bịa thêm trường). Thoát bằng
+  // escapeJsonForScript như layout/tin chi tiết (S3).
+  const breadcrumbItems = [
+    { "@type": "ListItem", position: 1, name: "Trang chủ", item: "/" },
+    ...(category.parent
+      ? [
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: category.parent.name,
+            item: `/${category.parent.slug}`,
+          },
+        ]
+      : []),
+    {
+      "@type": "ListItem",
+      position: category.parent ? 3 : 2,
+      name: category.name,
+      item: `/${category.slug}`,
+    },
+  ];
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: breadcrumbItems,
+  };
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: escapeJsonForScript(JSON.stringify(breadcrumbJsonLd)) }}
+      />
       {/* Banner danh mục (mục 5.2 phụ lục): nền xanh đậm ~160px, breadcrumb
           + tiêu đề Playfair trắng + mô tả ngắn; họa tiết lá vàng SVG bên
           trái, hình hoa cách điệu bên phải. */}
@@ -163,6 +198,24 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         </div>
       </section>
       <div className="shell pb-12">
+        {/* Chip danh mục con (Ngày 21 B4): chỉ trang cha có con mới
+            hiện; mỗi chip là liên kết thật tới trang con. */}
+        {category.children.length > 0 ? (
+          <nav aria-label="Danh mục con" className="mt-6">
+            <ul className="flex flex-wrap gap-2">
+              {category.children.map((child) => (
+                <li key={child.slug}>
+                  <Link
+                    href={`/${child.slug}`}
+                    className="inline-flex min-h-11 items-center rounded-[3px] border border-green-800 px-4 text-sm font-semibold text-green-800 transition-colors duration-150 hover:bg-cream-100 active:scale-[0.97]"
+                  >
+                    {child.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <p data-testid="result-count" data-total={total} className="text-base text-ink">
             Hiển thị {from} – {to} của {total} sản phẩm

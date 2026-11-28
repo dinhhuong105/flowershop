@@ -1,12 +1,15 @@
 "use client";
 
 import { useRef } from "react";
+import { sortOptions } from "@/config/catalog";
 
 // Ô sắp xếp là <select> trong <form method="get"> (gói UI-1 thay chip sắp
 // xếp của Ngày 3). dip/gia giữ bằng input ẩn, trang bị bỏ (về trang 1).
 // JS bật: tự gửi form khi đổi lựa chọn. JS tắt: bấm nút "Áp dụng".
 // Trang tìm kiếm (Ngày 6) dùng chung: truyền thêm q để giữ từ khóa
 // bằng input ẩn (form GET thay toàn bộ query nên thiếu q sẽ mất từ khóa).
+// Lựa chọn lấy từ sortOptions (Ngày 21 B4): "Mặc định" có giá trị
+// "mac-dinh" — catalog-params chuẩn hóa nó về null (≡ không sx).
 export default function SortForm({
   dip,
   gia,
@@ -30,13 +33,15 @@ export default function SortForm({
       <select
         id="sx"
         name="sx"
-        defaultValue={sx ?? ""}
+        defaultValue={sx ?? "mac-dinh"}
         onChange={() => formRef.current?.requestSubmit()}
         className="min-h-11 rounded-[3px] border border-line bg-white px-3 text-sm font-medium text-ink transition-colors duration-150 focus:border-green-800"
       >
-        <option value="">Mặc định</option>
-        <option value="gia-tang">Giá tăng dần</option>
-        <option value="gia-giam">Giá giảm dần</option>
+        {sortOptions.map((o) => (
+          <option key={o.slug} value={o.slug}>
+            {o.label}
+          </option>
+        ))}
       </select>
       <button
         type="submit"

@@ -28,12 +28,6 @@ export const siteConfig = {
   zaloPhone: realPhone(process.env.ZALO_PHONE ?? process.env.HOTLINE),
   address: realAddress(process.env.SHOP_ADDRESS),
   openHours: process.env.OPEN_HOURS ?? "Thứ 2 – Chủ nhật: 7:30 – 21:00",
-  // Top bar: 3 mục, mục cuối là "Hỗ trợ tư vấn" (gắn tel: chỉ khi có số thật).
-  topBar: [
-    "Ưu đãi và quà tặng dành cho khách hàng",
-    "Khám phá bộ sưu tập hoa và giỏ quà cao cấp",
-    "Hỗ trợ tư vấn",
-  ],
   // Dải USP: đúng 4 mục theo mục 4.3 phụ lục, mô tả trung tính
   // (không hứa con số 24/7, 2–4h hay miễn phí giao hàng).
   usp: [
