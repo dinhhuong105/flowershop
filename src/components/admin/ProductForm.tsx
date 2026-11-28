@@ -332,7 +332,7 @@ export default function ProductForm({
               name="price"
               type="number"
               min="1000"
-              max="100000000"
+              max="1000000000"
               step="1"
               required
               defaultValue={saved?.price ?? initial.price}
@@ -350,7 +350,7 @@ export default function ProductForm({
               id="pf-sale"
               name="salePrice"
               type="number"
-              min="1"
+              min="1000"
               step="1"
               defaultValue={saved?.salePrice ?? initial.salePrice}
               aria-invalid={err("salePrice") ? true : undefined}

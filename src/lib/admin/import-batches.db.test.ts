@@ -37,9 +37,11 @@ import {
   createImportBatch,
   getImportBatch,
   rejectImportedProduct,
+  rejectImportedProducts,
   runImportChunk,
   saveImportMapping,
   undoImportBatch,
+  cleanupStaleImportRowPayloads,
   DEFAULT_PRICE_OPTIONS,
   type PriceOptions,
 } from "./import-batches";
@@ -513,6 +515,126 @@ IMP-P4,"Bó Hoa SQLi Test ""'; DROP TABLE products; --","'; DROP TABLE products;
         } as unknown as object,
       },
     });
+  });
+
+  it("A3b: dọn lười — cleanupStaleImportRowPayloads dọn payload lô cũ hơn 7 ngày, lô mới giữ nguyên", async () => {
+    // Chèn trực tiếp (không qua createImportBatch để không dính
+    // giới hạn 5 lô/giờ mà test B9 phía sau dựa vào).
+    const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    const oldBatch = await db.importBatch.create({
+      data: {
+        sourceName: "IMP-OLD",
+        kind: "file",
+        sourceKind: "CSV",
+        createdBy: "test",
+        createdAt: eightDaysAgo,
+      },
+    });
+    await db.importRow.createMany({
+      data: [
+        { batchId: oldBatch.id, rowIndex: 0, externalId: "OLD-1", status: "CREATED", payload: { a: 1 } as unknown as object },
+        { batchId: oldBatch.id, rowIndex: 1, externalId: "OLD-2", status: "CREATED", payload: { b: 2 } as unknown as object },
+      ],
+    });
+    const recentBatch = await db.importBatch.create({
+      data: {
+        sourceName: "IMP-RECENT",
+        kind: "file",
+        sourceKind: "CSV",
+        createdBy: "test",
+      },
+    });
+    await db.importRow.create({
+      data: {
+        batchId: recentBatch.id,
+        rowIndex: 0,
+        externalId: "NEW-1",
+        status: "PENDING",
+        payload: { c: 3 } as unknown as object,
+      },
+    });
+    const cleaned = await cleanupStaleImportRowPayloads();
+    assert.equal(cleaned, 2, "chỉ dọn 2 hàng của lô cũ");
+    const oldRows = await db.importRow.findMany({
+      where: { batchId: oldBatch.id },
+      select: { payload: true, status: true },
+    });
+    assert.equal(oldRows.length, 2);
+    assert.ok(oldRows.every((r) => r.payload === null), "payload lô cũ về NULL");
+    assert.ok(oldRows.every((r) => r.status === "CREATED"), "trạng thái/message vẫn còn");
+    const recentRows = await db.importRow.findMany({
+      where: { batchId: recentBatch.id },
+      select: { payload: true },
+    });
+    assert.equal(recentRows.length, 1);
+    assert.notEqual(recentRows[0].payload, null, "payload lô mới giữ nguyên");
+    // Dọn lại lần nữa → 0 (idempotent).
+    assert.equal(await cleanupStaleImportRowPayloads(), 0);
+    await db.importRow.deleteMany({ where: { batchId: { in: [oldBatch.id, recentBatch.id] } } });
+    await db.importBatch.deleteMany({ where: { id: { in: [oldBatch.id, recentBatch.id] } } });
+  });
+
+  it("A5: từ chối hàng loạt — xóa SP chờ duyệt, chặn SP đã có đơn, bỏ qua SP không chờ duyệt", async () => {
+    // Chèn trực tiếp (không qua createImportBatch để không dính
+    // giới hạn 5 lô/giờ mà test B9 phía sau dựa vào).
+    const mk = (sku: string, needsReview: boolean) =>
+      db.product.create({
+        data: {
+          name: `Bó Hoa A5 ${sku}`,
+          slug: `a5-${sku.toLowerCase()}`,
+          sku,
+          categoryId: catId,
+          price: 150000,
+          source: "import",
+          sourceName: "IMP A5",
+          sourceExternalId: sku,
+          needsReview,
+          isActive: false,
+        },
+      });
+    const [a, b, c] = await Promise.all([
+      mk("A5-REJ-1", true),
+      mk("A5-REJ-2", true),
+      mk("A5-REJ-3", true),
+    ]);
+    const normal = await mk("A5-REJ-4", false);
+    const order = await db.order.create({
+      data: {
+        code: "A5-REJ-ORDER",
+        senderName: "Test",
+        senderPhone: "0900000000",
+        receiverName: "Test",
+        receiverPhone: "0900000000",
+        address: "Test",
+        area: "Test",
+        deliveryDate: new Date(),
+        deliverySlot: "09:00",
+        subtotal: 150000,
+        shippingFee: 0,
+        total: 150000,
+        paymentMethod: "COD",
+      },
+    });
+    await db.orderItem.create({
+      data: { orderId: order.id, productId: c.id, name: c.name, price: 150000, quantity: 1 },
+    });
+    const result = await rejectImportedProducts([a.id, b.id, c.id, 999999, normal.id]);
+    assert.equal(result.rejected, 2, "xóa đúng 2 SP chờ duyệt không có đơn");
+    assert.equal(result.blocked.length, 1, "1 SP bị chặn do đã có đơn");
+    assert.equal(result.blocked[0].id, c.id);
+    assert.ok(result.missing.includes(999999), "id không tồn tại vào missing");
+    assert.ok(result.missing.includes(normal.id), "SP không chờ duyệt vào missing");
+    assert.equal(await db.product.count({ where: { id: { in: [a.id, b.id] } } }), 0);
+    assert.equal(await db.product.count({ where: { id: { in: [c.id, normal.id] } } }), 2);
+    const audits = await db.settingsAudit.findMany({
+      where: { key: { in: ["product:A5-REJ-1", "product:A5-REJ-2"] } },
+      select: { newValue: true },
+    });
+    assert.equal(audits.length, 2, "mỗi SP bị xóa ghi 1 dòng nhật ký");
+    assert.ok(audits.every((r) => r.newValue === "deleted"));
+    await db.order.delete({ where: { id: order.id } });
+    await db.product.deleteMany({ where: { id: { in: [c.id, normal.id] } } });
+    await db.settingsAudit.deleteMany({ where: { key: { startsWith: "product:A5-" } } });
   });
 
   it("B9: giới hạn 5 lô/giờ + 20 lô/ngày (toàn cục)", async () => {

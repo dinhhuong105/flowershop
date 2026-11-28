@@ -34,6 +34,8 @@
 // Object.assign / gán trực tiếp) để khóa `__proto__` không làm
 // nhiễm prototype.
 
+import { validateProductCore } from "@/lib/admin/product-validation";
+
 export const MAX_IMPORT_ROWS = 2000;
 export const MAX_JSON_DEPTH = 6;
 /** CSV: tối đa 40 cột, mỗi ô tối đa 5000 ký tự (B2). */
@@ -338,35 +340,31 @@ function normalizeRecord(
   }
 
   const name = cleanText(toText(findField(record, "name")) ?? "");
-  if (name.length < 3 || name.length > 160) {
-    problems.push("tên phải từ 3 đến 160 ký tự");
-  }
-
   const description = cleanText(toText(findField(record, "description")) ?? "");
-  if (description.length > 2000) {
-    problems.push("mô tả tối đa 2.000 ký tự");
-  }
 
   const priceRaw = findField(record, "price");
   const price = parseDecimal(priceRaw);
-  if (price === null) problems.push("giá không phải số");
-  else if (!(price > 0)) problems.push("giá phải lớn hơn 0");
 
   let salePrice: number | null = null;
+  let salePriceInvalid = false;
   const saleRaw = findField(record, "salePrice");
   const saleText = toText(saleRaw)?.trim() ?? "";
   if (saleRaw !== undefined && saleRaw !== null && saleText !== "") {
     const parsed = parseDecimal(saleRaw);
-    if (parsed === null) problems.push("giá khuyến mãi không phải số");
-    else if (!(parsed > 0)) {
-      problems.push("giá khuyến mãi phải lớn hơn 0");
-    } else if (price !== null && parsed >= price) {
-      // B3: salePrice < price NGHIÊM NGẶT (bằng giá gốc cũng lỗi).
-      problems.push("giá khuyến mãi phải nhỏ hơn giá gốc");
-    } else {
-      salePrice = parsed;
-    }
+    if (parsed === null) salePriceInvalid = true;
+    else salePrice = parsed;
   }
+
+  // Tên/giá/giá KM/mô tả kiểm bằng hàm CHUNG (Ngày 21 A3d) — cùng
+  // bộ quy tắc với form tay, ở giai đoạn "raw": giá thô chỉ cần là
+  // số > 0 — số lẻ ("890000.5") và < 1.000 (vd 500) vẫn qua vì hệ
+  // số/làm tròn ở bước chạy có thể đưa về giá hợp lệ; kiểm "final"
+  // (nguyên, 1.000–1 tỷ) nằm ở validateConvertedPrice sau chuyển đổi.
+  problems.push(
+    ...Object.values(
+      validateProductCore({ name, price, salePrice, salePriceInvalid, description, stage: "raw" }),
+    ),
+  );
 
   const categoryText = cleanText(toText(findField(record, "categoryName")) ?? "");
   let categoryName: string | null = null;

@@ -606,7 +606,7 @@ describe("DNS rebinding (Ngày 20 C3)", () => {
 
 describe("giới hạn tài nguyên (Ngày 20 C3)", () => {
   it("phản hồi vô hạn (không bao giờ kết thúc) → timeout", async () => {
-    const { port, close } = await startHttp((_req, _res) => {
+    const { port, close } = await startHttp(() => {
       // Không viết gì, không kết thúc — treo mãi.
     });
     try {

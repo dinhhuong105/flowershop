@@ -39,13 +39,17 @@ export function slugifyName(name: string): string {
 
 export const PRODUCT_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const PRODUCT_SKU_RE = /^[A-Z0-9-]{2,20}$/;
-export const MAX_PRODUCT_NAME_LENGTH = 120;
+// Ngày 21 A3d — giới hạn THỐNG NHẤT cho form tay + bộ nhập:
+// tên 3–160 ký tự (trước đây form tay chỉ 120), giá nguyên VND
+// 1.000–1.000.000.000 (trước đây form tay chỉ tới 100.000.000,
+// nhập chỉ yêu cầu > 0).
+export const MAX_PRODUCT_NAME_LENGTH = 160;
 export const MAX_PRODUCT_SLUG_LENGTH = 80;
 export const MAX_PRODUCT_DESCRIPTION_LENGTH = 2000;
 export const MAX_PRODUCT_TAGS = 10;
 export const MAX_PRODUCT_TAG_LENGTH = 30;
 export const MIN_PRODUCT_PRICE = 1000;
-export const MAX_PRODUCT_PRICE = 100000000;
+export const MAX_PRODUCT_PRICE = 1000000000;
 export const MIN_PRODUCT_SORT_ORDER = 0;
 export const MAX_PRODUCT_SORT_ORDER = 9999;
 // Giới hạn SEO riêng (Ngày 14 D1): tiêu đề ≤ 120, mô tả ≤ 160,
@@ -122,6 +126,91 @@ export function parseTags(raw: string): string[] {
   return tags;
 }
 
+// Quy tắc CHUNG cho tên/giá/giá KM/mô tả (Ngày 21 A3d) — DÙNG
+// CHUNG cho form tay (validateProductForm) và bộ nhập (parse.ts ở
+// bước đọc + validateConvertedPrice sau chuyển đổi giá). Một hàm
+// duy nhất giữ bộ quy tắc này, tránh hai nơi lệch nhau.
+//   tên 3–160 ký tự; giá nguyên VND 1.000–1.000.000.000 (giá sẽ
+//   lưu); giá KM (nếu có) nguyên, ≥ 1.000 và < giá gốc;
+//   mô tả ≤ 2.000 ký tự.
+// Hai giai đoạn vì bộ nhập có hệ số/làm tròn giá (B3):
+//   stage "raw" (mặc định? KHÔNG — mặc định "final"): giá thô vừa
+//     đọc — chỉ cần là số > 0, CHO PHÉP số lẻ và < 1.000 (hệ số
+//     0.1–10 + làm tròn 1000/10000 ở bước chạy có thể đưa về hợp
+//     lệ, vd giá thô 500 ×1,5 → 750 → làm tròn 1000). SalePrice
+//     thô: số > 0 và < giá gốc.
+//   stage "final": giá SẼ LƯU — nguyên, 1.000–1.000.000.000;
+//     salePrice nguyên, ≥ 1.000 và < giá gốc. Form tay dùng
+//     "final" trực tiếp; bộ nhập dùng "final" sau chuyển đổi.
+// Đầu vào là giá trị ĐÃ phân tích: price/salePrice = null khi
+// thiếu hoặc không phải số; salePriceInvalid = true khi đã nhập
+// giá KM nhưng không phân tích được thành số (phân biệt "không
+// có giá KM" với "giá KM nhập sai"). Việc phân tích chuỗi → số
+// khác nhau theo nguồn (form tay chỉ nhận chuỗi số nguyên;
+// nhập nhận diện cả "890.000" / "1,234,567") nên nằm ngoài hàm này.
+export type ProductCoreInput = {
+  name: string;
+  price: number | null;
+  salePrice: number | null;
+  salePriceInvalid: boolean;
+  description: string;
+  stage?: "final" | "raw";
+};
+export type ProductCoreErrors = Partial<
+  Record<"name" | "price" | "salePrice" | "description", string>
+>;
+export function validateProductCore(input: ProductCoreInput): ProductCoreErrors {
+  const errors: ProductCoreErrors = {};
+
+  const name = input.name.trim();
+  if (name.length < 3 || name.length > MAX_PRODUCT_NAME_LENGTH) {
+    errors.name = `Tên sản phẩm phải từ 3 đến ${MAX_PRODUCT_NAME_LENGTH} ký tự.`;
+  }
+
+  const stage = input.stage ?? "final";
+  if (stage === "raw") {
+    if (input.price === null) {
+      errors.price = "Giá không phải số.";
+    } else if (!(input.price > 0)) {
+      errors.price = "Giá phải lớn hơn 0.";
+    }
+    if (input.salePriceInvalid) {
+      errors.salePrice = "Giá khuyến mãi không phải số.";
+    } else if (input.salePrice !== null) {
+      if (!(input.salePrice > 0)) {
+        errors.salePrice = "Giá khuyến mãi phải lớn hơn 0.";
+      } else if (input.price !== null && input.salePrice >= input.price) {
+        errors.salePrice = "Giá khuyến mãi phải nhỏ hơn giá gốc.";
+      }
+    }
+  } else {
+    if (input.price === null || !Number.isInteger(input.price)) {
+      errors.price = "Giá phải là số nguyên (VND).";
+    } else if (input.price < MIN_PRODUCT_PRICE || input.price > MAX_PRODUCT_PRICE) {
+      errors.price = "Giá phải từ 1.000 đến 1.000.000.000 ₫.";
+    }
+    if (input.salePriceInvalid) {
+      errors.salePrice = "Giá khuyến mãi phải là số nguyên (VND).";
+    } else if (input.salePrice !== null) {
+      if (!Number.isInteger(input.salePrice)) {
+        errors.salePrice = "Giá khuyến mãi phải là số nguyên (VND).";
+      } else if (
+        input.salePrice < MIN_PRODUCT_PRICE ||
+        (input.price !== null && input.salePrice >= input.price)
+      ) {
+        errors.salePrice = "Giá khuyến mãi phải từ 1.000 ₫ và nhỏ hơn giá gốc.";
+      }
+    }
+  }
+
+  const description = input.description.trim();
+  if (description.length > MAX_PRODUCT_DESCRIPTION_LENGTH) {
+    errors.description = "Mô tả tối đa 2.000 ký tự.";
+  }
+
+  return errors;
+}
+
 // Đọc một trường số nguyên từ chuỗi: "1.5", "abc", "" → null.
 function parseIntField(raw: string): number | null {
   const trimmed = raw.trim();
@@ -145,10 +234,29 @@ export function validateProductForm(
 } {
   const errors: ProductFormErrors = {};
 
+  // Tên/giá/giá KM/mô tả kiểm bằng hàm CHUNG (Ngày 21 A3d) —
+  // cùng bộ quy tắc với bộ nhập, tránh hai nơi lệch nhau.
   const name = input.name.trim();
-  if (name.length < 3 || name.length > MAX_PRODUCT_NAME_LENGTH) {
-    errors.name = "Tên sản phẩm phải từ 3 đến 120 ký tự.";
+  const price = parseIntField(input.price);
+  let salePrice: number | null = null;
+  let salePriceInvalid = false;
+  if (input.salePrice.trim() !== "") {
+    const parsed = parseIntField(input.salePrice);
+    if (parsed === null) salePriceInvalid = true;
+    else salePrice = parsed;
   }
+  const description = input.description.trim();
+  const coreErrors = validateProductCore({
+    name,
+    price,
+    salePrice,
+    salePriceInvalid,
+    description,
+  });
+  if (coreErrors.name) errors.name = coreErrors.name;
+  if (coreErrors.price) errors.price = coreErrors.price;
+  if (coreErrors.salePrice) errors.salePrice = coreErrors.salePrice;
+  if (coreErrors.description) errors.description = coreErrors.description;
 
   // Slug trống → tự sinh từ tên; slug nhập tay phải đúng mẫu, ≤ 80.
   const slug = input.slug.trim() === "" ? slugifyName(name) : input.slug.trim();
@@ -167,32 +275,6 @@ export function validateProductForm(
   const categoryId = parseIntField(input.categoryId);
   if (categoryId === null || categoryId <= 0) {
     errors.categoryId = "Vui lòng chọn danh mục.";
-  }
-
-  const price = parseIntField(input.price);
-  if (price === null) {
-    errors.price = "Giá phải là số nguyên (VND).";
-  } else if (price < MIN_PRODUCT_PRICE || price > MAX_PRODUCT_PRICE) {
-    errors.price = "Giá phải từ 1.000 đến 100.000.000 ₫.";
-  }
-
-  // salePrice rỗng → null; nếu có thì phải là số nguyên, ≥ 1.000
-  // (K-3 Ngày 8: trước đây cho phép 1 ₫) và < giá gốc.
-  let salePrice: number | null = null;
-  if (input.salePrice.trim() !== "") {
-    const parsed = parseIntField(input.salePrice);
-    if (parsed === null) {
-      errors.salePrice = "Giá khuyến mãi phải là số nguyên (VND).";
-    } else if (parsed < MIN_PRODUCT_PRICE || (price !== null && parsed >= price)) {
-      errors.salePrice = "Giá khuyến mãi phải từ 1.000 ₫ và nhỏ hơn giá gốc.";
-    } else {
-      salePrice = parsed;
-    }
-  }
-
-  const description = input.description.trim();
-  if (description.length > MAX_PRODUCT_DESCRIPTION_LENGTH) {
-    errors.description = "Mô tả tối đa 2.000 ký tự.";
   }
 
   const tags = parseTags(input.tags);

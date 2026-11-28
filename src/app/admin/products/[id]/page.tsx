@@ -5,6 +5,7 @@ import { getSettings } from "@/lib/settings-cache";
 import { getAdminProduct, listAdminCategories } from "@/lib/admin/products";
 import { updateProductAction } from "@/app/actions/admin";
 import ProductForm from "@/components/admin/ProductForm";
+import ProductReviewActions from "@/components/admin/ProductReviewActions";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,9 @@ export default async function AdminEditProductPage({
         {product.sku ? ` · SKU: ${product.sku}` : ""}
       </p>
       <div className="mt-6">
+        {product.needsReview ? (
+          <ProductReviewActions productId={product.id} productName={product.name} />
+        ) : null}
         <ProductForm
           mode="edit"
           categories={categories}

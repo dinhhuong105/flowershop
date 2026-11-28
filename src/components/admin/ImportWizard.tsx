@@ -17,6 +17,7 @@ import type {
   ImportBatchView,
   ImportPreview,
 } from "@/lib/admin/import-batches";
+import { importBatchErrorTotal } from "@/lib/import/batch-summary";
 import type { FieldMapping } from "@/lib/import/parse";
 import { buildErrorsCsv } from "@/lib/import/parse";
 
@@ -658,7 +659,7 @@ export default function ImportWizard({
           <div>
             <div className="flex justify-between text-sm">
               <span>Đã xử lý {runState?.processed ?? batch.payload.processed}/{batch.rowsTotal} dòng</span>
-              <span>Tạo {batch.created} · Cập nhật {batch.updated} · Bỏ qua {batch.skipped} · Lỗi {batch.failed}</span>
+              <span>Tạo {batch.created} · Cập nhật {batch.updated} · Bỏ qua {batch.skipped} · Lỗi {importBatchErrorTotal(batch)}</span>
             </div>
             <div className="mt-1 h-3 overflow-hidden rounded-full bg-slate-200">
               <div
@@ -696,17 +697,35 @@ export default function ImportWizard({
               {undoMessage}
             </p>
           )}
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <div className="rounded-lg bg-green-50 px-3 py-2"><dt className="text-xs text-green-700">Tạo mới</dt><dd className="text-lg font-bold text-green-800">{batch.created}</dd></div>
             <div className="rounded-lg bg-blue-50 px-3 py-2"><dt className="text-xs text-blue-700">Cập nhật</dt><dd className="text-lg font-bold text-blue-800">{batch.updated}</dd></div>
             <div className="rounded-lg bg-amber-50 px-3 py-2"><dt className="text-xs text-amber-700">Bỏ qua</dt><dd className="text-lg font-bold text-amber-800">{batch.skipped}</dd></div>
-            <div className="rounded-lg bg-red-50 px-3 py-2"><dt className="text-xs text-red-700">Lỗi</dt><dd className="text-lg font-bold text-red-800">{batch.failed}</dd></div>
+            <div className="rounded-lg bg-red-50 px-3 py-2"><dt className="text-xs text-red-700">Không nhập do lỗi dữ liệu</dt><dd className="text-lg font-bold text-red-800">{batch.payload.errors.length}</dd></div>
+            <div className="rounded-lg bg-red-50 px-3 py-2"><dt className="text-xs text-red-700">Lỗi khi chạy</dt><dd className="text-lg font-bold text-red-800">{batch.failed}</dd></div>
           </dl>
           <p className="text-sm text-slate-600">
             Trạng thái: {BATCH_STATUS_LABELS[batch.status]}
-            {batch.payload.errors.length > 0 ? ` · Lỗi đọc dữ liệu ban đầu: ${batch.payload.errors.length} dòng` : ""}
+            {` · Tổng lỗi: ${importBatchErrorTotal(batch)}`}
             {batch.notes ? ` · ${batch.notes}` : ""}
           </p>
+          {batch.payload.errors.length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold">Lỗi đọc dữ liệu ban đầu (tối đa 50 dòng)</h3>
+              <ul className="mt-1 max-h-60 space-y-1 overflow-auto rounded-lg bg-red-50 p-3 text-sm">
+                {batch.payload.errors.slice(0, 50).map((e, i) => (
+                  <li key={i}>Dòng {e.line}: {e.reason}</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => downloadErrorsCsv(`loi-doc-lo-${batch.id}.csv`, batch.payload.errors)}
+                className="mt-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold hover:bg-slate-50"
+              >
+                Tải CSV lỗi đọc
+              </button>
+            </div>
+          )}
           {batch.payload.runErrors.length > 0 && (
             <div>
               <h3 className="text-sm font-semibold">Lỗi lúc chạy (tối đa 50 dòng)</h3>
@@ -791,7 +810,7 @@ export default function ImportWizard({
                     <td className="px-2 py-2 font-medium">{b.sourceName}</td>
                     <td className="px-2 py-2">{b.kind === "file" ? `Tệp (${b.fileName ?? ""})` : "Feed"}</td>
                     <td className="px-2 py-2">{BATCH_STATUS_LABELS[b.status]}</td>
-                    <td className="px-2 py-2">{b.created}/{b.updated}/{b.skipped}/{b.failed}</td>
+                    <td className="px-2 py-2">{b.created}/{b.updated}/{b.skipped}/{importBatchErrorTotal(b)}</td>
                     <td className="px-2 py-2">{b.createdAt.toLocaleString("vi-VN")}</td>
                     <td className="px-2 py-2">
                       <Link href={`/admin/products/import?batch=${b.id}`} className="font-medium text-blue-700 hover:underline">

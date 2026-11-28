@@ -142,20 +142,20 @@ describe("parse CSV (Ngày 20 C2)", () => {
 
   it("biên tên: 2 ký tự lỗi, 3 ok, 160 ok, 161 lỗi", () => {
     const two = parseCsv(`${HEADER}\nX1,Ho,,100,,,,,\n`);
-    assert.match(two.errors[0].reason, /tên/);
+    assert.match(two.errors[0].reason, /tên/i);
     const three = parseCsv(`${HEADER}\nX1,Hoa,,100,,,,,\n`);
     assert.equal(three.errors.length, 0);
     const ok160 = parseCsv(`${HEADER}\nX1,${"a".repeat(160)},,100,,,,,\n`);
     assert.equal(ok160.errors.length, 0);
     const over161 = parseCsv(`${HEADER}\nX1,${"a".repeat(161)},,100,,,,,\n`);
-    assert.match(over161.errors[0].reason, /tên/);
+    assert.match(over161.errors[0].reason, /tên/i);
   });
 
   it("giá: 0 lỗi, âm lỗi, chữ lỗi, khoảng trắng trong số lỗi; 890000.5 và 890000,5 ok", () => {
     for (const bad of ["0", "-5", "abc", "890 000"]) {
       const result = parseCsv(`${HEADER}\nX1,Hoa hồng,,${bad},,,,,\n`);
       assert.equal(result.rows.length, 0, `giá ${bad} phải lỗi`);
-      assert.match(result.errors[0].reason, /giá/);
+      assert.match(result.errors[0].reason, /giá/i);
     }
     const dot = parseCsv(`${HEADER}\nX1,Hoa hồng,,890000.5,,,,,\n`);
     assert.equal(dot.rows[0].price, 890000.5);
@@ -247,7 +247,7 @@ describe("parse CSV (Ngày 20 C2)", () => {
     const longDesc = parseCsv(
       `${HEADER}\nX1,Hoa hồng,${"a".repeat(2001)},100,,,,,\n`,
     );
-    assert.match(longDesc.errors[0].reason, /mô tả/);
+    assert.match(longDesc.errors[0].reason, /mô tả/i);
     const longCat = parseCsv(
       `${HEADER}\nX1,Hoa hồng,,100,,${"a".repeat(101)},,,\n`,
     );
@@ -322,7 +322,7 @@ describe("ô công thức (Ngày 20 C2)", () => {
   it("ô giá trị âm vừa bị cờ vừa lỗi giá (cờ không thay kiểm tra)", () => {
     const result = parseCsv(`${HEADER}\nX1,Hoa hồng,,-5,,,,,\n`);
     assert.equal(result.rows.length, 0);
-    assert.match(result.errors[0].reason, /giá/);
+    assert.match(result.errors[0].reason, /giá/i);
   });
 });
 

@@ -110,12 +110,17 @@ chữ O/I), rồi tìm đơn đó trong `/admin/orders` bằng ô tìm kiếm.
   năng **xuất CSV**, bắt buộc phải vô hiệu hóa công thức trước
   khi xuất (ví dụ thêm dấu `'` ở đầu ô) để file xuất ra mở bằng
   bảng tính không chạy công thức lạ.
-- **Cờ test `SAFE_FETCH_ALLOW_LOOPBACK` (chỉ máy local):** mặc
-  định tắt — server chỉ fetch feed/ảnh từ địa chỉ công khai.
-  Khi cần probe với máy chủ giả trên chính máy này thì khởi
-  động server local với `SAFE_FETCH_ALLOW_LOOPBACK=1`; **không
-  bao giờ đặt biến này trên Vercel** (ở đó biến môi trường
-  `VERCEL=1` nên cờ luôn bị ép tắt).
+- **Cờ test `SAFE_FETCH_ALLOW_LOOPBACK` + `SAFE_FETCH_TEST_MODE`
+  (chỉ máy local, Ngày 21 A2):** mặc định tắt — server chỉ fetch
+  feed/ảnh từ địa chỉ công khai. Khi cần probe với máy chủ giả trên
+  chính máy này thì khởi động server local với CẢ HAI biến
+  `SAFE_FETCH_ALLOW_LOOPBACK=1 SAFE_FETCH_TEST_MODE=1`; thiếu một
+  trong hai thì cờ không có tác dụng. **Không bao giờ đặt hai biến
+  này trên Vercel** (ở đó biến môi trường `VERCEL=1` nên mọi cờ bị
+  ép tắt). Khi cờ bật, safe-fetch ghi một cảnh báo to vào log
+  server — nếu thấy cảnh báo đó trên production thì phải tắt ngay.
+  Quét tĩnh (test:security) báo lỗi nếu hai tên biến xuất hiện
+  trong `.env.example`, `vercel.json` hay CI.
 
 ### Danh mục (`/admin/categories`)
 

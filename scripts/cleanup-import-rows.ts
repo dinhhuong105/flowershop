@@ -1,5 +1,7 @@
-// Dọn dữ liệu tạm của lô nhập (B2, bản sau Retry): đặt
-// `import_rows.payload` thành NULL cho các lô đã tạo hơn 7 ngày.
+// Dọn dữ liệu tạm của lô nhập (B2, bản sau Retry; Ngày 21 A3b dùng
+// chung hàm cleanupStaleImportRowPayloads với dọn lười ở
+// createImportBatch): đặt `import_rows.payload` thành NULL cho các
+// lô đã tạo hơn 7 ngày.
 //
 // Lý do giữ 7 ngày thay vì xóa ngay khi nhập xong: trang lịch sử /
 // chi tiết lô cần dữ liệu từng hàng để hiện kết quả; đặc tả cho
@@ -15,6 +17,7 @@ process.loadEnvFile(".env");
 
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { cleanupStaleImportRowPayloads } from "@/lib/admin/import-batches";
 
 const DAYS = 7;
 
@@ -40,11 +43,8 @@ async function main(): Promise<void> {
     console.log("--dry-run: không ghi DB.");
     return;
   }
-  const { count } = await db.importRow.updateMany({
-    where: { batchId: { in: ids }, payload: { not: Prisma.DbNull } },
-    data: { payload: Prisma.DbNull },
-  });
-  console.log(`Đã dọn payload của ${count} hàng.`);
+  const cleaned = await cleanupStaleImportRowPayloads();
+  console.log(`Đã dọn payload của ${cleaned} hàng.`);
 }
 
 main()

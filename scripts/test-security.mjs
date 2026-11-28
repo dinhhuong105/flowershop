@@ -69,6 +69,12 @@ runStep("unit test bảo mật", npxBin, [
 // 2. Quét tĩnh.
 runStep("quét tĩnh", nodeBin, ["scripts/security-scan.mjs"]);
 
+// 2b. Lệch schema ↔ migration (Ngày 21 A1): prisma migrate diff
+// phải trả "không khác" — lệch thì FAIL (sửa bằng migration
+// đồng bộ mới, không sửa tay file migration cũ). Chỉ chạy khi
+// DATABASE_URL trỏ localhost; script tự bỏ qua trên remote.
+runStep("kiểm migrate diff", npxBin, ["tsx", "scripts/check-migrate-diff.ts"]);
+
 // 3. Server standalone + kiểm động.
 const alreadyUp = await serverUp();
 let startedByUs = false;

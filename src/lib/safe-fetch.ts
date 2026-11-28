@@ -79,6 +79,9 @@ export const MAX_IMAGE_DIMENSION = 6000;
 export const HTML_NOT_DATA_MESSAGE =
   "Đây là trang web, không phải dữ liệu nhập (CSV/JSON)";
 
+// Ngày 21 A2 — cảnh báo loopback chỉ ghi một lần mỗi tiến trình.
+let loopbackWarningLogged = false;
+
 export type SafeFetchErrorCode =
   | "blocked"
   | "timeout"
@@ -958,6 +961,17 @@ export async function safeFetch(
   }
   const resolve = opts.resolve ?? defaultResolve;
   const allowLoopbackForTest = opts.allowLoopbackForTest ?? false;
+  // Ngày 21 A2 — CẢNH BÁO TO khi cờ loopback bật: chế độ này CHỈ
+  // dùng cho test local (probe CDP với máy chủ giả). Nếu thấy dòng
+  // này trên production/Vercel thì cờ đã lọt vào môi trường thật —
+  // phải tắt ngay (xóa biến SAFE_FETCH_ALLOW_LOOPBACK /
+  // SAFE_FETCH_TEST_MODE khỏi Vercel). Chỉ ghi một lần mỗi tiến trình.
+  if (allowLoopbackForTest && !loopbackWarningLogged) {
+    loopbackWarningLogged = true;
+    console.warn(
+      "[SAFE-FETCH] ⚠ CẢNH BÁO BẢO MẬT: đang cho phép fetch tới địa chỉ loopback/nội bộ (allowLoopbackForTest=true) — CHỈ dùng cho test local, KHÔNG BAO GIỜ bật trên production/Vercel.",
+    );
+  }
 
   const deadline = Date.now() + timeoutMs;
   let currentUrl = url;

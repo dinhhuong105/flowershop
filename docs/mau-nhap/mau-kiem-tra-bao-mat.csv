@@ -1,0 +1,4 @@
+externalId,name,description,price,salePrice,categoryName,imageUrls,stock,sku
+SSRF-001,Bó Hoa Kiểm Tra SSRF 1,Bó hoa giả để kiểm tra chặn URL nội bộ,150000,,Hoa tươi,http://169.254.169.254/hoa.jpg,10,SSRF-001
+SSRF-002,Bó Hoa Kiểm Tra SSRF 2,Bó hoa giả để kiểm tra chặn URL nội bộ,150000,,Hoa tươi,http://localhost:3000/hoa.jpg,10,SSRF-002
+SSRF-003,Bó Hoa Kiểm Tra SSRF 3,Bó hoa giả để kiểm tra chặn URL nội bộ,150000,,Hoa tươi,http://127.0.0.1:5432/hoa.jpg,10,SSRF-003

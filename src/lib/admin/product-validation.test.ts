@@ -5,6 +5,7 @@ import {
   isServerImageUrl,
   parseTags,
   slugifyName,
+  validateProductCore,
   validateProductForm,
   type ProductFormInput,
 } from "./product-validation";
@@ -63,17 +64,25 @@ describe("validateProductForm", () => {
     assert.deepEqual(values?.tags, ["sinh-nhat"]);
     assert.equal(values?.salePrice, null);
   });
-  it("tên 2 ký tự → lỗi, không có values", () => {
+  it("tên 2 ký tự → lỗi, không có values; tên 160 ký tự → ok (Ngày 21 A3d)", () => {
     const { errors, values } = validateProductForm(baseInput({ name: "ab" }));
-    assert.equal(errors.name, "Tên sản phẩm phải từ 3 đến 120 ký tự.");
+    assert.equal(errors.name, "Tên sản phẩm phải từ 3 đến 160 ký tự.");
     assert.equal(values, null);
+    // Tên 160 ký tự qua kiểm tên; slug tự sinh từ tên (160 ký tự)
+    // vượt 80 nên vẫn lỗi slug — đó là lỗi slug riêng, không phải lỗi tên.
+    const long = validateProductForm(baseInput({ name: "a".repeat(160) }));
+    assert.equal(long.errors.name, undefined);
+    assert.ok(long.errors.slug);
+    assert.ok(validateProductForm(baseInput({ name: "a".repeat(161) })).errors.name);
   });
-  it("giá 0, -1, 1.5, abc, 100000001 → lỗi", () => {
-    for (const price of ["0", "-1", "1.5", "abc", "100000001"]) {
+  it("giá 0, -1, 1.5, abc, 1000000001 → lỗi; 100000001 và 1000000000 → ok (Ngày 21 A3d)", () => {
+    for (const price of ["0", "-1", "1.5", "abc", "1000000001"]) {
       const { errors, values } = validateProductForm(baseInput({ price }));
       assert.ok(errors.price, `giá ${price} phải lỗi`);
       assert.equal(values, null);
     }
+    assert.equal(validateProductForm(baseInput({ price: "100000001" })).values?.price, 100000001);
+    assert.equal(validateProductForm(baseInput({ price: "1000000000" })).values?.price, 1000000000);
   });
   it("salePrice bằng hoặc lớn hơn giá gốc → lỗi; nhỏ hơn → ok", () => {
     assert.ok(validateProductForm(baseInput({ salePrice: "750000" })).errors.salePrice);
@@ -229,5 +238,61 @@ describe("isServerImageUrl (Ngày 11 B1.3 — URL ảnh tuyệt đối)", () => 
     );
     assert.deepEqual(errors, {});
     assert.deepEqual(values?.images, [`${siteConfig.url}/uploads/abcdef012345.png`]);
+  });
+});
+
+describe("validateProductCore — hàm chung form tay + bộ nhập (Ngày 21 A3d)", () => {
+  const base = {
+    name: "Bó hoa thử nghiệm",
+    price: 750000,
+    salePrice: null as number | null,
+    salePriceInvalid: false,
+    description: "Mô tả thử nghiệm",
+  };
+  it("hợp lệ → không lỗi", () => {
+    assert.deepEqual(validateProductCore(base), {});
+    assert.deepEqual(validateProductCore({ ...base, salePrice: 700000 }), {});
+  });
+  it("tên < 3 hoặc > 160 → lỗi tên", () => {
+    assert.ok(validateProductCore({ ...base, name: "ab" }).name);
+    assert.ok(validateProductCore({ ...base, name: "a".repeat(161) }).name);
+    assert.deepEqual(validateProductCore({ ...base, name: "a".repeat(160) }), {});
+  });
+  it("giá null, số lẻ, < 1000, > 1 tỷ → lỗi giá", () => {
+    assert.ok(validateProductCore({ ...base, price: null }).price);
+    assert.ok(validateProductCore({ ...base, price: 890000.5 }).price);
+    assert.ok(validateProductCore({ ...base, price: 999 }).price);
+    assert.ok(validateProductCore({ ...base, price: 1000000001 }).price);
+    assert.deepEqual(validateProductCore({ ...base, price: 1000 }), {});
+    assert.deepEqual(validateProductCore({ ...base, price: 1000000000 }), {});
+  });
+  it("giá KM: nhập sai chữ, số lẻ, < 1000, bằng/lớn hơn giá gốc → lỗi", () => {
+    assert.ok(validateProductCore({ ...base, salePriceInvalid: true }).salePrice);
+    assert.ok(validateProductCore({ ...base, salePrice: 700000.5 }).salePrice);
+    assert.ok(validateProductCore({ ...base, salePrice: 999 }).salePrice);
+    assert.ok(validateProductCore({ ...base, salePrice: 750000 }).salePrice);
+    assert.ok(validateProductCore({ ...base, salePrice: 800000 }).salePrice);
+    assert.deepEqual(validateProductCore({ ...base, salePrice: 1000 }), {});
+  });
+  it("giai đoạn raw (bước đọc nhập): số lẻ và giá < 1000 vẫn qua, 0/âm/chữ thì lỗi", () => {
+    // Giá thô 500 và 890000.5 vẫn qua bước đọc — hệ số/làm tròn ở
+    // bước chạy đưa về giá hợp lệ (vd 500 ×1,5 → 1000); kiểm
+    // "final" sau chuyển đổi mới chặn < 1000 / số lẻ.
+    assert.deepEqual(validateProductCore({ ...base, price: 500, stage: "raw" }), {});
+    assert.deepEqual(validateProductCore({ ...base, price: 890000.5, stage: "raw" }), {});
+    assert.deepEqual(
+      validateProductCore({ ...base, price: 890000, salePrice: 5, stage: "raw" }),
+      {},
+    );
+    assert.ok(validateProductCore({ ...base, price: 0, stage: "raw" }).price);
+    assert.ok(validateProductCore({ ...base, price: -5, stage: "raw" }).price);
+    assert.ok(validateProductCore({ ...base, price: null, stage: "raw" }).price);
+    assert.ok(
+      validateProductCore({ ...base, price: 100000, salePrice: 100000, stage: "raw" }).salePrice,
+    );
+  });
+  it("mô tả > 2000 → lỗi mô tả", () => {
+    assert.ok(validateProductCore({ ...base, description: "x".repeat(2001) }).description);
+    assert.deepEqual(validateProductCore({ ...base, description: "x".repeat(2000) }), {});
   });
 });

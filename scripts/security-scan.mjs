@@ -310,5 +310,35 @@ if (fetchViolations === 0) {
   ok("không có fetch/http.request tới URL người dùng ngoài safe-fetch");
 }
 
+// ---------------- A2 (Ngày 21): cờ loopback KHÔNG được đặt cho production ----------------
+// Cờ test SAFE_FETCH_ALLOW_LOOPBACK / SAFE_FETCH_TEST_MODE chỉ có
+// tác dụng trên máy local (cần cả hai + không có VERCEL). Nếu hai
+// tên biến này xuất hiện trong .env.example, vercel.json hay CI
+// thì cờ có thể lọt vào môi trường production — báo FAIL ngay.
+console.log("A2 — cờ loopback không đặt cho production:");
+const LOOPBACK_FLAG_FILES = [
+  ".env.example",
+  "vercel.json",
+  ".github/workflows/ci.yml",
+];
+let loopbackFlagHits = 0;
+for (const relPath of LOOPBACK_FLAG_FILES) {
+  const full = path.join(ROOT, relPath);
+  if (!existsSync(full)) {
+    ok(`${relPath} không tồn tại — bỏ qua`);
+    continue;
+  }
+  const src = readFileSync(full, "utf8");
+  for (const flag of ["SAFE_FETCH_ALLOW_LOOPBACK", "SAFE_FETCH_TEST_MODE"]) {
+    if (src.includes(flag)) {
+      loopbackFlagHits += 1;
+      fail(`cờ test ${flag} xuất hiện trong ${relPath} — không được đặt cho production`);
+    }
+  }
+}
+if (loopbackFlagHits === 0) {
+  ok("không có cờ loopback trong .env.example / vercel.json / CI");
+}
+
 console.log(`\nsecurity-scan: ${checks} ok, ${failures} FAIL`);
 process.exit(failures === 0 ? 0 : 1);

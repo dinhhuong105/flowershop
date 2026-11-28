@@ -6,7 +6,6 @@
 
 import { isReservedSlug } from "@/lib/reserved-slugs";
 import {
-  MAX_PRODUCT_NAME_LENGTH,
   MAX_PRODUCT_SLUG_LENGTH,
   MAX_PRODUCT_SORT_ORDER,
   MAX_SEO_DESCRIPTION_LENGTH,
@@ -15,6 +14,11 @@ import {
   PRODUCT_SLUG_RE,
   slugifyName,
 } from "./product-validation";
+
+// Tên danh mục giữ giới hạn 3–120 ký tự (quy tắc Ngày 14) —
+// KHÔNG dùng MAX_PRODUCT_NAME_LENGTH của sản phẩm (Ngày 21 A3d
+// nâng giới hạn tên SẢN PHẨM lên 160, danh mục không đổi).
+export const MAX_CATEGORY_NAME_LENGTH = 120;
 
 // Dữ liệu thô từ FormData (mọi trường đều là chuỗi).
 export type CategoryFormInput = {
@@ -53,7 +57,7 @@ export function validateCategoryForm(input: CategoryFormInput): {
   const errors: CategoryFormErrors = {};
 
   const name = input.name.trim();
-  if (name.length < 3 || name.length > MAX_PRODUCT_NAME_LENGTH) {
+  if (name.length < 3 || name.length > MAX_CATEGORY_NAME_LENGTH) {
     errors.name = "Tên danh mục phải từ 3 đến 120 ký tự.";
   }
 

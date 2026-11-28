@@ -5,6 +5,9 @@
 // xác nhận <dialog> ghi rõ số sản phẩm + hành động; máy chủ kiểm
 // lại id + giới hạn 50 và ghi nhật ký từng sản phẩm (P5).
 // Cột "Nguồn" (P1) hiện ở cả bảng (≥768 px) lẫn thẻ (<768 px).
+// Hàng chờ duyệt (Ngày 21 A5): hàng chỉ giữ Sửa/Ẩn-Hiện; Duyệt/
+// Từ chối lên thanh thao tác hàng loạt (kèm ô "Hiện luôn" khi
+// duyệt); nút Duyệt/Từ chối lẻ nằm ở trang sửa sản phẩm.
 
 "use client";
 
@@ -21,7 +24,7 @@ import {
 } from "@/app/actions/admin";
 import {
   approveImportedAction,
-  rejectImportedAction,
+  rejectImportedProductsAction,
   type ImportActionState,
 } from "@/app/admin/products/import/actions";
 import ToggleActiveButton from "@/components/admin/ToggleActiveButton";
@@ -52,6 +55,16 @@ export default function AdminProductsList({ products }: { products: AdminProduct
   );
   const lastApproveHandled = useRef<ImportActionState | null>(null);
 
+  // Từ chối hàng chờ duyệt (Ngày 21 A5): tối đa 50/lần, xóa SP.
+  // Hộp xác nhận riêng, ghi rõ số lượng.
+  const [rejectPending, setRejectPending] = useState(false);
+  const rejectDialogRef = useRef<HTMLDialogElement | null>(null);
+  const [rejectState, rejectDispatch] = useActionState<ImportActionState, FormData>(
+    rejectImportedProductsAction,
+    { ok: false, error: null, message: null },
+  );
+  const lastRejectHandled = useRef<ImportActionState | null>(null);
+
   useEffect(() => {
     if (!state.ok || state === lastHandled.current) return;
     lastHandled.current = state;
@@ -75,6 +88,16 @@ export default function AdminProductsList({ products }: { products: AdminProduct
     setDoneMessage(approveState.message ?? "Đã duyệt sản phẩm.");
     router.refresh();
   }, [approveState, router]);
+
+  useEffect(() => {
+    if (!rejectState.ok || rejectState === lastRejectHandled.current) return;
+    lastRejectHandled.current = rejectState;
+    rejectDialogRef.current?.close();
+    setRejectPending(false);
+    setSelected([]);
+    setDoneMessage(rejectState.message ?? "Đã từ chối sản phẩm.");
+    router.refresh();
+  }, [rejectState, router]);
 
   const allSelected = products.length > 0 && selected.length === products.length;
   const toggleOne = (id: number, checked: boolean) => {
@@ -146,6 +169,17 @@ export default function AdminProductsList({ products }: { products: AdminProduct
           </button>
           <button
             type="button"
+            onClick={() => {
+              setRejectPending(true);
+              setDoneMessage(null);
+              rejectDialogRef.current?.showModal();
+            }}
+            className="flex min-h-11 items-center justify-center rounded-lg border border-danger bg-white px-5 text-sm font-bold text-danger transition-colors hover:bg-danger/5"
+          >
+            Từ chối {selected.length} sản phẩm
+          </button>
+          <button
+            type="button"
             onClick={() => setSelected([])}
             className="flex min-h-11 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-900 transition-colors hover:bg-slate-100"
           >
@@ -156,6 +190,11 @@ export default function AdminProductsList({ products }: { products: AdminProduct
       {approveState.error && !approveState.ok ? (
         <p role="alert" className="mt-4 rounded-lg border border-danger/40 bg-danger/5 px-4 py-3 text-sm font-medium text-danger">
           {approveState.error}
+        </p>
+      ) : null}
+      {rejectState.error && !rejectState.ok ? (
+        <p role="alert" className="mt-4 rounded-lg border border-danger/40 bg-danger/5 px-4 py-3 text-sm font-medium text-danger">
+          {rejectState.error}
         </p>
       ) : null}
 
@@ -197,6 +236,44 @@ export default function AdminProductsList({ products }: { products: AdminProduct
               <button
                 type="button"
                 onClick={() => approveDialogRef.current?.close()}
+                className="flex min-h-11 items-center justify-center rounded-lg border border-slate-200 bg-white px-5 text-sm font-bold text-slate-900 transition-colors hover:bg-slate-100"
+              >
+                Hủy
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </dialog>
+
+      {/* Hộp xác nhận từ chối hàng loạt (Ngày 21 A5). */}
+      <dialog
+        ref={rejectDialogRef}
+        aria-label="Xác nhận từ chối hàng loạt"
+        className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-[0_24px_64px_rgba(15,30,51,0.35)] backdrop:bg-black/40"
+      >
+        {rejectPending ? (
+          <form action={rejectDispatch}>
+            <p className="text-base font-bold text-slate-900">
+              Từ chối (xóa) {selected.length} sản phẩm chờ duyệt?
+            </p>
+            <p className="mt-2 text-sm text-slate-500">
+              Chỉ sản phẩm đang chờ duyệt mới bị xóa (sản phẩm khác trong
+              lựa chọn sẽ bị bỏ qua; sản phẩm đã có đơn hàng sẽ bị chặn).
+              Sản phẩm bị xóa khỏi kho và ghi vào nhật ký.
+            </p>
+            {selected.map((id) => (
+              <input key={id} type="hidden" name="ids" value={id} />
+            ))}
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button
+                type="submit"
+                className="flex min-h-11 items-center justify-center rounded-lg bg-danger px-6 text-sm font-bold text-white transition-opacity hover:opacity-90"
+              >
+                Từ chối sản phẩm
+              </button>
+              <button
+                type="button"
+                onClick={() => rejectDialogRef.current?.close()}
                 className="flex min-h-11 items-center justify-center rounded-lg border border-slate-200 bg-white px-5 text-sm font-bold text-slate-900 transition-colors hover:bg-slate-100"
               >
                 Hủy
@@ -345,7 +422,6 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                       className="border border-blue-600 bg-white text-blue-600 hover:bg-slate-100"
                     />
                     <ToggleActiveButton productId={p.id} isActive={p.isActive} />
-                    {p.needsReview ? <ImportReviewButtons productId={p.id} /> : null}
                   </div>
                 </td>
               </tr>
@@ -404,81 +480,10 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                 className="border border-blue-600 bg-white text-blue-600 hover:bg-slate-100"
               />
               <ToggleActiveButton productId={p.id} isActive={p.isActive} />
-              {p.needsReview ? <ImportReviewButtons productId={p.id} /> : null}
             </div>
           </li>
         ))}
       </ul>
     </div>
-  );
-}
-
-// Nút duyệt/từ chối từng sản phẩm chờ duyệt (Ngày 20 C6, căn chỉnh
-// B6 bản sau Retry). Duyệt lẻ MẶC ĐỊNH KHÔNG hiện (phải tick "Hiện
-// luôn" mới bán ngay); cả duyệt và từ chối đều có xác nhận kèm số
-// lượng. Từ chối = xóa (ghi nhật ký).
-function ImportReviewButtons({ productId }: { productId: number }) {
-  const [approveState, approveDispatch] = useActionState<ImportActionState, FormData>(
-    approveImportedAction,
-    { ok: false, error: null, message: null },
-  );
-  const [rejectState, rejectDispatch] = useActionState<ImportActionState, FormData>(
-    rejectImportedAction,
-    { ok: false, error: null, message: null },
-  );
-  const error = approveState.error ?? rejectState.error;
-  return (
-    <>
-      <form
-        action={approveDispatch}
-        onSubmit={(e) => {
-          if (
-            !window.confirm(
-              "Duyệt 1 sản phẩm này? Sản phẩm sẽ hết trạng thái chờ duyệt.",
-            )
-          ) {
-            e.preventDefault();
-          }
-        }}
-        className="flex flex-wrap items-center gap-2"
-      >
-        <input type="hidden" name="ids" value={productId} />
-        <label className="flex min-h-11 items-center gap-1 text-sm font-medium">
-          <input type="checkbox" name="alsoShow" className="h-5 w-5 accent-blue-600" />
-          Hiện luôn
-        </label>
-        <button
-          type="submit"
-          className="flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-bold text-white transition-opacity hover:opacity-90"
-        >
-          Duyệt
-        </button>
-      </form>
-      <form
-        action={rejectDispatch}
-        onSubmit={(e) => {
-          if (
-            !window.confirm(
-              "Từ chối (xóa) sản phẩm này? Sản phẩm sẽ bị xóa khỏi kho và ghi vào nhật ký.",
-            )
-          ) {
-            e.preventDefault();
-          }
-        }}
-      >
-        <input type="hidden" name="id" value={productId} />
-        <button
-          type="submit"
-          className="flex min-h-11 items-center justify-center rounded-lg border border-danger bg-white px-4 text-sm font-bold text-danger transition-colors hover:bg-danger/5"
-        >
-          Từ chối
-        </button>
-      </form>
-      {error ? (
-        <span role="alert" className="text-sm font-medium text-danger">
-          {error}
-        </span>
-      ) : null}
-    </>
   );
 }

@@ -26,10 +26,11 @@ import {
   type ParseError,
 } from "@/lib/import/parse";
 import { SafeFetchError, safeFetch, HTML_NOT_DATA_MESSAGE } from "@/lib/safe-fetch";
+import { reencodeImportImage } from "@/lib/import/reencode-image";
 import { checkRateLimitFailClosed } from "@/lib/rate-limit";
 import { isReservedSlug } from "@/lib/reserved-slugs";
 import { deleteImage, saveImage, type ImageType } from "@/lib/storage";
-import { PRODUCT_SKU_RE, slugifyName } from "./product-validation";
+import { PRODUCT_SKU_RE, slugifyName, validateProductCore } from "./product-validation";
 import {
   lifecycleAuditRow,
   writeCatalogAudits,
@@ -37,14 +38,23 @@ import {
 import { productAuditPrefix } from "./products";
 import { BULK_PRODUCTS_MAX } from "./bulk-products";
 
-// CHỈ CHO TEST LOCAL (C8): cho phép safe-fetch tới loopback khi chạy
-// probe với máy chủ giả trên chính máy này (VM không nối hairpin về
-// IP ngoài của mình nên máy chủ giả chỉ tới được qua 127.0.0.1).
-// Bật bằng SAFE_FETCH_ALLOW_LOOPBACK=1 khi khởi động server local.
-// KHÔNG BAO GIỜ đặt biến này trên Vercel — ở đó VERCEL=1 nên cờ này
-// luôn bị ép tắt, SSRF vẫn chặn loopback. Mặc định: tắt.
-const allowLoopbackForTest =
-  process.env.SAFE_FETCH_ALLOW_LOOPBACK === "1" && process.env.VERCEL !== "1";
+// CHỈ CHO TEST LOCAL (C8, Ngày 21 A2): cho phép safe-fetch tới
+// loopback khi chạy probe với máy chủ giả trên chính máy này (VM
+// không nối hairpin về IP ngoài của mình nên máy chủ giả chỉ tới
+// được qua 127.0.0.1). Cờ chỉ có tác dụng khi ĐỦ CẢ HAI biến
+// SAFE_FETCH_ALLOW_LOOPBACK=1 VÀ SAFE_FETCH_TEST_MODE=1, và KHÔNG
+// có biến VERCEL (trên Vercel VERCEL=1 nên mọi cờ bị ép tắt, SSRF
+// vẫn chặn loopback). Mặc định: tắt. KHÔNG BAO GIỜ đặt hai biến
+// này trên Vercel — việc kiểm dashboard Vercel là của Pi Em.
+// Đọc tại thời điểm gọi (không phải lúc load module) để test
+// được việc ép tắt khi VERCEL=1.
+export function isLoopbackTestAllowed(): boolean {
+  return (
+    process.env.SAFE_FETCH_ALLOW_LOOPBACK === "1" &&
+    process.env.SAFE_FETCH_TEST_MODE === "1" &&
+    process.env.VERCEL !== "1"
+  );
+}
 
 /** Mỗi lần gọi chạy tối đa 10 hàng hoặc ~8 giây (B5, bản sau Retry):
  *  Vercel Hobby giới hạn Server Action ~15 s; dừng sớm khi quá 8 s
@@ -67,6 +77,10 @@ export const IMPORT_RUN_LEASE_MS = 30_000;
 export const IMPORT_SOURCE_NAME_MIN = 3;
 export const IMPORT_SOURCE_NAME_MAX = 80;
 export const IMPORT_FILE_MAX_BYTES = 5 * 1024 * 1024;
+/** Giới hạn ảnh mỗi lô nhập (Ngày 21 A3c): tổng số URL ảnh của
+ *  mọi hàng trong lô. Vượt thì từ chối tạo lô; lưới an toàn ở
+ *  renormalizeRows chặn tiếp khi ánh xạ đổi sau khi tạo lô. */
+export const IMPORT_MAX_IMAGES_PER_BATCH = 500;
 /** Dữ liệu tạm từng hàng (import_rows.payload) tối đa 8 KB (B2). */
 export const IMPORT_ROW_PAYLOAD_MAX_BYTES = 8 * 1024;
 
@@ -205,6 +219,14 @@ export type ImportBatchView = {
   notes: string | null;
   payload: ImportPayload;
 };
+
+// Tổng lỗi của lô (Ngày 21 A3a) — định nghĩa thuần nằm ở
+// lib/import/batch-summary.ts (client-safe, không import tầng
+// server); re-export tại đây để code server/test dùng chung một
+// quy tắc đếm. KHÔNG định nghĩa hàm này ở đây: ImportWizard là
+// client component, value import từ file này sẽ kéo Prisma +
+// node:dns vào bundle trình duyệt và làm build fail.
+export { importBatchErrorTotal } from "@/lib/import/batch-summary";
 
 function emptyMappingJson(): ImportMappingJson {
   return {
@@ -547,6 +569,30 @@ export type CreateImportBatchResult =
   | { ok: true; batchId: number }
   | { ok: false; error: string };
 
+/** Dọn lười dữ liệu tạm import_rows (Ngày 21 A3b): mỗi lần bắt đầu
+ *  lô mới thì đặt payload = NULL cho các hàng thuộc lô đã tạo hơn
+ *  7 ngày (trạng thái + message + productId vẫn còn trên hàng nên
+ *  lịch sử lô không mất). Chạy best-effort ở createImportBatch
+ *  (lỗi thì bỏ qua, không chặn tạo lô); script thủ công
+ *  scripts/cleanup-import-rows.ts vẫn giữ làm dự phòng. Trả về số
+ *  hàng đã dọn. */
+export async function cleanupStaleImportRowPayloads(now = new Date()): Promise<number> {
+  const before = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const batches = await db.importBatch.findMany({
+    where: { createdAt: { lt: before } },
+    select: { id: true },
+  });
+  if (batches.length === 0) return 0;
+  const { count } = await db.importRow.updateMany({
+    where: {
+      batchId: { in: batches.map((b) => b.id) },
+      payload: { not: Prisma.DbNull },
+    },
+    data: { payload: Prisma.DbNull },
+  });
+  return count;
+}
+
 export async function createImportBatch(input: {
   sourceName: string;
   kind: ImportBatchKind;
@@ -628,7 +674,7 @@ export async function createImportBatch(input: {
     }
     let fetched;
     try {
-      fetched = await safeFetch(url, { kind: "feed", allowLoopbackForTest });
+      fetched = await safeFetch(url, { kind: "feed", allowLoopbackForTest: isLoopbackTestAllowed() });
     } catch (err) {
       if (err instanceof SafeFetchError) {
         // Trang web trả về thay vì dữ liệu: trả đúng thông báo
@@ -667,6 +713,15 @@ export async function createImportBatch(input: {
   if (parsed.rows.length > MAX_IMPORT_ROWS) {
     return { ok: false, error: `Vượt quá ${MAX_IMPORT_ROWS} dòng mỗi lô.` };
   }
+  // A3c: tổng ảnh của lô ≤ 500 — vượt thì từ chối tạo lô (tách nhỏ
+  // tệp ra thay vì nhập dở rồi thiếu ảnh âm thầm).
+  const totalImages = parsed.rows.reduce((n, r) => n + r.imageUrls.length, 0);
+  if (totalImages > IMPORT_MAX_IMAGES_PER_BATCH) {
+    return {
+      ok: false,
+      error: `Lô có ${totalImages} ảnh, vượt giới hạn ${IMPORT_MAX_IMAGES_PER_BATCH} ảnh mỗi lô — tách nhỏ tệp ra.`,
+    };
+  }
 
   // Ánh xạ mặc định: nhớ theo tên nguồn (B3) nếu có, còn không thì
   // tự khớp theo alias (bước 2 cho chỉnh lại). Ánh xạ nhớ được
@@ -687,6 +742,14 @@ export async function createImportBatch(input: {
   const rowPayloads = parsed.rows.map((row, i) =>
     trimRowPayload({ ...row, line: lines[i] }, mappingJson.mapping),
   );
+
+  // A3b: dọn lười payload của các lô cũ hơn 7 ngày khi bắt đầu lô
+  // mới (best-effort — lỗi dọn không chặn tạo lô).
+  try {
+    await cleanupStaleImportRowPayloads();
+  } catch {
+    // Bỏ qua: script thủ công scripts/cleanup-import-rows.ts làm dự phòng.
+  }
 
   const created = await db.$transaction(async (tx) => {
     const batch = await tx.importBatch.create({
@@ -843,6 +906,10 @@ export function renormalizeRows(batch: ImportBatchView): {
   const valid: Array<{ row: NormalizedRow; rowId: number; line: number }> = [];
   const errors: Array<ParseError & { rowId: number }> = [];
   const priceOptions = batch.payload.priceOptions;
+  // A3c: lưới an toàn cho giới hạn 500 ảnh/lô — ánh xạ có thể đổi
+  // sau khi tạo lô (bước 2) nên tổng ảnh có thể vượt dù lúc tạo lô
+  // đã kiểm; hàng nào đẩy tổng vượt 500 thì thành lỗi, không chạy.
+  let imagesUsed = 0;
   for (const stored of batch.payload.rows) {
     if (stored.status !== "PENDING") continue;
     const re = normalizeMappedRecord(stored.raw, batch.payload.mapping);
@@ -854,8 +921,17 @@ export function renormalizeRows(batch: ImportBatchView): {
       });
       continue;
     }
+    if (imagesUsed + re.row.imageUrls.length > IMPORT_MAX_IMAGES_PER_BATCH) {
+      errors.push({
+        line: stored.line,
+        reason: `vượt quá ${IMPORT_MAX_IMAGES_PER_BATCH} ảnh mỗi lô`,
+        rowId: stored.rowId,
+      });
+      continue;
+    }
+    imagesUsed += re.row.imageUrls.length;
     const converted = applyPriceOptions(re.row, priceOptions);
-    const priceError = validateConvertedPrice(converted);
+    const priceError = validateConvertedPrice(re.row, converted);
     if (priceError !== null) {
       errors.push({ line: stored.line, reason: priceError, rowId: stored.rowId });
       continue;
@@ -869,30 +945,28 @@ export function renormalizeRows(batch: ImportBatchView): {
   return { valid, errors };
 }
 
-/** Kiểm giá sau chuyển đổi (B3): số nguyên VND 1–1.000.000.000;
- *  salePrice (nếu có) là số nguyên và NHỎ HƠN giá gốc nghiêm ngặt. */
-function validateConvertedPrice(converted: {
-  price: number;
-  salePrice: number | null;
-}): string | null {
-  if (!Number.isInteger(converted.price)) {
-    return "giá phải là số nguyên (VND)";
-  }
-  if (converted.price < 1 || converted.price > 1_000_000_000) {
-    return "giá phải từ 1 đến 1.000.000.000 ₫";
-  }
-  if (converted.salePrice !== null) {
-    if (!Number.isInteger(converted.salePrice)) {
-      return "giá khuyến mãi phải là số nguyên (VND)";
-    }
-    if (converted.salePrice < 1) {
-      return "giá khuyến mãi phải lớn hơn 0";
-    }
-    if (converted.salePrice >= converted.price) {
-      return "giá khuyến mãi phải nhỏ hơn giá gốc";
-    }
-  }
-  return null;
+/** Kiểm giá sau chuyển đổi (B3, Ngày 21 A3d): dùng CÙNG hàm chung
+ *  validateProductCore với form tay + bước đọc — số nguyên VND
+ *  1–1.000.000.000; salePrice (nếu có) nguyên và NHỎ HƠN giá gốc
+ *  nghiêm ngặt. Hệ số/làm tròn có thể đẩy giá ra khỏi khoảng hợp
+ *  lệ (vd ×10 vượt 1 tỷ, làm tròn 1000 khiến salePrice = giá gốc)
+ *  nên kiểm này vẫn cần dù bước đọc đã kiểm giá thô. Tên/mô tả đã
+ *  kiểm ở bước đọc nên không lỗi ở đây — chỉ trả lỗi giá/KM. */
+function validateConvertedPrice(
+  row: { name: string; description: string },
+  converted: {
+    price: number;
+    salePrice: number | null;
+  },
+): string | null {
+  const errors = validateProductCore({
+    name: row.name,
+    price: converted.price,
+    salePrice: converted.salePrice,
+    salePriceInvalid: false,
+    description: row.description,
+  });
+  return errors.price ?? errors.salePrice ?? null;
 }
 // --- Phân loại dòng (C5) ---
 
@@ -1236,10 +1310,14 @@ async function fetchRowImages(
 ): Promise<{ urls: string[]; imageErrors: Array<{ line: number; reason: string; kind: "image" }> }> {
   const settled = await Promise.allSettled(
     row.imageUrls.map(async (url) => {
-      const fetched = await safeFetch(url, { kind: "image", allowLoopbackForTest });
+      const fetched = await safeFetch(url, { kind: "image", allowLoopbackForTest: isLoopbackTestAllowed() });
       const ext = imageExt(fetched.contentType.split(";")[0]?.trim().toLowerCase() ?? "");
       if (!ext) throw new Error(`Content-Type ảnh không hỗ trợ: ${fetched.contentType}`);
-      return saveImage(fetched.body, ext);
+      // A3e: mã hóa lại sang WebP (tối đa 1600 px, bỏ metadata)
+      // trước khi lưu — không lưu ảnh gốc chưa mã hóa.
+      const webp = await reencodeImportImage(fetched.body);
+      if (webp === null) throw new Error("không mã hóa lại được ảnh sang WebP");
+      return saveImage(webp, "webp");
     }),
   );
   const urls: string[] = [];
@@ -1697,6 +1775,57 @@ export async function rejectImportedProduct(
   });
   await deleteOrphanImages(images);
   return { ok: true };
+}
+
+/** Từ chối (xóa) nhiều sản phẩm chờ duyệt (Ngày 21 A5) — bản bulk
+ *  của rejectImportedProduct, tối đa 50/lần. Chỉ SP đang chờ duyệt
+ *  mới bị xóa; SP đã có đơn hàng tham chiếu bị chặn (ghi lý do);
+ *  id không tìm thấy/không chờ duyệt vào missing. Ảnh mồ côi của
+ *  các SP đã xóa được dọn sau transaction. */
+export async function rejectImportedProducts(ids: number[]): Promise<{
+  rejected: number;
+  missing: number[];
+  blocked: Array<{ id: number; name: string; reason: string }>;
+}> {
+  const uniqueIds = [...new Set(ids.filter((n) => Number.isInteger(n) && n > 0))].slice(
+    0,
+    BULK_PRODUCTS_MAX,
+  );
+  const rows = await db.product.findMany({
+    where: { id: { in: uniqueIds }, needsReview: true },
+    select: { id: true, sku: true, name: true, images: true },
+  });
+  const found = new Set(rows.map((r) => r.id));
+  const missing = uniqueIds.filter((id) => !found.has(id));
+  const blocked: Array<{ id: number; name: string; reason: string }> = [];
+  const deletable: typeof rows = [];
+  for (const row of rows) {
+    const orderCount = await db.orderItem.count({ where: { productId: row.id } });
+    if (orderCount > 0) {
+      blocked.push({
+        id: row.id,
+        name: row.name,
+        reason: "đã có đơn hàng tham chiếu",
+      });
+    } else {
+      deletable.push(row);
+    }
+  }
+  if (deletable.length > 0) {
+    await db.$transaction(async (tx) => {
+      await tx.product.deleteMany({
+        where: { id: { in: deletable.map((r) => r.id) } },
+      });
+      await writeCatalogAudits(
+        tx,
+        deletable.map((r) =>
+          lifecycleAuditRow(productAuditPrefix(r), r.name, "deleted"),
+        ),
+      );
+    });
+    for (const row of deletable) await deleteOrphanImages(row.images);
+  }
+  return { rejected: deletable.length, missing, blocked };
 }
 
 async function deleteOrphanImages(urls: string[]): Promise<void> {

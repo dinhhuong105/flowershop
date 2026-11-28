@@ -190,6 +190,9 @@ export type AdminProductDetail = {
   sourceUrl: string | null;
   importBatchId: number | null;
   importedAt: Date | null;
+  // Chờ duyệt (Ngày 21 A5): trang sửa SP chờ duyệt hiện nút
+  // Duyệt/Từ chối.
+  needsReview: boolean;
 };
 
 export async function getAdminProduct(id: number): Promise<AdminProductDetail | null> {
@@ -221,6 +224,7 @@ export async function getAdminProduct(id: number): Promise<AdminProductDetail | 
     sourceUrl: p.sourceUrl,
     importBatchId: p.importBatchId,
     importedAt: p.importedAt,
+    needsReview: p.needsReview,
   };
 }
 

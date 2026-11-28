@@ -30,6 +30,7 @@ import {
   getImportBatch,
   listImportBatches,
   rejectImportedProduct,
+  rejectImportedProducts,
   runImportChunk,
   saveImportMapping,
   undoImportBatch,
@@ -329,6 +330,44 @@ export async function rejectImportedAction(
   revalidatePath("/admin/products");
   revalidatePath("/admin/products/import");
   return { ok: true, error: null, message: "Đã từ chối (xóa) sản phẩm." };
+}
+
+/** Từ chối (xóa) nhiều sản phẩm chờ duyệt (Ngày 21 A5) — bản bulk
+ *  của rejectImportedAction, tối đa 50/lần; hộp xác nhận ghi số
+ *  lượng, chỉ SP đang chờ duyệt mới bị xóa. */
+export async function rejectImportedProductsAction(
+  _prevState: ImportActionState,
+  formData: FormData,
+): Promise<ImportActionState> {
+  await requireAdmin();
+  const ipHash = await importIpHash();
+  const limitError = await checkImportLimit(ipHash);
+  if (limitError) return { ok: false, error: limitError, message: null };
+  const ids = formData
+    .getAll("ids")
+    .map((v) => Number(v))
+    .filter((n) => Number.isSafeInteger(n) && n > 0);
+  if (ids.length === 0) {
+    return { ok: false, error: "Chưa chọn sản phẩm nào.", message: null };
+  }
+  const result = await rejectImportedProducts(ids);
+  revalidatePath("/admin/products");
+  revalidatePath("/admin/products/import");
+  if (result.rejected === 0) {
+    return { ok: false, error: "Không từ chối được sản phẩm nào.", message: null };
+  }
+  const notes: string[] = [];
+  if (result.blocked.length > 0) {
+    notes.push(`${result.blocked.length} bị chặn do đã có đơn hàng`);
+  }
+  if (result.missing.length > 0) {
+    notes.push(`${result.missing.length} không tìm thấy/không chờ duyệt`);
+  }
+  return {
+    ok: true,
+    error: null,
+    message: `Đã từ chối (xóa) ${result.rejected} sản phẩm${notes.length > 0 ? ` (${notes.join("; ")}).` : "."}`,
+  };
 }
 
 // --- Đọc cho trang (server component) ---
