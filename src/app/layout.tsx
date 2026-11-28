@@ -15,7 +15,6 @@ import {
   getCachedFooterPages as listFooterPages,
   getCachedLegacyReplacements as getLegacyReplacements,
 } from "@/lib/pages-cache";
-import TopBar from "@/components/layout/TopBar";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import FloatingContact from "@/components/layout/FloatingContact";
@@ -147,11 +146,6 @@ export default async function RootLayout({
             >
               Bỏ qua tới nội dung chính
             </a>
-            <TopBar
-              hotline={settings.hotline}
-              openHours={settings.openHours}
-              topBarNote={settings.topBarNote}
-            />
             <Header categories={categories} cartCount={cartCount} settings={settings} />
           </>
         )}

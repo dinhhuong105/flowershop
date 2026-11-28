@@ -138,7 +138,9 @@ export default function ProductCard({
               type="submit"
               disabled={!product.inStock}
               aria-label={
-                product.inStock ? `Mua ngay ${product.name}` : `${product.name} hết hàng`
+                product.inStock
+                  ? `Mua ngay ${product.name}`
+                  : `Mua ngay ${product.name} (hết hàng)`
               }
               className="flex min-h-11 w-full items-center justify-center rounded-[3px] bg-gold-300 px-2 text-sm font-bold uppercase tracking-wide text-green-900 transition-all duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
             >

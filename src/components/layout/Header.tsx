@@ -8,6 +8,7 @@ import type { ShopSettings } from "@/lib/settings";
 import type { NavCategory } from "@/lib/queries";
 import MegaMenu from "@/components/layout/MegaMenu";
 import MobileMenu from "@/components/layout/MobileMenu";
+import TopBar from "@/components/layout/TopBar";
 import SearchBox from "@/components/search/SearchBox";
 import MobileSearchBar from "@/components/search/MobileSearchBar";
 
@@ -90,12 +91,22 @@ export default function Header({
     );
   };
 
+  // Banner landmark (Ngày 21 C2 — axe `region`): <header> bao cả thanh
+  // trên + 2 hàng; thanh trên cuộn đi như trước, chỉ khối 2 hàng mới
+  // sticky (sticky nằm trên div con — <header> cha không phải là
+  // scroll container nên div sticky vẫn dính top-0 như cũ).
   return (
-    <header
-      className={`sticky top-0 z-40 border-b border-line bg-white transition-shadow duration-200 ${
-        scrolled ? "shadow-[0_4px_16px_rgba(8,56,42,0.10)]" : ""
-      }`}
-    >
+    <header>
+      <TopBar
+        hotline={settings.hotline}
+        openHours={settings.openHours}
+        topBarNote={settings.topBarNote}
+      />
+      <div
+        className={`sticky top-0 z-40 border-b border-line bg-white transition-shadow duration-200 ${
+          scrolled ? "shadow-[0_4px_16px_rgba(8,56,42,0.10)]" : ""
+        }`}
+      >
       {/* Hàng 1: logo + (chỗ chừa cho tìm kiếm) + giỏ hàng. */}
       <div
         className={`shell flex items-center gap-3 transition-all duration-200 ${
@@ -180,6 +191,7 @@ export default function Header({
           {navLink("/", "Trang chủ")}
           {categories.map((c) => navLink(`/${c.slug}`, c.name))}
         </nav>
+      </div>
       </div>
     </header>
   );

@@ -18,6 +18,13 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
   const buttonRef = useRef<HTMLButtonElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const linkRefs = useRef<Array<HTMLAnchorElement | null>>([]);
+  // Chống race focus/click (Ngày 21 C2): bấm chuột vào nút thì focus
+  // chạy TRƯỚC click — onFocus mở menu, rồi onClick toggle sẽ đóng
+  // ngay lại. Bỏ qua click trong 500ms sau focus (lần bấm thứ hai,
+  // nút đã focus sẵn, không có focus mới → toggle đóng bình thường).
+  // Phím Enter/Space không bị ảnh hưởng: keydown đã preventDefault
+  // nên không sinh click.
+  const lastFocusAt = useRef(0);
 
   const openMenu = () => {
     if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
@@ -44,6 +51,14 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
     return linkRefs.current.findIndex((el) => el === active);
   };
 
+  const onButtonFocus = () => {
+    lastFocusAt.current = Date.now();
+    openMenu();
+  };
+  const onButtonClick = () => {
+    if (Date.now() - lastFocusAt.current < 500) return;
+    setOpen((v) => !v);
+  };
   const onButtonKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -126,8 +141,8 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
         aria-expanded={open}
         aria-haspopup="true"
         aria-controls="mega-menu-panel"
-        onClick={() => setOpen((v) => !v)}
-        onFocus={openMenu}
+        onClick={onButtonClick}
+        onFocus={onButtonFocus}
         onKeyDown={onButtonKeyDown}
         className="flex min-h-11 items-center gap-2 rounded-[3px] bg-green-800 px-4 text-[13px] font-bold uppercase tracking-wide text-white transition-colors duration-150 hover:bg-green-700 active:scale-[0.97]"
       >
