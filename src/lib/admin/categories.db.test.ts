@@ -348,6 +348,46 @@ describe("admin categories (DB)", () => {
     await cleanupTree();
   });
 
+  it("B1 (sửa Ngày 21): FK parentId là ON DELETE RESTRICT — xóa cha bằng SQL thô cũng bị chặn", async () => {
+    await cleanupTree();
+    const cha = await createAdminCategory({
+      name: "DB Test Cha",
+      slug: CHA_SLUG,
+      sortOrder: 1,
+      seoTitle: "",
+      seoDescription: "",
+      parentId: null,
+      coverImage: null,
+      isFeatured: false,
+    });
+    const chaId = (cha as { id: number }).id;
+    const con = await createAdminCategory({
+      name: "DB Test Con",
+      slug: CON_SLUG,
+      sortOrder: 1,
+      seoTitle: "",
+      seoDescription: "",
+      parentId: chaId,
+      coverImage: null,
+      isFeatured: false,
+    });
+    const conId = (con as { id: number }).id;
+    await assert.rejects(
+      db.$executeRaw`DELETE FROM "categories" WHERE "id" = ${chaId}`,
+      (e: unknown) => {
+        const err = e as { code?: string; message?: string };
+        return err.code === "P2010" && (err.message ?? "").includes("categories_parentId_fkey");
+      },
+      "xóa cha bằng SQL thô phải bị FK chặn (P2010/23503), không được lặng lẽ đẩy con lên cấp 1",
+    );
+    assert.equal(
+      (await getAdminCategory(conId))?.parentId,
+      chaId,
+      "con vẫn giữ parentId sau khi xóa thô bị chặn",
+    );
+    await cleanupTree();
+  });
+
   it("B1: công tắc Nổi bật — đổi isFeatured + ghi nhật ký, Hoàn tác về giá trị cũ", async () => {
     await cleanupTree();
     const cha = await createAdminCategory({

@@ -54,7 +54,7 @@ model Category {
   // bị từ chối ở tầng ứng dụng (không CASCADE) — FK để SET NULL
   // chỉ phòng trường hợp xóa thô ngoài ứng dụng.
   parentId   Int?
-  parent     Category?  @relation("CategoryParent", fields: [parentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  parent     Category?  @relation("CategoryParent", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   children   Category[] @relation("CategoryParent")
   // Ảnh đại diện danh mục (Ngày 21 B1): URL ảnh đã tải lên
   // (/uploads/... local hoặc Blob URL trên production), null = không có.
