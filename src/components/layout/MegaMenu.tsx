@@ -25,6 +25,19 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
   // Phím Enter/Space không bị ảnh hưởng: keydown đã preventDefault
   // nên không sinh click.
   const lastFocusAt = useRef(0);
+  // Đưa focus vào link đầu khi mở bằng bàn phím (Ngày 22 D2):
+  // setTimeout(0) trong handler chạy TRƯỚC khi React commit nên
+  // .focus() vào link trong panel còn `visibility:hidden` lặng lẽ thất
+  // bại (chứng minh bằng CDP: Enter mở menu nhưng focus vẫn ở nút,
+  // ArrowDown sau đó mới vào được panel). Cơ chế sâu hơn: panel dùng
+  // `transition-all` nên `visibility` lật ở GIỮA transition 200ms —
+  // ngay cả useEffect sau commit vẫn đo được `visibility: hidden`.
+  // Vì vậy panel chỉ transition opacity/transform (xem className bên
+  // dưới): `visibility` lật ngay theo class, focus sau commit mới có
+  // tác dụng. Đóng menu sẽ mất hiệu ứng mờ dần 200ms (ẩn ngay) —
+  // chấp nhận được, Esc vẫn trả focus về nút. Chỉ đặt cờ khi mở bằng
+  // phím; mở bằng hover/focus (Tab tới nút) KHÔNG cướp focus.
+  const focusFirstOnOpen = useRef(false);
 
   const openMenu = () => {
     if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
@@ -62,11 +75,25 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
   const onButtonKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      if (!open) setOpen(true);
-      // Focus link đầu tiên sau khi panel mở (state cập nhật async).
-      window.setTimeout(() => focusLink(0), 0);
+      if (!open) {
+        // Mở bằng phím: đưa focus vào link đầu SAU commit (xem
+        // focusFirstOnOpen) thay vì setTimeout(0) trong handler.
+        focusFirstOnOpen.current = true;
+        setOpen(true);
+      } else {
+        // Menu đã mở sẵn: panel đã hiện, focus ngay được.
+        window.setTimeout(() => focusLink(0), 0);
+      }
     }
   };
+  // Focus link đầu sau khi panel mở bằng phím (chạy sau commit nên
+  // panel đã hết `invisible`, .focus() mới có tác dụng).
+  useEffect(() => {
+    if (open && focusFirstOnOpen.current) {
+      focusFirstOnOpen.current = false;
+      focusLink(0);
+    }
+  }, [open ]);
   const onPanelKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -170,7 +197,7 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
         id="mega-menu-panel"
         data-testid="mega-menu"
         onKeyDown={onPanelKeyDown}
-        className={`absolute left-0 top-full z-50 w-[520px] max-w-[90vw] pt-2 transition-all duration-200 motion-reduce:transition-none ${
+        className={`absolute left-0 top-full z-50 w-[520px] max-w-[90vw] pt-2 transition-[opacity,transform] duration-200 motion-reduce:transition-none ${
           open
             ? "visible translate-y-0 opacity-100"
             : "invisible translate-y-2 opacity-0 pointer-events-none"
