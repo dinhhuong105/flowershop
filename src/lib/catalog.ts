@@ -151,7 +151,11 @@ async function fetchCategoryPage(
     categoryName: p.categoryName,
     price: p.price,
     salePrice: p.salePrice,
-    images: p.images,
+    // Cột images nullable, không @default — SP tạo không truyền images
+    // thì DB lưu NULL; $queryRaw trả đúng null (Prisma findMany che
+    // thành []). Ép về [] ở đây, nếu không ProductCard đọc images[0]
+    // trên null và trang danh mục 500.
+    images: p.images ?? [],
     isFastDelivery: p.isFastDelivery,
     inStock: p.inStock,
     sku: p.sku,

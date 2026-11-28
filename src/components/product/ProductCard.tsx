@@ -47,8 +47,11 @@ export default function ProductCard({
   secondaryAction?: "quick" | "detail";
 }) {
   const price = getDisplayPrice(product);
-  const image = product.images[0] ?? "/images/placeholder.svg";
-  const secondImage = getHoverImage(product.images);
+  // Phòng thủ: cột images nullable, $queryRaw trả null khi DB là NULL
+  // (Prisma findMany che thành []) — xem catalog.ts.
+  const images = product.images ?? [];
+  const image = images[0] ?? "/images/placeholder.svg";
+  const secondImage = getHoverImage(images);
   const detailHref = `/${product.categorySlug}/${product.slug}`;
   // Huy hiệu (Ngày 21 B3, màu Ngày 22 A5): chỉ 3 loại từ dữ liệu
   // thật, tối đa 2, ưu tiên Hết hàng → -X% → Mới.

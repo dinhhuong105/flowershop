@@ -150,7 +150,8 @@ export async function listAdminProducts(
       categoryName: r.categoryName,
       price: r.price,
       salePrice: r.salePrice,
-      image: r.images[0] ?? null,
+      // Cột images nullable — $queryRaw trả null khi DB là NULL.
+      image: (r.images ?? [])[0] ?? null,
       isActive: r.isActive,
       inStock: r.inStock,
       sortOrder: r.sortOrder,

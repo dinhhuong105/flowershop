@@ -203,7 +203,7 @@ export async function getCart(): Promise<CartData> {
       slug: r.slug,
       categorySlug: r.categorySlug,
       categoryName: r.categoryName,
-      image: r.images[0] ?? "/images/placeholder.svg",
+      image: (r.images ?? [])[0] ?? "/images/placeholder.svg",
       price: price.current,
       originalPrice: price.original,
       quantity: r.quantity,
