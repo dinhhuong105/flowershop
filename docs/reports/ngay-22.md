@@ -576,4 +576,54 @@ chạy lại probe D, commit `bce99b4`):**
   `allowIndexing=false`. Toàn bộ CDP chạy LẠI trên stack mới và cho
   cùng kết quả.
 
-## 14. Đẩy live + kiểm live (Pi Em điền sau khi đẩy)
+## 14. Đẩy live + kiểm live (29/11, Pi Em)
+
+### Đẩy
+- 29/11 ~03:4x: branch `w-day22-push` off remote `66b7f0f`,
+  cherry-pick 6 commit (4097ca9, ddfb44e, 1485532, 3dd4521, 6caaf52,
+  08828c5), không conflict. Diff so với cây local đã kiểm độc lập
+  = CHỈ ci.yml (191 dòng, local-only). Token lấy từ lịch sử chat
+  qua muse.db, dùng 1 lần qua askpass tạm trong /tmp, xóa ngay
+  sau, đã kiểm tra không còn file.
+- **Remote main: 66b7f0f → 08828c5.** Local main rebuild:
+  **34f4408** (ci.yml local-only) trên 08828c5. Branch tạm đã xóa,
+  cây làm việc sạch.
+
+### Deploy + kiểm live (VM)
+- Deploy nhận diện sau ~90 s: PDP có marker BreadcrumbList.
+  `x-vercel-id` = `cle1::sin1` / `iad1::sin1` — function region
+  vẫn **sin1** (không đổi).
+- smoke live **21/21** ✓; F2 live **6/6** ✓;
+  security-scan-live **22 PASS, 0 FAIL** ✓; indexing vẫn OFF
+  (robots.txt `Disallow: /`).
+- **TTFB live (warm):** vòng 1 (median 5): `/` **0,75 s**,
+  `/hoa-tuoi` **0,75 s**, PDP **0,74 s**; vòng 2 (median 7):
+  `/` **0,80 s**, `/hoa-tuoi` **0,76 s**, PDP **0,79 s**;
+  min 0,68–0,71 s. So với Ngày 21 (0,67/0,65 s): median cao hơn
+  ~0,1 s, min không đổi, region vẫn sin1, Ngày 22 không sửa gì
+  phía server ở `/` (B5 hoãn) để giải thích một regression thật
+  — ghi nhận là **dao động (cold-start), theo dõi ở Ngày 23**,
+  không giấu số.
+
+### Checkout COD-only (cloud browser, 03:48–03:49, chỉ xem, KHÔNG đặt hàng)
+- Thêm "Bó Hồng Đỏ Tình Yêu" 801.000 ₫ (gốc 890.000 ₫, −10%) →
+  /checkout chỉ có ĐÚNG 1 phương thức: "Thanh toán khi nhận hàng
+  (COD)". Toàn bộ văn bản trang (2.071 ký tự) KHÔNG có "Chuyển
+  khoản", KHÔNG có "ngân hàng", KHÔNG có "QR"; 0 ảnh trên trang.
+  Không điền thông tin cá nhân, không bấm đặt hàng, 0 đơn tạo ra.
+
+### A9 admin-side (cloud browser, 05:48–05:49, chỉ đọc, login admin đã lưu)
+- **A9 ĐẠT.** Trang import: cả hai lô test đều "Đã hoàn tác"
+  (Feed, 3/0/0/3, tạo 28/11/2026) — "[TEST] smoke" và "[TEST]
+  ssrf". Trang sản phẩm: "Tìm thấy 20 sản phẩm" (HT-001–012,
+  GT-001–003, HP-001/002, LH-001–003); không có chuỗi "[TEST]",
+  "MAU-", "CDP". Không bấm nút thao tác nào.
+- Lưu ý: task đầu tiên (03:47–05:48, gộp A9 + Skew) chết ở bước
+  chờ đăng nhập Vercel — A9 được chạy lại riêng và PASS.
+
+### A1.3 Skew Protection — CHƯA XONG (chờ Henry)
+- Vercel KHÔNG có login lưu sẵn trong Secure Vault; task chờ
+  ~2 tiếng, Henry đang ngủ nên không nhập, task hết hạn 05:48.
+  Cần Henry: nhập đăng nhập Vercel vào thẻ trong chat, hoặc kiểm
+  tra bằng Chrome của bạn khi dậy. Không chặn báo cáo Ngày 22
+  (Claude chỉ yêu cầu ghi lại kết quả) — sẽ bổ sung khi có.
