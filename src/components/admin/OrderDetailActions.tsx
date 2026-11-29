@@ -122,7 +122,7 @@ export default function OrderDetailActions({
         ) : null}
       </div>
       {showResend && !telegramConfigured ? (
-        <p className="mt-2 text-sm text-slate-500">
+        <p className="mt-2 text-sm text-slate-600">
           Chưa cấu hình Telegram nên không gửi được thông báo.
         </p>
       ) : null}

@@ -255,7 +255,7 @@ export default async function AdminOrdersPage({
         >
           Xuất CSV
         </Link>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-600">
           Tệp xuất chứa thông tin cá nhân khách hàng (tên, SĐT, địa chỉ) — chỉ tải về khi cần và không
           chia sẻ.
         </span>
@@ -369,7 +369,7 @@ export default async function AdminOrdersPage({
                       className="border border-slate-200 bg-white text-slate-900 hover:border-blue-600 hover:text-blue-600"
                     />
                   </div>
-                  <p className="mt-2 text-sm text-slate-500">
+                  <p className="mt-2 text-sm text-slate-600">
                     {o.senderName} → {o.receiverName} · {o.area}
                   </p>
                   <p className="mt-1 text-sm">

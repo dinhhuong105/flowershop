@@ -132,7 +132,7 @@ export default function TelegramSettingsForm({
               Bật thông báo Telegram cho đơn mới
             </label>
           </div>
-          <p className="-mt-2 text-sm text-slate-500">
+          <p className="-mt-2 text-sm text-slate-600">
             Tắt thì đơn mới không gửi Telegram. Nút &ldquo;Gửi lại Telegram&rdquo; ở chi tiết đơn
             vẫn chạy khi đã cấu hình.
           </p>

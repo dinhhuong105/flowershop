@@ -43,7 +43,7 @@ export default function DeletePageButton({
       >
         <form action={dispatch}>
           <p className="text-base font-bold text-slate-900">Xóa trang {title}?</p>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-slate-600">
             Trang sẽ bị xóa hẳn và không khôi phục được. Link /trang của trang này sẽ báo
             404 sau khi xóa.
           </p>

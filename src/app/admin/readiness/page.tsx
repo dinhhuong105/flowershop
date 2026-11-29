@@ -33,7 +33,7 @@ export default async function AdminReadinessPage() {
   return (
     <div>
       <h1 className="text-3xl font-bold text-slate-900">Sẵn sàng chạy thật</h1>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Kiểm tra chỉ đọc — xem shop còn thiếu gì trước khi mở bán. Trang này không hiện bất kỳ
         giá trị bí mật nào (số tài khoản, token, khóa mã hóa chỉ hiện “đã đặt/chưa đặt”).
       </p>

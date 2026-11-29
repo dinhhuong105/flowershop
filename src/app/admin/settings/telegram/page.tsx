@@ -22,7 +22,7 @@ export default async function AdminSettingsTelegramPage() {
   return (
     <div>
       <h1 className="text-3xl font-bold text-slate-900">Telegram</h1>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Nơi nhận thông báo đơn mới và báo đổi thông tin ngân hàng. Token bot do Henry đặt trong
         biến môi trường trên Vercel, không lưu vào cơ sở dữ liệu.
       </p>

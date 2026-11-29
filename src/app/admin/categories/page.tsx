@@ -64,7 +64,7 @@ export default async function AdminCategoriesPage({
           <div className="mt-6 hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm md:block">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
                   <th scope="col" className="px-4 py-3 font-semibold">Tên</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Đường dẫn (slug)</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Số sản phẩm</th>

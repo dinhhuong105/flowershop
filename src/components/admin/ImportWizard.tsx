@@ -474,7 +474,7 @@ export default function ImportWizard({
             <h3 className="text-sm font-semibold">Ánh xạ giá trị danh mục</h3>
             <p className="text-sm text-slate-500">Mỗi giá trị danh mục trong nguồn phải chọn một danh mục có sẵn, hoặc “Bỏ qua các dòng này”. Không tự tạo danh mục mới.</p>
             {distinctValues.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-500">Nguồn không có cột danh mục — chọn danh mục mặc định bên dưới.</p>
+              <p className="mt-2 text-sm text-slate-600">Nguồn không có cột danh mục — chọn danh mục mặc định bên dưới.</p>
             ) : (
               <div className="mt-2 space-y-2">
                 {distinctValues.map((v) => (
@@ -823,7 +823,7 @@ export default function ImportWizard({
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-bold">Các lô nhập gần đây</h2>
         {displayBatches.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">Chưa có lô nhập nào.</p>
+          <p className="mt-2 text-sm text-slate-600">Chưa có lô nhập nào.</p>
         ) : (
           <div className="mt-2 overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">

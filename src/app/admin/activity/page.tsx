@@ -78,7 +78,7 @@ export default async function AdminActivityPage({
   return (
     <div>
       <h1 className="text-3xl font-bold text-slate-900">Nhật ký hoạt động</h1>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Chỉ xem — nhật ký không sửa, không xóa. Số tài khoản và mã bí mật không bao giờ hiện đầy
         đủ; giá trị dài được cắt ngắn.
       </p>

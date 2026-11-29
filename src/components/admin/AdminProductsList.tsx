@@ -260,7 +260,7 @@ export default function AdminProductsList({ products }: { products: AdminProduct
             <p className="text-base font-bold text-slate-900">
               Duyệt {selected.length} sản phẩm chờ duyệt?
             </p>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mt-2 text-sm text-slate-600">
               Chỉ sản phẩm đang chờ duyệt mới được duyệt (sản phẩm khác trong
               lựa chọn sẽ bị bỏ qua). Mỗi sản phẩm duyệt đều được ghi vào nhật ký.
             </p>
@@ -307,7 +307,7 @@ export default function AdminProductsList({ products }: { products: AdminProduct
             <p className="text-base font-bold text-slate-900">
               Từ chối (xóa) {selected.length} sản phẩm chờ duyệt?
             </p>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mt-2 text-sm text-slate-600">
               Chỉ sản phẩm đang chờ duyệt mới bị xóa (sản phẩm khác trong
               lựa chọn sẽ bị bỏ qua; sản phẩm đã có đơn hàng sẽ bị chặn).
               Sản phẩm bị xóa khỏi kho và ghi vào nhật ký.
@@ -347,7 +347,7 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                 ? `Đặt nổi bật ${selected.length} sản phẩm?`
                 : `Bỏ nổi bật ${selected.length} sản phẩm?`}
             </p>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mt-2 text-sm text-slate-600">
               {featuredPending === "feature"
                 ? "Các sản phẩm sẽ có thể hiện ở khối Sản phẩm nổi bật trên trang chủ (chỉ sản phẩm đang bán, không chờ duyệt mới hiện). "
                 : "Các sản phẩm sẽ không còn ở khối Sản phẩm nổi bật trên trang chủ. "}
@@ -393,7 +393,7 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                 ? `Ẩn ${selected.length} sản phẩm?`
                 : `Hiện ${selected.length} sản phẩm?`}
             </p>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mt-2 text-sm text-slate-600">
               {pendingAction === "hide"
                 ? "Các sản phẩm sẽ không còn hiện ra shop, nhưng đơn cũ và dữ liệu không mất. Có thể hiện lại bất cứ lúc nào."
                 : "Các sản phẩm sẽ hiện lại ra shop ngay."}

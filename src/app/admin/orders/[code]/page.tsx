@@ -108,7 +108,7 @@ export default async function AdminOrderDetailPage({
         </h1>
         <OrderStatusBadge status={order.status} variant="admin" />
       </div>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Đặt lúc {formatVnDateTime(order.createdAt)}
         {" · "}
         {order.paymentMethod === "COD" ? "Thanh toán khi nhận hàng (COD)" : "Chuyển khoản"}

@@ -62,7 +62,7 @@ export default function DeleteZoneButton({
       >
         <form action={dispatch}>
           <p className="text-base font-bold text-slate-900">Xóa khu vực {name}?</p>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-slate-600">
             Khu vực sẽ bị xóa hẳn và không khôi phục được. Khu vực này hiện chưa có đơn nào nên
             việc xóa là an toàn.
           </p>

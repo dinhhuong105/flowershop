@@ -280,7 +280,7 @@ export default function SeoSettingsForm({
         className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-[0_24px_64px_rgba(15,30,51,0.35)] backdrop:bg-black/40"
       >
         <p className="text-base font-bold text-slate-900">Tắt lập chỉ mục toàn site?</p>
-        <p className="mt-2 text-sm text-slate-500">
+        <p className="mt-2 text-sm text-slate-600">
           Toàn site sẽ gắn thẻ noindex và robots.txt chặn tất cả (Disallow /). Shop sẽ
           không còn xuất hiện trên công cụ tìm kiếm cho đến khi bạn bật lại.
         </p>

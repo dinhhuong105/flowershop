@@ -199,7 +199,7 @@ export default async function AdminDashboardPage() {
   return (
     <div>
       <h1 className="text-3xl font-bold text-slate-900">Tổng quan</h1>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Cập nhật lúc {formatVnDateTime(new Date())}.
       </p>
 
@@ -285,7 +285,7 @@ export default async function AdminDashboardPage() {
                   </span>
                   <span className="ml-auto text-sm font-bold text-slate-900">{formatVND(o.total)}</span>
                   <OrderStatusBadge status={o.status} variant="admin" />
-                  <span className="w-full text-xs text-slate-400">
+                  <span className="w-full text-xs text-slate-600">
                     {formatVnDateTime(o.createdAt)}
                   </span>
                 </li>
@@ -350,7 +350,7 @@ export default async function AdminDashboardPage() {
               >
                 <div className="absolute inset-[22%] flex flex-col items-center justify-center rounded-full bg-white">
                   <span className="text-3xl font-bold text-slate-900">{totalOrders}</span>
-                  <span className="text-xs text-slate-400">Tổng đơn</span>
+                  <span className="text-xs text-slate-600">Tổng đơn</span>
                 </div>
               </div>
             </div>

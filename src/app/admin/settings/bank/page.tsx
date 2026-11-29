@@ -27,7 +27,7 @@ export default async function AdminSettingsBankPage() {
   return (
     <div>
       <h1 className="text-3xl font-bold text-slate-900">Ngân hàng &amp; QR</h1>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Tài khoản nhận chuyển khoản cho từng đơn (QR từng đơn: số tiền + mã đơn làm nội dung).
         Lưu xong, trang đơn hàng hiện QR mới ngay. Không gửi số tài khoản qua chat hay báo cáo.
       </p>

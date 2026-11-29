@@ -20,7 +20,7 @@ export default async function AdminSettingsContactPage() {
   return (
     <div>
       <h1 className="text-3xl font-bold text-slate-900">Liên hệ</h1>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Hotline, Zalo, email, địa chỉ, giờ mở cửa, ghi chú thanh trên và mạng xã hội hiện
         trên mặt shop. Trường nào để trống thì mặt shop ẩn dòng đó.
       </p>

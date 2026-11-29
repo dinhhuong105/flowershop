@@ -36,7 +36,7 @@ export default function ConfirmDialog({
       className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-[0_24px_64px_rgba(15,30,51,0.35)] backdrop:bg-black/40"
     >
       <p className="text-base font-bold text-slate-900">{title}</p>
-      <p className="mt-2 text-sm text-slate-500">{message}</p>
+      <p className="mt-2 text-sm text-slate-600">{message}</p>
       <div className="mt-5 flex flex-wrap gap-3">
         <button
           type="button"

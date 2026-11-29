@@ -78,7 +78,7 @@ export default function DeleteCategoryButton({
       >
         <form action={dispatch}>
           <p className="text-base font-bold text-slate-900">Xóa danh mục {name}?</p>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-slate-600">
             Danh mục sẽ bị xóa hẳn và không khôi phục được. Sản phẩm trong danh mục này
             hiện không có nên việc xóa là an toàn.
           </p>

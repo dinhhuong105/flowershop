@@ -21,7 +21,7 @@ export default async function AdminSecurityPage() {
   return (
     <div>
       <h1 className="text-3xl font-bold text-slate-900">Bảo mật</h1>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Xác thực hai bước (TOTP) cho tài khoản quản trị: sau khi nhập đúng mật khẩu, còn phải
         nhập mã 6 số trong ứng dụng xác thực (Google Authenticator, Authy, 1Password) hoặc một
         mã khôi phục. 2FA tắt mặc định — đăng nhập không đổi cho tới khi bạn bật.

@@ -257,7 +257,7 @@ export default function BankSettingsForm({
             Bật thanh toán chuyển khoản
           </label>
         </div>
-        <p className="-mt-2 text-sm text-slate-500">
+        <p className="-mt-2 text-sm text-slate-600">
           Tắt thì mặt shop chỉ còn thanh toán khi nhận hàng (COD), không hiện số tài khoản demo.
         </p>
       </section>

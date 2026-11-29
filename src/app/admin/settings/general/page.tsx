@@ -23,7 +23,7 @@ export default async function AdminSettingsGeneralPage() {
   return (
     <div>
       <h1 className="text-3xl font-bold text-slate-900">Cài đặt chung</h1>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Tên website, slogan, logo và favicon hiện trên mặt shop. Lưu xong mặt shop cập nhật
         ngay.
       </p>

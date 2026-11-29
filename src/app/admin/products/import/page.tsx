@@ -41,7 +41,7 @@ export default async function AdminImportPage({
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-bold text-slate-900">Nhập sản phẩm</h1>
       </div>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Nhập từ tệp CSV/JSON hoặc feed qua URL. Hàng nhập luôn chờ duyệt và
         ẩn khỏi shop cho tới khi duyệt — không bao giờ ghi đè sản phẩm hệ thống.
       </p>
