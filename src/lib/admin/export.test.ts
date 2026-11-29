@@ -13,6 +13,8 @@ import {
   escapeCsvCell,
   exportFileName,
   exportFilterSummary,
+  EXPORT_MAX_DAYS,
+  EXPORT_ORDERS_MAX_ROWS,
   formatVnDate,
   formatVnDateTime,
   neutralizeFormulaCell,
@@ -20,6 +22,15 @@ import {
   vnDateRangeToUtc,
   type ExportOrderRow,
 } from "./export";
+
+// Ngày 25 delta B1 — giới hạn xuất đơn theo bản retry (90 ngày /
+// 5.000 hàng); route trả 400 khi vượt (dùng đúng 2 hằng này).
+describe("giới hạn xuất đơn (delta B1)", () => {
+  it("tối đa 90 ngày, tối đa 5.000 hàng mỗi lần xuất", () => {
+    assert.equal(EXPORT_MAX_DAYS, 90);
+    assert.equal(EXPORT_ORDERS_MAX_ROWS, 5000);
+  });
+});
 
 describe("neutralizeFormulaCell", () => {
   it("thêm dấu nháy đơn trước ô bắt đầu bằng =, +, -, @, tab, CR", () => {
@@ -125,13 +136,13 @@ describe("exportFilterSummary", () => {
   });
 });
 
-// Ngày 25 C2 — khoảng ngày xuất đơn bắt buộc, tối đa 31 ngày.
+// Ngày 25 delta B1 — khoảng ngày xuất đơn bắt buộc, tối đa 90 ngày.
 describe("validateExportDateRange", () => {
-  it("31 ngày dương lịch (chênh 30 ngày) → ok; 32 ngày → lỗi", () => {
-    assert.equal(validateExportDateRange("2026-11-01", "2026-12-01").ok, true);
-    const over = validateExportDateRange("2026-11-01", "2026-12-02");
+  it("90 ngày dương lịch (chênh 89 ngày) → ok; 91 ngày → lỗi", () => {
+    assert.equal(validateExportDateRange("2026-11-01", "2027-01-29").ok, true);
+    const over = validateExportDateRange("2026-11-01", "2027-01-30");
     assert.equal(over.ok, false);
-    if (!over.ok) assert.ok(over.error.includes("31 ngày"));
+    if (!over.ok) assert.ok(over.error.includes("90 ngày"));
   });
   it("thiếu from/to → lỗi; sai định dạng → lỗi; từ ngày sau đến ngày → lỗi", () => {
     assert.equal(validateExportDateRange(undefined, "2026-11-30").ok, false);

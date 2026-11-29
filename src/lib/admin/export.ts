@@ -6,8 +6,9 @@
 // - Vô hiệu công thức: ô bắt đầu bằng =, +, -, @, tab, CR được thêm
 //   dấu nháy đơn ở đầu (kẻ tấn công có thể chèn công thức qua tên
 //   khách / ghi chú / tên SP).
-// - Đơn hàng: tối đa 2.000 hàng/lần + tối đa 31 ngày (ngày tạo) mỗi
-//   lần xuất; chỉ 8 cột cần thiết, SĐT + địa chỉ chỉ khi tick
+// - Đơn hàng: tối đa 5.000 hàng/lần + tối đa 90 ngày (ngày tạo) mỗi
+//   lần xuất (delta B1 — bản retry đổi từ 2.000 hàng / 31 ngày);
+//   chỉ 8 cột cần thiết, SĐT + địa chỉ chỉ khi tick
 //   "Gồm thông tin liên hệ" (mặc định không). Sản phẩm: 5.000 hàng.
 // - Bộ lọc xuất DÙNG CHUNG hàm lọc của danh sách (buildOrderFilters /
 //   buildAdminProductConditions) để số hàng xuất khớp đúng danh sách.
@@ -48,11 +49,11 @@ export const EXPORT_RATE_LIMIT = 10; // lần/giờ/IP (đã băm)
 export const EXPORT_RATE_WINDOW_MS = 60 * 60 * 1000;
 export const EXPORT_RATE_KEY_PREFIX = "export:ip:";
 
-// Ngày 25 C2 — xuất đơn hàng: tối đa 2.000 hàng/lần và tối đa 31
-// ngày (ngày tạo) mỗi lần xuất. Xuất sản phẩm giữ 5.000 hàng như cũ
-// (C4 — không chứa dữ liệu cá nhân).
-export const EXPORT_ORDERS_MAX_ROWS = 2000;
-export const EXPORT_MAX_DAYS = 31;
+// Ngày 25 delta B1 (bản retry) — xuất đơn hàng: tối đa 5.000
+// hàng/lần và tối đa 90 ngày (ngày tạo) mỗi lần xuất. Xuất sản phẩm
+// giữ 5.000 hàng như cũ (C4 — không chứa dữ liệu cá nhân).
+export const EXPORT_ORDERS_MAX_ROWS = 5000;
+export const EXPORT_MAX_DAYS = 90;
 
 const VN_TZ = "Asia/Ho_Chi_Minh";
 
@@ -343,8 +344,8 @@ export type ExportOrderRow = {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Ngày 25 C2 — khoảng ngày xuất đơn: from/to BẮT BUỘC, đúng định dạng
-// YYYY-MM-DD, from ≤ to, tối đa 31 ngày dương lịch (to − from ≤ 30
+// Delta B1 — khoảng ngày xuất đơn: from/to BẮT BUỘC, đúng định dạng
+// YYYY-MM-DD, from ≤ to, tối đa 90 ngày dương lịch (to − from ≤ 89
 // ngày). Không cho xuất không giới hạn ngày: đơn chứa dữ liệu cá
 // nhân nên mỗi lần xuất phải khoanh vùng hẹp.
 export function validateExportDateRange(
@@ -352,7 +353,7 @@ export function validateExportDateRange(
   to?: string,
 ): { ok: true; from: string; to: string } | { ok: false; error: string } {
   if (from === undefined || from === "" || to === undefined || to === "") {
-    return { ok: false, error: "Chọn khoảng ngày tạo (từ ngày – đến ngày) để xuất, tối đa 31 ngày." };
+    return { ok: false, error: "Chọn khoảng ngày tạo (từ ngày – đến ngày) để xuất, tối đa 90 ngày." };
   }
   if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
     return { ok: false, error: "Ngày không đúng định dạng YYYY-MM-DD." };

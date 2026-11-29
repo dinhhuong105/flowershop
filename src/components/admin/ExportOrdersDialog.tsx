@@ -1,7 +1,7 @@
 // Hộp thoại xuất CSV đơn hàng (Ngày 25 C): mỗi lần xuất phải nhập
 // lại mật khẩu admin (và mã TOTP khi 2FA đang bật). Tệp mặc định chỉ
 // 8 cột cần thiết; tick "Gồm thông tin liên hệ" mới thêm SĐT + địa
-// chỉ người nhận. Khoảng ngày tạo bắt buộc, tối đa 31 ngày.
+// chỉ người nhận. Khoảng ngày tạo bắt buộc, tối đa 90 ngày (delta B1).
 // Dùng <dialog> gốc (mẫu ConfirmDialog Ngày 22 A1): showModal khóa
 // cuộn nền + Esc đóng; mật khẩu bị xóa khỏi state sau mỗi lần gửi
 // (đúng hay sai).
@@ -152,7 +152,7 @@ export default function ExportOrdersDialog({
               />
             </div>
           </div>
-          <p className="text-xs text-slate-500">Khoảng ngày tạo, tối đa 31 ngày.</p>
+          <p className="text-xs text-slate-500">Khoảng ngày tạo, tối đa 90 ngày.</p>
           <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-900">
             <input
               type="checkbox"
