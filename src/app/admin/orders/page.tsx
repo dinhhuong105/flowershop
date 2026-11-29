@@ -13,6 +13,8 @@ import { orderStatusLabel } from "@/lib/order-labels";
 import { Suspense } from "react";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import OrdersFilterBar from "@/components/admin/OrdersFilterBar";
+import ExportOrdersDialog from "@/components/admin/ExportOrdersDialog";
+import { isTotpLoginRequired } from "@/lib/admin/totp-store";
 import AdminIconButton, { EyeIcon } from "@/components/admin/AdminIconButton";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +41,17 @@ function formatVnDate(date: Date): string {
 
 function paymentMethodLabel(method: string): string {
   return method === "BANK_TRANSFER" ? "Chuyển khoản" : "COD";
+}
+
+// Ngày VN (YYYY-MM-DD) cách hôm nay `daysAgo` ngày — mặc định khoảng
+// xuất CSV 31 ngày gần nhất (Ngày 25 C2: từ hôm nay − 30 đến hôm nay).
+function vnDateDaysAgo(daysAgo: number): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000));
 }
 
 type BaseParams = {
@@ -104,21 +117,6 @@ function clearOverdueHref(base: BaseParams, page: number): string {
   if (base.date !== "") parts.push(`date=${encodeURIComponent(base.date)}`);
   if (page > 1) parts.push(`page=${page}`);
   return parts.length > 0 ? `/admin/orders?${parts.join("&")}` : "/admin/orders";
-}
-
-// Link xuất CSV (Ngày 24 C): giữ đúng bộ lọc hiện tại (tab, q, thanh
-// toán, phương thức, loại trạng thái, ngày giao, quá hạn) — không
-// thêm param SĐT/địa chỉ riêng; q là ô tìm kiếm sẵn có của danh sách.
-function exportHref(base: BaseParams): string {
-  const parts: string[] = [];
-  if (base.tab !== "pending") parts.push(`tab=${encodeURIComponent(base.tab)}`);
-  if (base.q !== "") parts.push(`q=${encodeURIComponent(base.q)}`);
-  if (base.payment !== "all") parts.push(`payment=${encodeURIComponent(base.payment)}`);
-  if (base.method !== "all") parts.push(`method=${encodeURIComponent(base.method)}`);
-  if (base.exclude !== "") parts.push(`exclude=${encodeURIComponent(base.exclude)}`);
-  if (base.date !== "") parts.push(`date=${encodeURIComponent(base.date)}`);
-  if (base.overdue) parts.push("overdue=1");
-  return parts.length > 0 ? `/admin/orders/export?${parts.join("&")}` : "/admin/orders/export";
 }
 
 export default async function AdminOrdersPage({
@@ -245,21 +243,30 @@ export default async function AdminOrdersPage({
         <OrdersFilterBar q={q} payment={payment} method={method} date={date} />
       </Suspense>
 
-      {/* Xuất CSV (Ngày 24 C): theo đúng bộ lọc hiện tại; tệp chứa
-          thông tin cá nhân khách hàng nên cảnh báo ngay cạnh nút. */}
-      <p className="mt-4 flex flex-wrap items-center gap-3">
-        <Link
-          href={exportHref(base)}
-          data-testid="export-orders-csv"
-          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-blue-600 bg-white px-5 text-sm font-bold text-blue-600 transition-colors hover:bg-blue-600/5"
-        >
-          Xuất CSV
-        </Link>
+      {/* Xuất CSV (Ngày 25 C): hộp thoại nhập lại mật khẩu (+ mã TOTP
+          khi 2FA bật) trước mỗi lần xuất; theo đúng bộ lọc hiện tại;
+          tệp chứa thông tin cá nhân khách hàng nên cảnh báo ngay cạnh
+          nút. Mặc định khoảng ngày tạo 31 ngày gần nhất. */}
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <ExportOrdersDialog
+          filters={{
+            tab,
+            q,
+            payment,
+            method,
+            exclude,
+            date,
+            overdue,
+          }}
+          totpRequired={await isTotpLoginRequired()}
+          defaultFrom={vnDateDaysAgo(30)}
+          defaultTo={vnDateDaysAgo(0)}
+        />
         <span className="text-xs text-slate-600">
-          Tệp xuất chứa thông tin cá nhân khách hàng (tên, SĐT, địa chỉ) — chỉ tải về khi cần và không
+          Tệp xuất mặc định không gồm SĐT và địa chỉ khách hàng — chỉ tải về khi cần và không
           chia sẻ.
         </span>
-      </p>
+      </div>
 
       {list.orders.length === 0 ? (
         <p className="mt-6 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">

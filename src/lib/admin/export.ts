@@ -1,17 +1,20 @@
-// Xuất dữ liệu CSV cho quản trị (Ngày 24 C): đơn hàng + sản phẩm.
-//   GET /admin/orders/export, GET /admin/products/export
+// Xuất dữ liệu CSV cho quản trị (Ngày 24 C, siết lại Ngày 25 C):
+//   POST /admin/orders/export (cần nhập lại mật khẩu + mã TOTP khi
+//   2FA bật, mỗi lần xuất), GET /admin/products/export (giữ như cũ).
 // Quy tắc:
 // - CSV UTF-8 CÓ BOM (Excel đọc được tiếng Việt), dòng kết thúc \r\n.
 // - Vô hiệu công thức: ô bắt đầu bằng =, +, -, @, tab, CR được thêm
 //   dấu nháy đơn ở đầu (kẻ tấn công có thể chèn công thức qua tên
 //   khách / ghi chú / tên SP).
-// - Tối đa EXPORT_MAX_ROWS hàng/lần; vượt → route trả 400 bảo thu hẹp
-//   bộ lọc (không cắt lặng).
+// - Đơn hàng: tối đa 2.000 hàng/lần + tối đa 31 ngày (ngày tạo) mỗi
+//   lần xuất; chỉ 8 cột cần thiết, SĐT + địa chỉ chỉ khi tick
+//   "Gồm thông tin liên hệ" (mặc định không). Sản phẩm: 5.000 hàng.
 // - Bộ lọc xuất DÙNG CHUNG hàm lọc của danh sách (buildOrderFilters /
 //   buildAdminProductConditions) để số hàng xuất khớp đúng danh sách.
 // - Ghi nhật ký mỗi lần xuất vào settings_audit (khóa export:orders /
-//   export:products): ai, giờ, bộ lọc, số hàng — KHÔNG ghi nội dung
-//   (tên/SĐT/địa chỉ không bao giờ vào nhật ký hay URL).
+//   export:products): ai, giờ, khoảng ngày, số hàng, có/không cột liên
+//   hệ — KHÔNG ghi nội dung (tên/SĐT/địa chỉ không bao giờ vào nhật
+//   ký hay URL); thất bại xác thực lại cũng ghi.
 
 import { Prisma } from "@prisma/client";
 import type { OrderStatus } from "@prisma/client";
@@ -20,10 +23,17 @@ import { orderStatusLabel } from "../order-labels";
 import {
   AdminNotConfiguredError,
   clientIpFromHeaders,
+  getAdminConfig,
   requireAdmin,
 } from "./auth";
-import { hashIp } from "./rate-limit";
-import { checkRateLimitFailClosed } from "../rate-limit";
+import { verifyAdminPassword } from "./password";
+import {
+  checkAdminLoginLimit,
+  hashIp,
+  recordAdminLoginAttempt,
+} from "./rate-limit";
+import { isTotpLoginRequired, verifyTotpOrRecoveryCode } from "./totp-store";
+import { checkRateLimitFailClosed, resetRateLimit } from "../rate-limit";
 import {
   buildOrderFilters,
   tabCondition,
@@ -37,6 +47,12 @@ export const EXPORT_MAX_ROWS = 5000;
 export const EXPORT_RATE_LIMIT = 10; // lần/giờ/IP (đã băm)
 export const EXPORT_RATE_WINDOW_MS = 60 * 60 * 1000;
 export const EXPORT_RATE_KEY_PREFIX = "export:ip:";
+
+// Ngày 25 C2 — xuất đơn hàng: tối đa 2.000 hàng/lần và tối đa 31
+// ngày (ngày tạo) mỗi lần xuất. Xuất sản phẩm giữ 5.000 hàng như cũ
+// (C4 — không chứa dữ liệu cá nhân).
+export const EXPORT_ORDERS_MAX_ROWS = 2000;
+export const EXPORT_MAX_DAYS = 31;
 
 const VN_TZ = "Asia/Ho_Chi_Minh";
 
@@ -106,6 +122,75 @@ export function absoluteImageUrl(origin: string, path: string): string {
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+// --- Xác thực lại khi xuất đơn hàng (Ngày 25 C1) ---
+// Dùng đúng cơ chế của đăng nhập + lưu ngân hàng (Ngày 19):
+// mật khẩu kiểm bằng verifyAdminPassword với cùng bộ đếm giới hạn
+// thử sai của đăng nhập (checkAdminLoginLimit: 5 lần/15 phút/IP,
+// bộ đếm lỗi → ĐÓNG); khi 2FA đang bật thì thêm mã TOTP với bộ đếm
+// riêng `totp:export:ip:<hash>` (5 lần/15 phút, bộ đếm lỗi → ĐÓNG),
+// giống `totp:bank:ip:` của lưu ngân hàng. Thất bại → không tạo tệp.
+export async function verifyExportReauth(input: {
+  password: string;
+  totpCode?: string;
+  ipHash: string;
+}): Promise<
+  | { ok: true }
+  | { ok: false; status: 401 | 429; message: string }
+> {
+  const loginLimit = await checkAdminLoginLimit(input.ipHash);
+  if (loginLimit.limited) {
+    return {
+      ok: false,
+      status: 429,
+      message: loginLimit.unavailable
+        ? "Hệ thống đang bận, vui lòng thử lại sau."
+        : "Quá nhiều lần thử sai, vui lòng thử lại sau 15 phút.",
+    };
+  }
+  const config = getAdminConfig();
+  const passwordOk =
+    config !== null &&
+    input.password !== "" &&
+    input.password.length <= 1024 &&
+    (await verifyAdminPassword(input.password, config.passwordHash));
+  if (!passwordOk) {
+    // Ghi lần sai vào cùng bộ đếm đăng nhập (như lưu ngân hàng);
+    // ghi lỗi thì chỉ log (đã từ chối xuất).
+    await recordAdminLoginAttempt(input.ipHash).catch((error: unknown) => {
+      console.error(
+        "[export reauth] Không ghi được lần sai vào bộ đếm:",
+        error instanceof Error ? error.message : error,
+      );
+    });
+    return { ok: false, status: 401, message: "Mật khẩu không đúng." };
+  }
+  if (await isTotpLoginRequired()) {
+    const totpKey = `totp:export:ip:${input.ipHash}`;
+    const totpLimit = await checkRateLimitFailClosed({
+      key: totpKey,
+      limit: 5,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!totpLimit.allowed) {
+      return {
+        ok: false,
+        status: 429,
+        message: totpLimit.counterUnavailable
+          ? "Hệ thống đang bận, vui lòng thử lại sau."
+          : "Quá nhiều lần thử mã, vui lòng thử lại sau 15 phút.",
+      };
+    }
+    const totpOk =
+      (input.totpCode ?? "") !== "" &&
+      (await verifyTotpOrRecoveryCode(input.totpCode ?? "")).ok;
+    if (!totpOk) {
+      return { ok: false, status: 401, message: "Mã xác thực không đúng." };
+    }
+    await resetRateLimit(totpKey).catch(() => undefined);
+  }
+  return { ok: true };
+}
+
 // --- Tóm tắt bộ lọc cho nhật ký (an toàn: không ghi giá trị tìm kiếm
 // vì q có thể chứa tên/SĐT khách; chỉ ghi "có/không"). ---
 export function exportFilterSummary(
@@ -125,16 +210,40 @@ export async function writeExportAudit(
   kind: "orders" | "products",
   filterSummary: string,
   rowCount: number,
+  // Ngày 25 C3: thêm khoảng ngày + có/không cột liên hệ (không PII).
+  extra?: string,
 ): Promise<void> {
   const label = kind === "orders" ? "đơn hàng" : "sản phẩm";
+  const suffix = extra !== undefined && extra !== "" ? `; ${extra}` : "";
   await db.settingsAudit.create({
     data: {
       key: `export:${kind}`,
       oldValue: null,
-      newValue: `Xuất CSV ${label}: ${rowCount} hàng; bộ lọc: ${filterSummary}`,
+      newValue: `Xuất CSV ${label}: ${rowCount} hàng; bộ lọc: ${filterSummary}${suffix}`,
       updatedBy: "admin",
     },
   });
+}
+
+// Ngày 25 C3: thất bại xác thực lại cũng ghi nhật ký (không ghi
+// mật khẩu/mã, không ghi nội dung đơn). Lỗi ghi thì chỉ log —
+// việc xuất vốn đã bị từ chối.
+export async function writeExportAuthFailureAudit(): Promise<void> {
+  try {
+    await db.settingsAudit.create({
+      data: {
+        key: "export:orders",
+        oldValue: null,
+        newValue: "Xác thực lại thất bại khi xuất CSV đơn hàng.",
+        updatedBy: "admin",
+      },
+    });
+  } catch (error) {
+    console.error(
+      "[export] Không ghi được nhật ký xác thực thất bại:",
+      error instanceof Error ? error.message : error,
+    );
+  }
 }
 
 // --- Kiểm tra truy cập cho route xuất (dùng chung 2 route) ---
@@ -214,29 +323,59 @@ export type ExportOrdersOpts = ListAdminOrdersOpts & {
   to?: string; // YYYY-MM-DD, ngày tạo (giờ VN) — đến ngày
 };
 
+// Ngày 25 C2 — chỉ cột cần thiết: mã đơn, ngày tạo/giao, trạng thái,
+// phương thức, tổng tiền, tên người nhận, khu vực. SĐT + địa chỉ
+// CHỈ khi includeContact (người dùng tick "Gồm thông tin liên hệ").
+// Đã bỏ so với Ngày 24: tên/SĐT người đặt, ghi chú (có thể chứa
+// PII), danh sách sản phẩm, tạm tính/phí giao, trạng thái thanh toán.
 export type ExportOrderRow = {
   code: string;
   createdAt: Date;
   status: OrderStatus;
-  paymentStatus: string;
   paymentMethod: string;
-  senderName: string;
-  senderPhone: string;
   receiverName: string;
   receiverPhone: string;
   address: string;
   area: string;
   deliveryDate: Date;
-  deliverySlot: string;
-  subtotal: number;
-  shippingFee: number;
-  deliverySurcharge: number;
   total: number;
-  note: string | null;
-  items: Array<{ name: string; quantity: number }>;
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Ngày 25 C2 — khoảng ngày xuất đơn: from/to BẮT BUỘC, đúng định dạng
+// YYYY-MM-DD, from ≤ to, tối đa 31 ngày dương lịch (to − from ≤ 30
+// ngày). Không cho xuất không giới hạn ngày: đơn chứa dữ liệu cá
+// nhân nên mỗi lần xuất phải khoanh vùng hẹp.
+export function validateExportDateRange(
+  from?: string,
+  to?: string,
+): { ok: true; from: string; to: string } | { ok: false; error: string } {
+  if (from === undefined || from === "" || to === undefined || to === "") {
+    return { ok: false, error: "Chọn khoảng ngày tạo (từ ngày – đến ngày) để xuất, tối đa 31 ngày." };
+  }
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
+    return { ok: false, error: "Ngày không đúng định dạng YYYY-MM-DD." };
+  }
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  const fromMs = Date.UTC(fy, fm - 1, fd);
+  const toMs = Date.UTC(ty, tm - 1, td);
+  if (Number.isNaN(fromMs) || Number.isNaN(toMs)) {
+    return { ok: false, error: "Ngày không hợp lệ." };
+  }
+  if (fromMs > toMs) {
+    return { ok: false, error: "Từ ngày phải trước hoặc bằng đến ngày." };
+  }
+  const days = (toMs - fromMs) / (24 * 60 * 60 * 1000);
+  if (days > EXPORT_MAX_DAYS - 1) {
+    return {
+      ok: false,
+      error: `Khoảng ngày tối đa ${EXPORT_MAX_DAYS} ngày — hãy thu hẹp khoảng ngày rồi xuất lại.`,
+    };
+  }
+  return { ok: true, from, to };
+}
 
 // Đổi khoảng ngày VN (YYYY-MM-DD) thành cận UTC để so với cột
 // createdAt — cột là `timestamp without time zone`, giá trị lưu là
@@ -274,7 +413,7 @@ function createdRangeConditions(from?: string, to?: string): Prisma.Sql[] {
 
 export async function exportOrders(
   opts: ExportOrdersOpts = {},
-  maxRows: number = EXPORT_MAX_ROWS,
+  maxRows: number = EXPORT_ORDERS_MAX_ROWS,
 ): Promise<{ rows: ExportOrderRow[]; total: number; truncated: boolean }> {
   const tab: OrderTab =
     opts.tab && ORDER_TABS.some((t) => t.id === opts.tab) ? opts.tab : "pending";
@@ -290,32 +429,22 @@ export async function exportOrders(
       : Prisma.sql``;
   const rows = await db.$queryRaw<
     Array<{
-      id: number;
       code: string;
       createdAt: Date;
       status: OrderStatus;
-      paymentStatus: string;
       paymentMethod: string;
-      senderName: string;
-      senderPhone: string;
       receiverName: string;
       receiverPhone: string;
       address: string;
       area: string;
       deliveryDate: Date;
-      deliverySlot: string;
-      subtotal: number;
-      shippingFee: number;
-      deliverySurcharge: number;
       total: number;
-      note: string | null;
     }>
   >(Prisma.sql`
-    SELECT o."id", o."code", o."createdAt", o."status", o."paymentStatus",
-      o."paymentMethod", o."senderName", o."senderPhone", o."receiverName",
+    SELECT o."code", o."createdAt", o."status",
+      o."paymentMethod", o."receiverName",
       o."receiverPhone", o."address", o."area", o."deliveryDate",
-      o."deliverySlot", o."subtotal", o."shippingFee",
-      o."deliverySurcharge", o."total", o."note"
+      o."total"
     FROM "orders" AS o
     ${where}
     ORDER BY o."createdAt" DESC, o."id" DESC
@@ -323,65 +452,45 @@ export async function exportOrders(
   `);
   const truncated = rows.length > maxRows;
   const page = truncated ? rows.slice(0, maxRows) : rows;
-  const items =
-    page.length > 0
-      ? await db.$queryRaw<Array<{ orderId: number; name: string; quantity: number }>>(Prisma.sql`
-          SELECT "orderId", "name", "quantity" FROM "order_items"
-          WHERE "orderId" IN (${Prisma.join(page.map((r) => r.id))})
-          ORDER BY "orderId" ASC, "id" ASC
-        `)
-      : [];
-  const byOrder = new Map<number, Array<{ name: string; quantity: number }>>();
-  for (const item of items) {
-    const list = byOrder.get(item.orderId) ?? [];
-    list.push({ name: item.name, quantity: item.quantity });
-    byOrder.set(item.orderId, list);
-  }
-  return {
-    rows: page.map((r) => ({ ...r, items: byOrder.get(r.id) ?? [] })),
-    total: page.length,
-    truncated,
-  };
+  return { rows: page, total: page.length, truncated };
 }
 
+// Ngày 25 C2 — tiêu đề tối thiểu. includeContact=true thêm 2 cột
+// cuối "SĐT người nhận" + "Địa chỉ" (mặc định KHÔNG gồm).
 export const EXPORT_ORDER_HEADERS = [
   "Mã đơn",
   "Ngày tạo",
-  "Trạng thái",
-  "Thanh toán",
-  "Phương thức",
-  "Người đặt",
-  "Người nhận",
-  "Địa chỉ",
-  "Khu vực",
   "Ngày giao",
-  "Sản phẩm",
-  "Tạm tính",
-  "Phí giao",
-  "Tổng",
-  "Ghi chú",
+  "Trạng thái",
+  "Phương thức",
+  "Tổng tiền",
+  "Tên người nhận",
+  "Khu vực",
 ];
+export const EXPORT_ORDER_CONTACT_HEADERS = ["SĐT người nhận", "Địa chỉ"];
 
-export function buildExportOrdersCsv(rows: ExportOrderRow[]): string {
+export function buildExportOrdersCsv(rows: ExportOrderRow[], includeContact = false): string {
+  const headers = includeContact
+    ? [...EXPORT_ORDER_HEADERS, ...EXPORT_ORDER_CONTACT_HEADERS]
+    : EXPORT_ORDER_HEADERS;
   return buildCsv(
-    EXPORT_ORDER_HEADERS,
-    rows.map((r) => [
-      r.code,
-      formatVnDateTime(r.createdAt),
-      orderStatusLabel(r.status),
-      r.paymentStatus === "PAID" ? "Đã thanh toán" : "Chưa thanh toán",
-      r.paymentMethod === "BANK_TRANSFER" ? "Chuyển khoản" : "COD",
-      `${r.senderName} - ${r.senderPhone}`,
-      `${r.receiverName} - ${r.receiverPhone}`,
-      r.address,
-      r.area,
-      `${formatVnDate(r.deliveryDate)} ${r.deliverySlot}`,
-      r.items.map((i) => `${i.name} x${i.quantity}`).join("; "),
-      r.subtotal,
-      r.shippingFee + r.deliverySurcharge,
-      r.total,
-      r.note ?? "",
-    ]),
+    headers,
+    rows.map((r) => {
+      const base: Array<string | number | null | undefined> = [
+        r.code,
+        formatVnDateTime(r.createdAt),
+        formatVnDate(r.deliveryDate),
+        orderStatusLabel(r.status),
+        r.paymentMethod === "BANK_TRANSFER" ? "Chuyển khoản" : "COD",
+        r.total,
+        r.receiverName,
+        r.area,
+      ];
+      // SĐT bắt đầu bằng "+" (vd +8490...) là ký tự công thức —
+      // escapeCsvCell đã thêm dấu nháy đơn ở đầu.
+      if (includeContact) base.push(r.receiverPhone, r.address);
+      return base;
+    }),
   );
 }
 

@@ -132,46 +132,99 @@ async function main() {
     }
   });
 
-  // Xuất CSV (Ngày 24 C): 401 khi chưa đăng nhập; 200 + attachment +
-  // no-store + BOM khi đã đăng nhập; 10 lần/giờ (cùng IP).
+  // Xuất CSV (Ngày 24 C, siết lại Ngày 25 C): đơn hàng chỉ qua POST
+  // + nhập lại mật khẩu (GET → 405); SP giữ GET như cũ. Cả hai
+  // chung bộ đếm 10 lần/giờ/IP.
   // Dọn lượt xuất còn sót từ lần kiểm/probe trước trong cùng 1 giờ —
   // ca 10 lần/giờ đo từ 0; ngược lại lần kiểm trước làm lần này FAIL
   // giả (Ngày 24 F: probe admin v1 xuất 2 lần lúc ~07:0x UTC, verify
   // chạy live-check lúc ~08:09 UTC vẫn trong cửa sổ 60 phút).
+  // Xuất đơn THÀNH CÔNG cần mật khẩu admin thật nên không kiểm ở
+  // đây — đường thành công kiểm ở export.db.test.ts (verifyExport-
+  // Reauth với mật khẩu test) + probe CDP Ngày 25 C (server tạm với
+  // mật khẩu test). Ở đây chỉ kiểm các đường từ chối.
   await db.rateLimitEvent.deleteMany({ where: { key: { startsWith: "export:ip:" } } });
-  await check("xuất CSV: chưa đăng nhập → 401, không dữ liệu", async () => {
-    for (const p of ["/admin/orders/export", "/admin/products/export"]) {
-      const r = await fetchNoRedirect(`${BASE}${p}`);
-      assertEq(r.status, 401);
-      const body = await r.text();
-      assert(!/Mã đơn|Tên,SKU/i.test(body), `${p} rò dữ liệu`);
-    }
+  await db.adminLoginAttempt.deleteMany({});
+  const exportPostBody = (password: string) =>
+    JSON.stringify({
+      password,
+      from: "2026-11-01",
+      to: "2026-11-30",
+      tab: "all",
+    });
+  await check("xuất CSV đơn: chưa đăng nhập → 401, không dữ liệu (GET + POST)", async () => {
+    const rGet = await fetchNoRedirect(`${BASE}/admin/orders/export`);
+    assertEq(rGet.status, 401);
+    assert(!/Mã đơn/i.test(await rGet.text()), "GET rò dữ liệu");
+    const rPost = await fetchNoRedirect(`${BASE}/admin/orders/export`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: BASE },
+      body: exportPostBody("sai"),
+    });
+    assertEq(rPost.status, 401);
+    assert(!/Mã đơn/i.test(await rPost.text()), "POST rò dữ liệu");
+    const rProducts = await fetchNoRedirect(`${BASE}/admin/products/export`);
+    assertEq(rProducts.status, 401);
+    assert(!/Tên,SKU/i.test(await rProducts.text()), "xuất SP rò dữ liệu");
   });
-  await check("xuất CSV: đã đăng nhập → 200 + attachment + no-store + BOM", async () => {
-    for (const [p, header] of [
-      ["/admin/orders/export?tab=all", "Mã đơn"],
-      ["/admin/products/export", "Tên,SKU"],
-    ] as const) {
-      const r = await fetchNoRedirect(`${BASE}${p}`, { headers: authHeaders });
-      assertEq(r.status, 200);
-      assert(
-        (r.headers.get("content-disposition") ?? "").startsWith("attachment;"),
-        `${p} thiếu attachment`,
-      );
-      assert((r.headers.get("cache-control") ?? "").includes("no-store"), `${p} thiếu no-store`);
-      const buf = Buffer.from(await r.arrayBuffer());
-      assert(buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf, `${p} thiếu BOM`);
-      assert(buf.toString("utf8").includes(header), `${p} thiếu tiêu đề ${header}`);
-    }
+  await check("xuất CSV đơn: GET đã đăng nhập → 405 (chỉ POST + nhập lại mật khẩu)", async () => {
+    const r = await fetchNoRedirect(`${BASE}/admin/orders/export`, { headers: authHeaders });
+    assertEq(r.status, 405);
+    assert(!/Mã đơn/i.test(await r.text()), "GET 405 rò dữ liệu");
   });
-  await check("xuất CSV: 10 lần/giờ — lần 11 trả 429", async () => {
-    // 2 lần xuất ở check trên đã tính vào hạn mức (cùng IP) → còn 8
-    // lần nữa trước khi chạm 10; lần kế tiếp → 429.
-    for (let i = 0; i < 8; i++) {
-      const r = await fetchNoRedirect(`${BASE}/admin/orders/export?tab=all`, { headers: authHeaders });
+  await check("xuất CSV đơn: POST Origin lạ/thiếu → 403, không ghi lần sai", async () => {
+    const r = await fetchNoRedirect(`${BASE}/admin/orders/export`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      body: exportPostBody("sai"),
+    });
+    assertEq(r.status, 403);
+    assertEq(await db.adminLoginAttempt.count(), 0);
+  });
+  await check("xuất CSV đơn: sai mật khẩu → 401; 5 lần sai → lần 6 trả 429 (như đăng nhập)", async () => {
+    await db.adminLoginAttempt.deleteMany({});
+    let last = 0;
+    for (let i = 0; i < 6; i++) {
+      const r = await fetchNoRedirect(`${BASE}/admin/orders/export`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: BASE, ...authHeaders },
+        body: exportPostBody(`sai-${i}`),
+      });
+      last = r.status;
+      if (i < 5) assert(r.status === 401, `lần ${i + 1} kỳ vọng 401, được ${r.status}`);
+      assert(!/Mã đơn/i.test(await r.text()), `lần ${i + 1} rò dữ liệu`);
+    }
+    assertEq(last, 429);
+    assert((await fetchNoRedirect(`${BASE}/admin/orders/export`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: BASE, ...authHeaders },
+      body: exportPostBody("sai-6"),
+    })).status === 429, "lần 7 vẫn phải 429");
+    await db.adminLoginAttempt.deleteMany({});
+    // Dọn lượt xuất đã tiêu hao ở 7 lần POST trên để ca 10 lần/giờ
+    // đo từ 0 (mỗi POST qua authorizeExportDownload đều tính lượt).
+    await db.rateLimitEvent.deleteMany({ where: { key: { startsWith: "export:ip:" } } });
+  });
+  await check("xuất CSV SP: đã đăng nhập → 200 + attachment + no-store + BOM", async () => {
+    const r = await fetchNoRedirect(`${BASE}/admin/products/export`, { headers: authHeaders });
+    assertEq(r.status, 200);
+    assert(
+      (r.headers.get("content-disposition") ?? "").startsWith("attachment;"),
+      "thiếu attachment",
+    );
+    assert((r.headers.get("cache-control") ?? "").includes("no-store"), "thiếu no-store");
+    const buf = Buffer.from(await r.arrayBuffer());
+    assert(buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf, "thiếu BOM");
+    assert(buf.toString("utf8").includes("Tên,SKU"), "thiếu tiêu đề Tên,SKU");
+  });
+  await check("xuất CSV: 10 lần/giờ — lần 11 trả 429 (qua xuất SP, chung bộ đếm)", async () => {
+    // 1 lần xuất SP ở check trên đã tính vào hạn mức (cùng IP) →
+    // còn 9 lần nữa trước khi chạm 10; lần kế tiếp → 429.
+    for (let i = 0; i < 9; i++) {
+      const r = await fetchNoRedirect(`${BASE}/admin/products/export`, { headers: authHeaders });
       assertEq(r.status, 200);
     }
-    const r = await fetchNoRedirect(`${BASE}/admin/orders/export?tab=all`, { headers: authHeaders });
+    const r = await fetchNoRedirect(`${BASE}/admin/products/export`, { headers: authHeaders });
     assertEq(r.status, 429);
     assert((r.headers.get("retry-after") ?? "") !== "", "thiếu Retry-After");
   });

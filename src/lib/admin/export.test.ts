@@ -9,13 +9,16 @@ import assert from "node:assert/strict";
 import {
   absoluteImageUrl,
   buildCsv,
+  buildExportOrdersCsv,
   escapeCsvCell,
   exportFileName,
   exportFilterSummary,
   formatVnDate,
   formatVnDateTime,
   neutralizeFormulaCell,
+  validateExportDateRange,
   vnDateRangeToUtc,
+  type ExportOrderRow,
 } from "./export";
 
 describe("neutralizeFormulaCell", () => {
@@ -119,5 +122,63 @@ describe("exportFilterSummary", () => {
       "tab=NEW, q=có, payment=COD",
     );
     assert.equal(exportFilterSummary({}, ["tab", "q"]), "không lọc");
+  });
+});
+
+// Ngày 25 C2 — khoảng ngày xuất đơn bắt buộc, tối đa 31 ngày.
+describe("validateExportDateRange", () => {
+  it("31 ngày dương lịch (chênh 30 ngày) → ok; 32 ngày → lỗi", () => {
+    assert.equal(validateExportDateRange("2026-11-01", "2026-12-01").ok, true);
+    const over = validateExportDateRange("2026-11-01", "2026-12-02");
+    assert.equal(over.ok, false);
+    if (!over.ok) assert.ok(over.error.includes("31 ngày"));
+  });
+  it("thiếu from/to → lỗi; sai định dạng → lỗi; từ ngày sau đến ngày → lỗi", () => {
+    assert.equal(validateExportDateRange(undefined, "2026-11-30").ok, false);
+    assert.equal(validateExportDateRange("2026-11-01", undefined).ok, false);
+    assert.equal(validateExportDateRange("01/11/2026", "2026-11-30").ok, false);
+    const reversed = validateExportDateRange("2026-11-30", "2026-11-01");
+    assert.equal(reversed.ok, false);
+    if (!reversed.ok) assert.ok(reversed.error.includes("trước hoặc bằng"));
+  });
+});
+
+// Ngày 25 C2 — cột tối thiểu: mặc định không có SĐT/địa chỉ; tick
+// mới gồm, và SĐT bắt đầu bằng "+" vẫn bị vô hiệu công thức.
+describe("buildExportOrdersCsv (Ngày 25 C2)", () => {
+  const row: ExportOrderRow = {
+    code: "TEST000001",
+    createdAt: new Date("2026-11-29T10:00:00Z"),
+    status: "NEW",
+    paymentMethod: "COD",
+    receiverName: "Người Nhận",
+    receiverPhone: "+84901234567",
+    address: "1 Đường Hoa",
+    area: "Quận 1",
+    deliveryDate: new Date("2026-11-30T00:00:00Z"),
+    total: 250000,
+  };
+  it("mặc định: 8 cột, không SĐT/địa chỉ, không tên người đặt/ghi chú", () => {
+    const csv = buildExportOrdersCsv([row]);
+    assert.ok(
+      csv.includes("Mã đơn,Ngày tạo,Ngày giao,Trạng thái,Phương thức,Tổng tiền,Tên người nhận,Khu vực"),
+      "thiếu tiêu đề tối thiểu",
+    );
+    assert.ok(!csv.includes("0901234567"), "rò SĐT khi không tick");
+    assert.ok(!csv.includes("+84901234567"), "rò SĐT khi không tick");
+    assert.ok(!csv.includes("1 Đường Hoa"), "rò địa chỉ khi không tick");
+    assert.ok(csv.includes("TEST000001"), "thiếu mã đơn");
+    assert.ok(csv.includes("Người Nhận"), "thiếu tên người nhận");
+  });
+  it("tick gồm liên hệ: thêm 2 cột cuối, SĐT '+' bị vô hiệu công thức", () => {
+    const csv = buildExportOrdersCsv([row], true);
+    assert.ok(csv.includes("Mã đơn,Ngày tạo,Ngày giao,Trạng thái,Phương thức,Tổng tiền,Tên người nhận,Khu vực,SĐT người nhận,Địa chỉ"));
+    assert.ok(csv.includes("'+84901234567"), "SĐT bắt đầu + chưa bị vô hiệu");
+    assert.ok(csv.includes("1 Đường Hoa"), "thiếu địa chỉ khi đã tick");
+  });
+  it("tên người nhận bắt đầu bằng '=' bị vô hiệu cả khi không tick", () => {
+    const csv = buildExportOrdersCsv([{ ...row, receiverName: "=Kẻ Tấn Công" }]);
+    assert.ok(csv.includes("'=Kẻ Tấn Công"), "tên độc hại chưa bị vô hiệu");
+    assert.ok(!csv.includes(",=Kẻ Tấn Công"), "công thức độc hại còn nguyên");
   });
 });

@@ -32,12 +32,18 @@ import {
   buildExportProductsCsv,
   exportOrders,
   exportProducts,
+  verifyExportReauth,
   writeExportAudit,
 } from "./export";
+import { hashAdminPassword } from "./password";
+import { generateTotpSecret, totpCodeAt } from "./totp";
+import { encryptTotpSecret } from "./totp-crypto";
+import { createHash } from "node:crypto";
 
 const SENDER = "Xuất CSV Test";
 const CODE_A = "DBEXP00001"; // NEW, COD, UNPAID, ghi chú "=cmd" độc hại
 const CODE_B = "DBEXP00002"; // CONFIRMED, BANK_TRANSFER, PAID
+const CODE_C = "DBEXP00003"; // NEW, COD — tên/SĐT/địa chỉ người nhận độc hại (công thức)
 const SKU_A = "DBEXP-P01"; // nổi bật, đang bán, 1 ảnh
 const SKU_B = "DBEXP-P02"; // chờ duyệt, đã ẩn
 const AUDIT_MARKER = "test-db-xuat-csv";
@@ -117,6 +123,30 @@ before(async () => {
       items: { create: [{ productId: product.id, name: product.name, price: unitPrice, quantity: 1 }] },
     },
   });
+  await db.order.create({
+    data: {
+      code: CODE_C,
+      senderName: SENDER,
+      senderPhone: "0900000091",
+      senderEmail: null,
+      receiverName: "=Kẻ Tấn Công",
+      receiverPhone: "+84900000093",
+      address: "@địa chỉ độc",
+      area: "Khu vực trung tâm",
+      deliveryDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      deliverySlot: "08:00 – 10:00",
+      deliveryMethod: "SCHEDULED",
+      deliverySurcharge: 0,
+      subtotal: unitPrice,
+      shippingFee: 25000,
+      total: unitPrice + 25000,
+      paymentMethod: "COD",
+      paymentStatus: "UNPAID",
+      status: "NEW",
+      note: "=2+5+cmd",
+      items: { create: [{ productId: product.id, name: product.name, price: unitPrice, quantity: 1 }] },
+    },
+  });
   await db.product.create({
     data: {
       name: "Xuất CSV Hoa Test 1",
@@ -152,46 +182,50 @@ before(async () => {
 });
 
 after(async () => {
-  await db.order.deleteMany({ where: { code: { in: [CODE_A, CODE_B] } } });
+  await db.order.deleteMany({ where: { code: { in: [CODE_A, CODE_B, CODE_C] } } });
   await db.product.deleteMany({ where: { sku: { in: [SKU_A, SKU_B] } } });
   await db.settingsAudit.deleteMany({ where: { newValue: { contains: AUDIT_MARKER } } });
   await db.$disconnect();
 });
 
 describe("exportOrders", () => {
-  it("lọc theo q + tab trạng thái, đúng 2 đơn test", async () => {
+  it("lọc theo q + tab trạng thái, đúng 3 đơn test", async () => {
     const { rows, total, truncated } = await exportOrders({ q: SENDER, tab: "all" });
     assert.equal(truncated, false);
-    assert.equal(total, 2);
-    assert.deepEqual(rows.map((r) => r.code).sort(), [CODE_A, CODE_B]);
+    assert.equal(total, 3);
+    assert.deepEqual(rows.map((r) => r.code).sort(), [CODE_A, CODE_B, CODE_C]);
     const a = rows.find((r) => r.code === CODE_A);
     assert.ok(a);
-    assert.equal(a.items.length, 1);
-    assert.equal(a.items[0].quantity, 2);
-    assert.equal(a.note, "=2+5+cmd");
+    // Ngày 25 C2: hàng xuất chỉ còn cột cần thiết — không còn
+    // items/ghi chú/người đặt trong kết quả.
+    assert.equal(a.receiverName, "Người Nhận Xuất CSV");
+    assert.ok(a.total > 0, "thiếu tổng tiền");
+    assert.ok(!("items" in a), "hàng xuất không được chứa items");
+    assert.ok(!("note" in a), "hàng xuất không được chứa ghi chú");
+    assert.ok(!("senderPhone" in a), "hàng xuất không được chứa SĐT người đặt");
   });
 
   it("tab NEW chỉ lấy đơn NEW, tab CONFIRMED chỉ lấy đơn CONFIRMED", async () => {
     const news = await exportOrders({ q: SENDER, tab: "NEW" });
-    assert.deepEqual(news.rows.map((r) => r.code), [CODE_A]);
+    assert.deepEqual(news.rows.map((r) => r.code).sort(), [CODE_A, CODE_C]);
     const confirmed = await exportOrders({ q: SENDER, tab: "CONFIRMED" });
     assert.deepEqual(confirmed.rows.map((r) => r.code), [CODE_B]);
   });
 
   it("lọc theo phương thức + thanh toán", async () => {
     const cod = await exportOrders({ q: SENDER, tab: "all", method: "COD" });
-    assert.deepEqual(cod.rows.map((r) => r.code), [CODE_A]);
+    assert.deepEqual(cod.rows.map((r) => r.code).sort(), [CODE_A, CODE_C]);
     const paid = await exportOrders({ q: SENDER, tab: "all", payment: "PAID" });
     assert.deepEqual(paid.rows.map((r) => r.code), [CODE_B]);
   });
 
   it("khoảng ngày tạo (from/to theo ngày VN)", async () => {
     const today = await exportOrders({ q: SENDER, tab: "all", from: vnToday() });
-    assert.equal(today.total, 2);
+    assert.equal(today.total, 3);
     const tomorrow = await exportOrders({ q: SENDER, tab: "all", from: vnTomorrow() });
     assert.equal(tomorrow.total, 0);
     const untilToday = await exportOrders({ q: SENDER, tab: "all", to: vnToday() });
-    assert.equal(untilToday.total, 2);
+    assert.equal(untilToday.total, 3);
   });
 
   it("giới hạn hàng: maxRows=1 → truncated, chỉ 1 hàng", async () => {
@@ -201,17 +235,39 @@ describe("exportOrders", () => {
     assert.equal(r.rows.length, 1);
   });
 
-  it("CSV đơn: BOM + cột đủ + ghi chú độc hại bị vô hiệu", async () => {
+  it("CSV đơn (Ngày 25 C2): BOM + 8 cột tối thiểu, không PII khi không tick", async () => {
     const { rows } = await exportOrders({ q: SENDER, tab: "all" });
     const csv = buildExportOrdersCsv(rows);
     assert.ok(csv.startsWith("\uFEFF"), "thiếu BOM");
-    assert.ok(csv.includes("Mã đơn,Ngày tạo,Trạng thái"), "thiếu tiêu đề");
+    assert.ok(
+      csv.includes("Mã đơn,Ngày tạo,Ngày giao,Trạng thái,Phương thức,Tổng tiền,Tên người nhận,Khu vực"),
+      "thiếu tiêu đề tối thiểu",
+    );
     assert.ok(csv.includes(CODE_A), "thiếu đơn A");
-    // Ghi chú "=2+5+cmd" phải thành "'=2+5+cmd" trong CSV.
-    assert.ok(csv.includes("'=2+5+cmd"), "ghi chú độc hại chưa bị vô hiệu");
-    assert.ok(!csv.includes(",=2+5+cmd"), "công thức độc hại còn nguyên");
-    // Sản phẩm gộp một ô: "Tên x2".
-    assert.ok(csv.includes(" x2"), "thiếu số lượng trong ô sản phẩm");
+    // Ghi chú "=2+5+cmd" không còn cột nào chứa → không xuất hiện.
+    assert.ok(!csv.includes("=2+5+cmd"), "ghi chú độc hại không được xuất");
+    // SĐT/địa chỉ không xuất hiện khi không tick (cả 3 đơn).
+    assert.ok(!csv.includes("0900000091"), "rò SĐT người đặt");
+    assert.ok(!csv.includes("0900000092"), "rò SĐT người nhận");
+    assert.ok(!csv.includes("+84900000093"), "rò SĐT độc hại");
+    assert.ok(!csv.includes("1 đường Xuất CSV"), "rò địa chỉ");
+    assert.ok(!csv.includes("@địa chỉ độc"), "rò địa chỉ độc hại");
+    // Tên người nhận độc hại "=Kẻ Tấn Công" vẫn xuất (cột cần thiết)
+    // nhưng đã vô hiệu công thức.
+    assert.ok(csv.includes("'=Kẻ Tấn Công"), "tên độc hại chưa bị vô hiệu");
+    assert.ok(!csv.includes(",=Kẻ Tấn Công"), "công thức độc hại còn nguyên");
+  });
+
+  it("CSV đơn khi tick gồm liên hệ: thêm 2 cột, SĐT '+' bị vô hiệu", async () => {
+    const { rows } = await exportOrders({ q: SENDER, tab: "all" });
+    const csv = buildExportOrdersCsv(rows, true);
+    assert.ok(
+      csv.includes("Mã đơn,Ngày tạo,Ngày giao,Trạng thái,Phương thức,Tổng tiền,Tên người nhận,Khu vực,SĐT người nhận,Địa chỉ"),
+      "thiếu 2 cột liên hệ",
+    );
+    assert.ok(csv.includes("'+84900000093"), "SĐT bắt đầu + chưa bị vô hiệu");
+    assert.ok(csv.includes("1 đường Xuất CSV"), "thiếu địa chỉ khi đã tick");
+    assert.ok(csv.includes("'@địa chỉ độc"), "địa chỉ @ chưa bị vô hiệu");
   });
 });
 
@@ -263,5 +319,110 @@ describe("writeExportAudit", () => {
     assert.ok(found[0].newValue?.includes("2 hàng"), "thiếu số hàng");
     assert.ok(!found[0].newValue?.includes("0900000091"), "nhật ký rò SĐT");
     assert.ok(!found[0].newValue?.includes(SENDER), "nhật ký ghi tên khách");
+  });
+
+  it("ghi khoảng ngày + có/không cột liên hệ (Ngày 25 C3)", async () => {
+    await writeExportAudit(
+      "orders",
+      `q=có, ${AUDIT_MARKER}`,
+      3,
+      "khoảng ngày: 2026-11-01 → 2026-11-30; gồm thông tin liên hệ: không",
+    );
+    const found = await db.settingsAudit.findMany({
+      where: { key: "export:orders", newValue: { contains: AUDIT_MARKER } },
+      orderBy: { id: "desc" },
+      take: 1,
+    });
+    assert.equal(found.length, 1);
+    assert.ok(found[0].newValue?.includes("khoảng ngày: 2026-11-01 → 2026-11-30"), "thiếu khoảng ngày");
+    assert.ok(found[0].newValue?.includes("gồm thông tin liên hệ: không"), "thiếu cờ liên hệ");
+  });
+});
+
+// Ngày 25 C1 — xác thực lại khi xuất đơn: mật khẩu đúng/sai + giới
+// hạn thử sai (5 lần/15 phút, cùng bộ đếm đăng nhập) + mã TOTP khi
+// 2FA bật. Mật khẩu test chỉ sống trong tiến trình test này
+// (ADMIN_PASSWORD_HASH đặt trước khi gọi — getAdminConfig đọc env
+// mỗi lần gọi); dọn bộ đếm + hàng 2FA sau mỗi ca.
+describe("verifyExportReauth (Ngày 25 C1)", () => {
+  const TEST_PASSWORD = "mat-khau-xuat-csv-test-25";
+  const TEST_IP_HASH = createHash("sha256").update("test-export-reauth-ip").digest("hex");
+  let savedHash: string | undefined;
+
+  before(async () => {
+    savedHash = process.env.ADMIN_PASSWORD_HASH;
+    process.env.ADMIN_PASSWORD_HASH = await hashAdminPassword(TEST_PASSWORD);
+  });
+  after(async () => {
+    if (savedHash === undefined) delete process.env.ADMIN_PASSWORD_HASH;
+    else process.env.ADMIN_PASSWORD_HASH = savedHash;
+    await db.adminLoginAttempt.deleteMany({ where: { ipHash: TEST_IP_HASH } });
+    await db.rateLimitEvent.deleteMany({ where: { key: { startsWith: "totp:export:" } } });
+    await db.adminTwoFactor.deleteMany({ where: { id: 1 } });
+    await db.settingsAudit.deleteMany({ where: { key: { startsWith: "totp." } } });
+  });
+
+  it("mật khẩu đúng → ok (2FA đang tắt)", async () => {
+    const r = await verifyExportReauth({ password: TEST_PASSWORD, ipHash: TEST_IP_HASH });
+    assert.deepEqual(r, { ok: true });
+  });
+
+  it("mật khẩu sai → 401 + ghi lần sai; 5 lần sai → lần 6 trả 429", async () => {
+    await db.adminLoginAttempt.deleteMany({ where: { ipHash: TEST_IP_HASH } });
+    for (let i = 0; i < 5; i++) {
+      const r = await verifyExportReauth({ password: `sai-${i}`, ipHash: TEST_IP_HASH });
+      assert.equal(r.ok, false);
+      if (!r.ok) assert.equal(r.status, 401);
+    }
+    const limited = await verifyExportReauth({ password: "sai-5", ipHash: TEST_IP_HASH });
+    assert.equal(limited.ok, false);
+    if (!limited.ok) assert.equal(limited.status, 429);
+    // Dọn để ca sau không bị khóa theo.
+    await db.adminLoginAttempt.deleteMany({ where: { ipHash: TEST_IP_HASH } });
+    const r = await verifyExportReauth({ password: TEST_PASSWORD, ipHash: TEST_IP_HASH });
+    assert.deepEqual(r, { ok: true });
+  });
+
+  it("2FA đang bật: mật khẩu đúng nhưng thiếu/sai mã → 401; mã đúng → ok", async () => {
+    const secret = generateTotpSecret();
+    await db.adminTwoFactor.upsert({
+      where: { id: 1 },
+      create: {
+        id: 1,
+        encryptedSecret: encryptTotpSecret(secret),
+        enabledAt: new Date(),
+        lastUsedStep: null,
+        recoveryCodeHashes: [],
+      },
+      update: {
+        encryptedSecret: encryptTotpSecret(secret),
+        enabledAt: new Date(),
+        lastUsedStep: null,
+        recoveryCodeHashes: [],
+      },
+    });
+    try {
+      const noCode = await verifyExportReauth({ password: TEST_PASSWORD, ipHash: TEST_IP_HASH });
+      assert.equal(noCode.ok, false);
+      if (!noCode.ok) assert.equal(noCode.status, 401);
+      const wrongCode = await verifyExportReauth({
+        password: TEST_PASSWORD,
+        totpCode: "000000",
+        ipHash: TEST_IP_HASH,
+      });
+      assert.equal(wrongCode.ok, false);
+      if (!wrongCode.ok) assert.equal(wrongCode.status, 401);
+      const code = totpCodeAt(secret);
+      assert.ok(code, "không sinh được mã TOTP");
+      const ok = await verifyExportReauth({
+        password: TEST_PASSWORD,
+        totpCode: code!,
+        ipHash: TEST_IP_HASH,
+      });
+      assert.deepEqual(ok, { ok: true });
+    } finally {
+      await db.adminTwoFactor.deleteMany({ where: { id: 1 } });
+      await db.rateLimitEvent.deleteMany({ where: { key: { startsWith: "totp:export:" } } });
+    }
   });
 });
