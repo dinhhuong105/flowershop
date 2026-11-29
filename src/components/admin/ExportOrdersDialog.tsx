@@ -47,7 +47,7 @@ export default function ExportOrdersDialog({
     setError("");
     setDone("");
     try {
-      const res = await fetch("/admin/orders/export", {
+      const res = await fetch("/api/admin/orders/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

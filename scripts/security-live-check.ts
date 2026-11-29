@@ -153,10 +153,10 @@ async function main() {
       tab: "all",
     });
   await check("xuất CSV đơn: chưa đăng nhập → 401, không dữ liệu (GET + POST)", async () => {
-    const rGet = await fetchNoRedirect(`${BASE}/admin/orders/export`);
+    const rGet = await fetchNoRedirect(`${BASE}/api/admin/orders/export`);
     assertEq(rGet.status, 401);
     assert(!/Mã đơn/i.test(await rGet.text()), "GET rò dữ liệu");
-    const rPost = await fetchNoRedirect(`${BASE}/admin/orders/export`, {
+    const rPost = await fetchNoRedirect(`${BASE}/api/admin/orders/export`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: BASE },
       body: exportPostBody("sai"),
@@ -168,12 +168,12 @@ async function main() {
     assert(!/Tên,SKU/i.test(await rProducts.text()), "xuất SP rò dữ liệu");
   });
   await check("xuất CSV đơn: GET đã đăng nhập → 405 (chỉ POST + nhập lại mật khẩu)", async () => {
-    const r = await fetchNoRedirect(`${BASE}/admin/orders/export`, { headers: authHeaders });
+    const r = await fetchNoRedirect(`${BASE}/api/admin/orders/export`, { headers: authHeaders });
     assertEq(r.status, 405);
     assert(!/Mã đơn/i.test(await r.text()), "GET 405 rò dữ liệu");
   });
   await check("xuất CSV đơn: POST Origin lạ/thiếu → 403, không ghi lần sai", async () => {
-    const r = await fetchNoRedirect(`${BASE}/admin/orders/export`, {
+    const r = await fetchNoRedirect(`${BASE}/api/admin/orders/export`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: "https://evil.example" },
       body: exportPostBody("sai"),
@@ -185,7 +185,7 @@ async function main() {
     await db.adminLoginAttempt.deleteMany({});
     let last = 0;
     for (let i = 0; i < 6; i++) {
-      const r = await fetchNoRedirect(`${BASE}/admin/orders/export`, {
+      const r = await fetchNoRedirect(`${BASE}/api/admin/orders/export`, {
         method: "POST",
         headers: { "content-type": "application/json", origin: BASE, ...authHeaders },
         body: exportPostBody(`sai-${i}`),
@@ -195,7 +195,7 @@ async function main() {
       assert(!/Mã đơn/i.test(await r.text()), `lần ${i + 1} rò dữ liệu`);
     }
     assertEq(last, 429);
-    assert((await fetchNoRedirect(`${BASE}/admin/orders/export`, {
+    assert((await fetchNoRedirect(`${BASE}/api/admin/orders/export`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: BASE, ...authHeaders },
       body: exportPostBody("sai-6"),
@@ -668,7 +668,7 @@ async function main() {
   await check("phiên chờ xác minh bị từ chối trên MỌI route admin (307, không dữ liệu)", async () => {
     const p = await mintPending();
     createdPendingIds.push(p.id);
-    for (const path of ["/admin", "/admin/products", "/admin/orders", "/admin/settings/general", "/admin/settings/bank", "/admin/security", "/admin/activity", "/admin/news", "/admin/orders/export", "/admin/products/export"]) {
+    for (const path of ["/admin", "/admin/products", "/admin/orders", "/admin/settings/general", "/admin/settings/bank", "/admin/security", "/admin/activity", "/admin/news", "/api/admin/orders/export", "/admin/products/export"]) {
       const r = await fetchNoRedirect(`${BASE}${path}`, { headers: { cookie: pendingCookie(p.token) } });
       assert(r.status === 307 || r.status === 401 || r.status === 403, `${path} → ${r.status}`);
       const body = await r.text();

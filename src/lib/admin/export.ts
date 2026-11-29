@@ -1,5 +1,5 @@
 // Xuất dữ liệu CSV cho quản trị (Ngày 24 C, siết lại Ngày 25 C):
-//   POST /admin/orders/export (cần nhập lại mật khẩu + mã TOTP khi
+//   POST /api/admin/orders/export (cần nhập lại mật khẩu + mã TOTP khi
 //   2FA bật, mỗi lần xuất), GET /admin/products/export (giữ như cũ).
 // Quy tắc:
 // - CSV UTF-8 CÓ BOM (Excel đọc được tiếng Việt), dòng kết thúc \r\n.

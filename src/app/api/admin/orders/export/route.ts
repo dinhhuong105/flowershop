@@ -1,5 +1,5 @@
 // Xuất CSV đơn hàng (Ngày 24 C, siết lại Ngày 25 C):
-// POST /admin/orders/export — MỖI lần xuất phải nhập lại mật khẩu
+// POST /api/admin/orders/export — MỖI lần xuất phải nhập lại mật khẩu
 // admin (và mã TOTP khi 2FA đang bật), dùng đúng cơ chế xác thực của
 // đăng nhập/lưu ngân hàng. GET → 405 (không còn tải trực tiếp bằng
 // link; mật khẩu không bao giờ đi qua URL).
