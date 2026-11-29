@@ -60,12 +60,23 @@ commit `.env`). Các biến chính:
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Báo đơn qua Telegram (không bắt buộc; thiếu thì đơn vẫn tạo) |
 | `BANK_BIN`, `BANK_NAME`, `BANK_ACCOUNT`, `BANK_ACCOUNT_NAME` | Ngân hàng nhận chuyển khoản — thiếu thì ẩn lựa chọn "Chuyển khoản" (từ Ngày 12 cấu hình trong `/admin/settings/bank` thay vì chỉ `.env`) |
 
-## Kiểm thử và CI (Ngày 17)
+## Kiểm thử và CI (Ngày 17, cập nhật Ngày 24 A6)
 
 Phân loại test: unit (`npm test`), test có DB thật (`npm run test:db`),
 test bảo mật (`npm run test:security`).
 
+**Cổng kiểm tra toàn bộ trước khi đẩy — `npm run verify` (Ngày 24
+A6):** chạy tuần tự typecheck → lint → unit → test:db → build →
+test:security (kèm migrate diff); bước nào rớt thì dừng ngay, thoát
+khác 0, in tóm tắt PASS/FAIL + thời gian từng bước. Script tự dừng
+server standalone trên cổng 3000 trước bước build (build khi server
+đang chạy sẽ xóa `.next/standalone-server.log` → S4 FAIL giả) — sau
+verify, khởi động lại bằng `bash scripts/start-standalone.sh 3000`.
+Lưu ý: `test:db` đặt lại `seo.allowIndexing=true` — đặt lại `false`
+sau lần test:db cuối.
+
 ```powershell
+npm run verify            # cổng kiểm tra toàn bộ (Ngày 24 A6)
 npm test                  # unit: 386 ca, không cần DB
 npm run test:db           # 92 ca trên Postgres thật — đúng trình tự:
 npx tsx scripts/recreate-test-data.ts   # 1. tạo dữ liệu test (SP TEST-001 + 3 đơn mẫu)

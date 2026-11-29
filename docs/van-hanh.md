@@ -258,6 +258,24 @@ Bất cứ lúc nào, mở trang Tổng quan (`/admin`) và xem thẻ
 - Nếu số trên thẻ là 0 và không có dòng quá hạn thì không còn đơn
   nào chờ xử lý.
 
+### 4.5. Cổng kiểm tra toàn bộ trước khi đẩy — `npm run verify` (Ngày 24 A6)
+
+Chạy `npm run verify` trước mỗi lần đẩy code (hoặc trước khi báo
+xong một ngày làm việc). Lệnh chạy tuần tự: typecheck → lint →
+unit → test:db → build → test:security (kèm kiểm migrate diff);
+bước nào rớt thì dừng ngay và thoát khác 0, in tóm tắt PASS/FAIL +
+thời gian từng bước. Chi tiết xem `scripts/verify.sh`.
+
+Lưu ý:
+
+- Script tự dừng server standalone trên cổng 3000 trước bước build
+  — sau verify, khởi động lại bằng
+  `bash scripts/start-standalone.sh 3000`.
+- `test:db` đặt lại `seo.allowIndexing=true` — đặt lại `false`
+  sau lần test:db cuối (kiểm bằng
+  `npx tsx ~/workspace/day19-shots/count-db.ts` hoặc xem trực tiếp
+  trong `/admin/settings`).
+
 ### 4.5. Những gì cơ chế này KHÔNG làm
 
 - Không gửi email, không gửi tin nhắn Telegram/Zalo.
