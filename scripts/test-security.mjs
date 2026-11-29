@@ -9,7 +9,8 @@
 //   3. Khởi động server standalone :3000 nếu chưa chạy (NODE_ENV
 //      =production để kiểm HSTS), rồi kiểm động
 //      (scripts/security-live-check.ts) + quét live chỉ GET/HEAD
-//      (scripts/security-scan-live.sh).
+//      (scripts/security-scan-live.sh) + so <head> với đường chuẩn
+//      (scripts/head-snapshot.ts, Ngày 24 A4).
 //   4. Dừng server nếu chính script này đã khởi động nó.
 // Thoát != 0 khi có bước nào FAIL. Server log: .next/standalone-server.log.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -100,6 +101,8 @@ if (!alreadyUp) {
 if (failures === 0 || (await serverUp())) {
   runStep("kiểm động", npxBin, ["tsx", "scripts/security-live-check.ts", BASE]);
   runStep("quét live (GET/HEAD)", "bash", ["scripts/security-scan-live.sh", BASE]);
+  // Ngày 24 A4: so <head> với đường chuẩn (cần server đang chạy).
+  runStep("so <head> với đường chuẩn", npxBin, ["tsx", "scripts/head-snapshot.ts", BASE]);
 }
 
 if (startedByUs) {
