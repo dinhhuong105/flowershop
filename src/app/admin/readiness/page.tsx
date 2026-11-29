@@ -53,7 +53,12 @@ export default async function AdminReadinessPage() {
         </section>
       )}
 
-      <div className="mt-6 overflow-x-auto rounded border border-slate-200 bg-white">
+      {/* Bảng ≥ 768 px; dưới 768 px dùng thẻ xếp dọc (mẫu các bảng
+          admin khác, ngày 25 B1): mỗi mục một thẻ gồm nhãn trạng thái,
+          tên mục, chi tiết đầy đủ xuống dòng, liên kết "Sửa ở đâu"
+          ở cuối. Bảng cũ min-w-[640px] trong overflow-x-auto bị cắt
+          cột "Chi tiết"/"Sửa ở đâu" ở 390 px. */}
+      <div className="mt-6 hidden overflow-x-auto rounded border border-slate-200 bg-white md:block">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
@@ -92,6 +97,42 @@ export default async function AdminReadinessPage() {
           </tbody>
         </table>
       </div>
+
+      {/* Thẻ dưới 768 px (ngày 25 B1). */}
+      <ul className="mt-6 space-y-4 md:hidden">
+        {report.checks.map((check) => {
+          const ui = STATUS_UI[check.status];
+          return (
+            <li
+              key={check.id}
+              data-testid="readiness-card"
+              className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${ui.badge}`}
+                >
+                  <span aria-hidden="true">{ui.mark}</span> {ui.label}
+                </span>
+                <span className="font-semibold text-slate-900">{check.title}</span>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{check.detail}</p>
+              <p className="mt-3 text-sm">
+                {check.fixHref !== "" ? (
+                  <Link
+                    href={check.fixHref}
+                    className="inline-flex min-h-11 items-center font-semibold text-green-800 underline"
+                  >
+                    {check.fixLabel} →
+                  </Link>
+                ) : (
+                  <span className="text-slate-600">{check.fixLabel}</span>
+                )}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

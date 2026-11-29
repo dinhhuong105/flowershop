@@ -36,9 +36,33 @@ export type ReadinessReport = {
   readyCount: number;
   /** Tổng số mục được tính (trừ mục trung tính). */
   totalCount: number;
-  /** Việc nên làm tiếp: nhãn sửa của mục Chưa trước, rồi Cần xem. */
+  /** Việc nên làm tiếp: nhãn sửa của mục Chưa/Cần xem, sắp theo thứ
+      tự phụ thuộc PRIORITY_ORDER (Ngày 25 B2) — không theo mức độ. */
   priorities: string[];
 };
+
+// Ngày 25 B2 — thứ tự phụ thuộc của "Việc nên làm tiếp" (đặc tả):
+// nơi lưu ảnh → tên shop → liên hệ → logo/favicon → khu vực & phí →
+// sản phẩm thật (kèm ảnh) → trang chính sách → SEO → tên miền →
+// 2FA → ngân hàng & bật chuyển khoản. Lý do: logo cần nơi lưu ảnh
+// trước; bật chuyển khoản chỉ an toàn sau khi 2FA đã bật.
+// "test-data" không có trong chuỗi phụ thuộc của đặc tả: dọn dữ liệu
+// thử không chặn mục nào và cũng không bị mục nào chặn, nên đặt cuối
+// cùng (bước dọn dẹp cuối trước khi mở bán).
+export const PRIORITY_ORDER = [
+  "storage",
+  "site-name",
+  "contact",
+  "logo-favicon",
+  "zones",
+  "products",
+  "policy-pages",
+  "seo",
+  "domain",
+  "totp",
+  "bank",
+  "test-data",
+] as const;
 
 export const POLICY_PAGE_SLUGS = [
   "chinh-sach-giao-hang-thanh-toan",
@@ -383,12 +407,14 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
 
   const counted = checks.filter((c) => c.status !== "info");
   const readyCount = counted.filter((c) => c.status === "pass").length;
+  // Ngày 25 B2: sắp theo thứ tự phụ thuộc PRIORITY_ORDER, không theo
+  // mức độ — mục có điều kiện tiên quyết chưa đạt luôn đứng sau điều
+  // kiện đó (kể cả khi điều kiện chỉ "Cần xem" còn mục sau "Chưa").
   const priorities: string[] = [];
-  for (const status of ["fail", "warn"] as const) {
-    for (const c of checks) {
-      if (c.status === status && !priorities.includes(c.fixLabel)) {
-        priorities.push(c.fixLabel);
-      }
+  for (const id of PRIORITY_ORDER) {
+    const c = checks.find((x) => x.id === id);
+    if (c && (c.status === "fail" || c.status === "warn") && !priorities.includes(c.fixLabel)) {
+      priorities.push(c.fixLabel);
     }
   }
   return { checks, readyCount, totalCount: counted.length, priorities };

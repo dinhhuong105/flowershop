@@ -119,9 +119,21 @@ describe("evaluateReadiness (Ngày 24 v2-C)", () => {
     assert.equal(statusOf(baseInput(), "seo"), "fail");
     assert.equal(statusOf(baseInput(), "domain"), "warn");
     assert.equal(statusOf(baseInput(), "indexing"), "info");
-    // Ưu tiên: mục fail trước (theo thứ tự mục), rồi warn.
-    assert.equal(r.priorities[0], "Đặt tên shop thật");
-    assert.ok(r.priorities.indexOf("Nhập khu vực và phí giao hàng thật") > r.priorities.indexOf("Đặt tên shop thật"));
+    // Ưu tiên (Ngày 25 B2): theo thứ tự phụ thuộc — nơi lưu ảnh trước
+    // tên shop, 2FA trước ngân hàng — không theo mức độ.
+    assert.deepEqual(r.priorities, [
+      "Cấu hình nơi lưu ảnh (Blob)",
+      "Đặt tên shop thật",
+      "Nhập hotline, Zalo và địa chỉ",
+      "Tải logo và favicon",
+      "Nhập khu vực và phí giao hàng thật",
+      "Nhập sản phẩm thật (kèm ảnh thật)",
+      "Xuất bản 3 trang chính sách",
+      "Nhập mô tả, ảnh OG và mẫu tiêu đề thật",
+      "Cấu hình tên miền riêng trên Vercel",
+      "Bật 2FA cho tài khoản quản trị",
+      "Cấu hình và bật chuyển khoản",
+    ]);
   });
 
   it("ngân hàng: chưa cấu hình → fail; đã cấu hình chưa bật → fail; bật nhưng chưa 2FA → warn; đủ → pass", () => {
@@ -242,5 +254,65 @@ describe("evaluateReadiness (Ngày 24 v2-C)", () => {
   it("ưu tiên không trùng lặp nhãn sửa", () => {
     const r = evaluateReadiness(baseInput());
     assert.equal(new Set(r.priorities).size, r.priorities.length);
+  });
+});
+
+describe("thứ tự ưu tiên theo phụ thuộc (Ngày 25 B2)", () => {
+  const indexOf = (r: ReturnType<typeof evaluateReadiness>, label: string) =>
+    r.priorities.indexOf(label);
+
+  it("chỉ ngân hàng + 2FA chưa đạt → 2FA đứng trước ngân hàng", () => {
+    const r = evaluateReadiness(readyInput({ totpEnabled: false, bankEnabled: false }));
+    assert.ok(indexOf(r, "Bật 2FA cho tài khoản quản trị") >= 0);
+    assert.ok(indexOf(r, "Cấu hình và bật chuyển khoản") >= 0);
+    assert.ok(
+      indexOf(r, "Bật 2FA cho tài khoản quản trị") < indexOf(r, "Cấu hình và bật chuyển khoản"),
+    );
+  });
+
+  it("chỉ logo + nơi lưu ảnh chưa đạt → nơi lưu ảnh đứng trước logo", () => {
+    const r = evaluateReadiness(
+      readyInput({ storageKind: "unconfigured", logo: "", favicon: "" }),
+    );
+    assert.ok(
+      indexOf(r, "Cấu hình nơi lưu ảnh (Blob)") < indexOf(r, "Tải logo và favicon"),
+    );
+  });
+
+  it("điều kiện tiên quyết chỉ 'Cần xem' vẫn đứng trước mục sau 'Chưa'", () => {
+    // Lưu đĩa (warn) trước logo chưa đặt (fail); 2FA warn (cửa thoát
+    // hiểm) trước ngân hàng fail — mức độ không thắng phụ thuộc.
+    const r = evaluateReadiness(
+      readyInput({ storageKind: "disk", logo: "", favicon: "", totpEscapeHatchOn: true, bankEnabled: false }),
+    );
+    assert.ok(
+      indexOf(r, "Cấu hình nơi lưu ảnh (Blob)") < indexOf(r, "Tải logo và favicon"),
+    );
+    assert.ok(
+      indexOf(r, "Bật 2FA cho tài khoản quản trị") < indexOf(r, "Cấu hình và bật chuyển khoản"),
+    );
+  });
+
+  it("điều kiện đã đạt thì mục phụ thuộc vẫn giữ đúng vị trí trong chuỗi", () => {
+    // Nơi lưu ảnh đạt, logo chưa → logo vẫn ở vị trí sau tên shop.
+    const r = evaluateReadiness(readyInput({ logo: "", favicon: "" }));
+    assert.deepEqual(r.priorities, ["Tải logo và favicon"]);
+    // 2FA đạt, ngân hàng chưa bật → chỉ còn ngân hàng, ở cuối chuỗi.
+    const r2 = evaluateReadiness(readyInput({ bankEnabled: false }));
+    assert.deepEqual(r2.priorities, ["Cấu hình và bật chuyển khoản"]);
+  });
+
+  it("dọn dữ liệu thử (không có trong chuỗi đặc tả) đứng cuối cùng", () => {
+    const r = evaluateReadiness(
+      baseInput({
+        testData: { products: 1, categories: 0, pages: 0, orders: 0, examples: [] },
+      }),
+    );
+    assert.equal(r.priorities[r.priorities.length - 1], "Dọn dữ liệu thử còn sót");
+  });
+
+  it("mục đã đạt và mục trung tính không lọt vào ưu tiên", () => {
+    const r = evaluateReadiness(readyInput());
+    assert.deepEqual(r.priorities, []);
   });
 });
