@@ -48,11 +48,3 @@ export const heroSlides: HeroSlide[] = [
     secondaryHref: "/hoa-tuoi",
   },
 ];
-
-// Mô tả ngắn dưới tên mỗi danh mục ở trang chủ (dữ liệu mẫu, trung tính).
-export const categoryDescriptions: Record<string, string> = {
-  "hoa-tuoi": "Hoa tươi tinh tế, rực rỡ cho mọi dịp đặc biệt.",
-  "gio-trai-cay": "Giỏ quà sang trọng, gửi gắm lời chúc trọn vẹn.",
-  "hop-trai-cay": "Trái cây tươi ngon, an toàn và giàu dinh dưỡng.",
-  "lan-ho-diep": "Vẻ đẹp bền lâu, lưu giữ cảm xúc theo thời gian.",
-};

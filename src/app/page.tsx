@@ -3,8 +3,10 @@ import { getHomeData } from "@/lib/queries";
 import { heroSlides } from "@/config/home";
 import HeroSlider from "@/components/ui/HeroSlider";
 import UspStrip from "@/components/layout/UspStrip";
-import OccasionChips from "@/components/home/OccasionChips";
-import CategorySection from "@/components/home/CategorySection";
+import FeaturedCategories from "@/components/home/FeaturedCategories";
+import FeaturedProducts from "@/components/home/FeaturedProducts";
+import Promotions from "@/components/home/Promotions";
+import LatestNews from "@/components/home/LatestNews";
 
 export const dynamic = "force-dynamic";
 
@@ -17,20 +19,26 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
+// Trang chủ Ngày 23 B5 — 6 khối theo thứ tự: hero, hàng cam kết,
+// danh mục nổi bật, sản phẩm nổi bật, khuyến mãi, tin tức mới nhất.
+// Khối nào không có dữ liệu thì ẩn gọn (không khối rỗng, không nội
+// dung giả). Trang chủ là force-dynamic nên đổi dữ liệu trong admin
+// (nổi bật, ảnh đại diện, tin tức) hiện ngay sau khi lưu.
 export default async function Home() {
-  const { categories } = await getHomeData();
-  // Mỗi danh mục có sản phẩm là một khối; danh mục không có sản phẩm
-  // thì không hiện khối (mục 5.1 phụ lục). Hiện có 4 danh mục đều có
-  // sản phẩm → 4 khối, số SP mỗi khối 4, 3, 2, 3.
-  const sections = categories.filter((c) => c.products.length > 0);
+  const { featuredCategories, featuredProducts, promotions, latestNews } =
+    await getHomeData();
   return (
     <>
       <HeroSlider slides={heroSlides} />
       <UspStrip />
-      <OccasionChips />
-      {sections.map((c) => (
-        <CategorySection key={c.slug} category={c} products={c.products} />
-      ))}
+      {featuredCategories.length > 0 ? (
+        <FeaturedCategories categories={featuredCategories} />
+      ) : null}
+      {featuredProducts.length > 0 ? (
+        <FeaturedProducts products={featuredProducts} />
+      ) : null}
+      {promotions.length > 0 ? <Promotions products={promotions} /> : null}
+      {latestNews.length > 0 ? <LatestNews news={latestNews} /> : null}
     </>
   );
 }

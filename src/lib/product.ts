@@ -133,6 +133,7 @@ export async function getRelated(product: ProductDetail): Promise<ProductSummary
       sku: true,
       sortOrder: true,
       categoryId: true,
+      isFeatured: true,
       createdAt: true,
     },
   });
@@ -150,6 +151,7 @@ export async function getRelated(product: ProductDetail): Promise<ProductSummary
     isFastDelivery: p.isFastDelivery,
     inStock: p.inStock,
     sku: p.sku,
+    isFeatured: p.isFeatured,
     createdAt: p.createdAt,
   }));
 }

@@ -1,21 +1,24 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { db } from "@/lib/db";
+import { listPublishedNews } from "@/lib/admin/news";
+import {
+  pickFeaturedProducts,
+  pickPromotions,
+  resolveCategoryImage,
+} from "./home";
 
 export type NavCategory = {
   id: number;
   name: string;
   slug: string;
+  // Ngày 23 B5: khối "Danh mục nổi bật" cần cờ nổi bật + ảnh đại
+  // diện của danh mục cấp 1 (đọc cùng truy vấn nav đã cache).
+  isFeatured: boolean;
+  coverImage: string | null;
   // Cây cha–con một cấp (Ngày 21 B1): chỉ cấp 1 ở gốc, con nằm
   // trong `children` theo sortOrder (dùng cho mega menu B2).
   children: NavCategory[];
-};
-
-export type HomeCategory = {
-  id: number;
-  name: string;
-  slug: string;
-  productCount: number;
 };
 
 // Tóm tắt sản phẩm dùng chung cho thẻ sản phẩm (trang chủ, danh mục).
@@ -33,6 +36,8 @@ export type ProductSummary = {
   isFastDelivery: boolean;
   inStock: boolean;
   sku: string | null;
+  // Ngày 23 B5: cờ nổi bật của sản phẩm (khối "Sản phẩm nổi bật").
+  isFeatured: boolean;
   // Ngày 21 B3: huy hiệu "Mới" nếu tạo trong 14 ngày.
   createdAt: Date;
 };
@@ -47,13 +52,27 @@ export type FeaturedProduct = ProductSummary;
 // truy vấn danh mục giống hệt nhau.
 // Ngày 21 B1: trả cây một cấp — cấp 1 ở gốc, con trong `children`.
 function buildNavTree(
-  rows: Array<{ id: number; name: string; slug: string; parentId: number | null }>,
+  rows: Array<{
+    id: number;
+    name: string;
+    slug: string;
+    parentId: number | null;
+    isFeatured: boolean;
+    coverImage: string | null;
+  }>,
 ): NavCategory[] {
   const childrenOf = new Map<number, NavCategory[]>();
   for (const r of rows) {
     if (r.parentId !== null) {
       const list = childrenOf.get(r.parentId) ?? [];
-      list.push({ id: r.id, name: r.name, slug: r.slug, children: [] });
+      list.push({
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        isFeatured: r.isFeatured,
+        coverImage: r.coverImage,
+        children: [],
+      });
       childrenOf.set(r.parentId, list);
     }
   }
@@ -64,6 +83,8 @@ function buildNavTree(
       id: r.id,
       name: r.name,
       slug: r.slug,
+      isFeatured: r.isFeatured,
+      coverImage: r.coverImage,
       children: childrenOf.get(r.id) ?? [],
     });
   }
@@ -71,7 +92,14 @@ function buildNavTree(
   // cha có con bị chặn, chỉ phòng dữ liệu cũ): đưa lên gốc.
   for (const r of rows) {
     if (r.parentId !== null && !rows.some((p) => p.id === r.parentId)) {
-      tree.push({ id: r.id, name: r.name, slug: r.slug, children: [] });
+      tree.push({
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        isFeatured: r.isFeatured,
+        coverImage: r.coverImage,
+        children: [],
+      });
     }
   }
   return tree;
@@ -81,7 +109,14 @@ const cachedNavCategories = unstable_cache(
   async (): Promise<NavCategory[]> => {
     const rows = await db.category.findMany({
       orderBy: { sortOrder: "asc" },
-      select: { id: true, name: true, slug: true, parentId: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        parentId: true,
+        isFeatured: true,
+        coverImage: true,
+      },
     });
     return buildNavTree(rows);
   },
@@ -98,7 +133,14 @@ async function readNavCategories(): Promise<NavCategory[]> {
   } catch {
     const rows = await db.category.findMany({
       orderBy: { sortOrder: "asc" },
-      select: { id: true, name: true, slug: true, parentId: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        parentId: true,
+        isFeatured: true,
+        coverImage: true,
+      },
     });
     return buildNavTree(rows);
   }
@@ -115,24 +157,41 @@ export function flattenNavCategories(categories: NavCategory[]): NavCategory[] {
   return categories.flatMap((c) => [c, ...c.children]);
 }
 
-// Dữ liệu trang chủ: mỗi danh mục kèm tối đa 4 sản phẩm đầu theo
-// sortOrder (chỉ isActive). Danh mục không có sản phẩm thì mảng rỗng
-// và trang chủ không hiện khối đó (mục 5.1 phụ lục).
-export type HomeCategorySection = HomeCategory & {
-  products: ProductSummary[];
+// Dữ liệu trang chủ Ngày 23 B5 (6 khối theo thứ tự): hero + hàng cam
+// kết (tĩnh) + danh mục nổi bật + sản phẩm nổi bật + khuyến mãi +
+// tin tức mới nhất. Khối nào không có dữ liệu thì page.tsx ẩn gọn.
+//
+// Ba lần đọc độc lập chạy song song: danh mục (đã cache, ấm = 0
+// truy vấn) + toàn bộ SP đang bán + 3 bài tin mới nhất. Chỉ +1 truy
+// vấn so với nền (tin tức); danh mục nổi bật/SP nổi bật/khuyến mãi
+// đều suy ra từ cùng 2 lần đọc cũ (không thêm truy vấn đếm: số SP
+// mỗi danh mục đếm từ mảng SP trong JS, gồm cả danh mục con).
+export type HomeFeaturedCategory = {
+  id: number;
+  name: string;
+  slug: string;
+  productCount: number;
+  image: string;
+};
+
+export type HomeNewsItem = {
+  id: number;
+  slug: string;
+  title: string;
+  excerpt: string;
+  coverImage: string;
+  author: string;
+  publishedAt: Date | null;
+  createdAt: Date;
 };
 
 export async function getHomeData(): Promise<{
-  categories: HomeCategorySection[];
+  featuredCategories: HomeFeaturedCategory[];
+  featuredProducts: ProductSummary[];
+  promotions: ProductSummary[];
+  latestNews: HomeNewsItem[];
 }> {
-  // Hai lần đọc độc lập chạy song song (Ngày 19 B2): danh mục (đã
-  // cache, ấm = 0 truy vấn) + toàn bộ SP đang bán. Trước đây nối tiếp
-  // 4 truy vấn: danh mục menu, danh mục trang chủ (trùng), id SP theo
-  // danh mục, toàn bộ SP + nạp lại danh mục cho quan hệ SP.
-  // productCount đếm từ cùng mảng SP (mọi SP đang bán đều nằm trong
-  // đó) nên không cần truy vấn đếm riêng; slug/tên danh mục của SP
-  // lấy từ map danh mục trong JS, không select quan hệ category nữa.
-  const [categories, products] = await Promise.all([
+  const [categories, products, news] = await Promise.all([
     getNavCategories(),
     db.product.findMany({
       where: { isActive: true, needsReview: false },
@@ -147,44 +206,70 @@ export async function getHomeData(): Promise<{
         isFastDelivery: true,
         inStock: true,
         sku: true,
+        isFeatured: true,
         categoryId: true,
         createdAt: true,
       },
     }),
+    listPublishedNews(1, 3),
   ]);
-  const counts = new Map<number, number>();
-  for (const p of products) {
-    counts.set(p.categoryId, (counts.get(p.categoryId) ?? 0) + 1);
-  }
 
-  const homeCategories: HomeCategorySection[] = categories.map((c) => {
-    const firstFour = products
-      .filter((p) => p.categoryId === c.id)
-      .slice(0, 4)
-      .map(
-        (p): ProductSummary => ({
-          id: p.id,
-          name: p.name,
-          slug: p.slug,
-          categorySlug: c.slug,
-          categoryName: c.name,
-          price: p.price,
-          salePrice: p.salePrice,
-          images: p.images,
-          isFastDelivery: p.isFastDelivery,
-          inStock: p.inStock,
-          sku: p.sku,
-          createdAt: p.createdAt,
-        }),
-      );
+  // Tra tên/slug danh mục của SP từ cây nav (không select quan hệ).
+  const byId = new Map<number, { slug: string; name: string }>();
+  for (const c of flattenNavCategories(categories)) {
+    byId.set(c.id, { slug: c.slug, name: c.name });
+  }
+  const summaries: ProductSummary[] = products.map((p) => {
+    const cat = byId.get(p.categoryId) ?? { slug: "", name: "" };
     return {
-      id: c.id,
-      name: c.name,
-      slug: c.slug,
-      productCount: counts.get(c.id) ?? 0,
-      products: firstFour,
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      categorySlug: cat.slug,
+      categoryName: cat.name,
+      price: p.price,
+      salePrice: p.salePrice,
+      images: p.images,
+      isFastDelivery: p.isFastDelivery,
+      inStock: p.inStock,
+      sku: p.sku,
+      isFeatured: p.isFeatured,
+      createdAt: p.createdAt,
     };
   });
 
-  return { categories: homeCategories };
+  // Danh mục nổi bật (B5.3): cấp 1 đã đánh dấu, tối đa 6 theo
+  // sortOrder. Số SP gồm cả danh mục con; ảnh = coverImage, rồi ảnh
+  // SP đầu tiên trong cây danh mục (theo thứ tự sortOrder), rồi mặc
+  // định. Chưa đánh dấu danh mục nào → mảng rỗng, khối ẩn gọn.
+  const featuredCategories: HomeFeaturedCategory[] = categories
+    .filter((c) => c.isFeatured)
+    .slice(0, 6)
+    .map((c) => {
+      const subtreeIds = new Set([c.id, ...c.children.map((ch) => ch.id)]);
+      const inSubtree = products.filter((p) => subtreeIds.has(p.categoryId));
+      return {
+        id: c.id,
+        name: c.name,
+        slug: c.slug,
+        productCount: inSubtree.length,
+        image: resolveCategoryImage(c.coverImage, inSubtree[0]?.images[0]),
+      };
+    });
+
+  return {
+    featuredCategories,
+    featuredProducts: pickFeaturedProducts(summaries, 8),
+    promotions: pickPromotions(summaries, 4),
+    latestNews: news.rows.map((a) => ({
+      id: a.id,
+      slug: a.slug,
+      title: a.title,
+      excerpt: a.excerpt,
+      coverImage: a.coverImage,
+      author: a.author,
+      publishedAt: a.publishedAt,
+      createdAt: a.createdAt,
+    })),
+  };
 }

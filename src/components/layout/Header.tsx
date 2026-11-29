@@ -109,7 +109,7 @@ export default function Header({
       >
       {/* Hàng 1: logo + (chỗ chừa cho tìm kiếm) + giỏ hàng. */}
       <div
-        className={`shell flex items-center gap-3 transition-all duration-200 ${
+        className={`shell flex items-center gap-1 transition-all duration-200 sm:gap-3 ${
           scrolled ? "py-1.5" : "py-3"
         }`}
       >

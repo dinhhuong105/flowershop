@@ -181,6 +181,10 @@ model Product {
   tags           String[]   @default([]) // slug dịp: sinh-nhat, khai-truong, ...
   isFastDelivery Boolean    @default(false)
   isActive       Boolean    @default(true)
+  // Nổi bật (Ngày 23 B5): sản phẩm nổi bật dùng cho khối trang chủ;
+  // chưa đánh dấu sản phẩm nào thì trang chủ lấy 8 SP đang bán mới
+  // nhất. Chưa có công tắc trong form quản trị SP (để lại Ngày 24).
+  isFeatured     Boolean    @default(false)
   sku            String?    @unique // mã sản phẩm hiển thị, ví dụ HT-001
   inStock        Boolean    @default(true) // false = tạm hết hàng (vẫn hiển thị, không cho mua)
   sortOrder      Int        @default(0)
