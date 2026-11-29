@@ -34,6 +34,24 @@ function pageHref(
   return parts.length > 0 ? `/admin/products?${parts.join("&")}` : "/admin/products";
 }
 
+// Link xuất CSV (Ngày 24 C): giữ đúng bộ lọc hiện tại (q, danh mục,
+// trạng thái, nguồn, nổi bật).
+function exportHref(base: {
+  q: string;
+  category: string;
+  status: string;
+  source: string;
+  featured: string;
+}): string {
+  const parts: string[] = [];
+  if (base.q !== "") parts.push(`q=${encodeURIComponent(base.q)}`);
+  if (base.category !== "") parts.push(`category=${encodeURIComponent(base.category)}`);
+  if (base.status !== "all") parts.push(`status=${encodeURIComponent(base.status)}`);
+  if (base.source !== "") parts.push(`source=${encodeURIComponent(base.source)}`);
+  if (base.featured !== "") parts.push(`featured=${encodeURIComponent(base.featured)}`);
+  return parts.length > 0 ? `/admin/products/export?${parts.join("&")}` : "/admin/products/export";
+}
+
 export default async function AdminProductsPage({
   searchParams,
 }: {
@@ -83,8 +101,15 @@ export default async function AdminProductsPage({
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-bold text-slate-900">Sản phẩm</h1>
         <Link
-          href="/admin/products/import"
+          href={exportHref(base)}
+          data-testid="export-products-csv"
           className="ml-auto flex min-h-11 items-center justify-center rounded-lg border border-blue-600 bg-white px-5 text-sm font-bold text-blue-600 transition-colors hover:bg-blue-600/5"
+        >
+          Xuất CSV
+        </Link>
+        <Link
+          href="/admin/products/import"
+          className="flex min-h-11 items-center justify-center rounded-lg border border-blue-600 bg-white px-5 text-sm font-bold text-blue-600 transition-colors hover:bg-blue-600/5"
         >
           Nhập sản phẩm
         </Link>

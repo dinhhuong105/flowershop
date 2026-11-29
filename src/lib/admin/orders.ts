@@ -197,7 +197,8 @@ export type ListAdminOrdersOpts = {
 
 // Điều kiện lọc chung (trừ tab trạng thái) — dùng chung cho danh sách
 // và cho số đếm từng tab, để số đếm khớp đúng danh sách đã lọc.
-function buildOrderFilters(opts: ListAdminOrdersOpts): Prisma.Sql[] {
+// Ngày 24 C: xuất CSV dùng chung để bộ lọc xuất khớp đúng danh sách.
+export function buildOrderFilters(opts: ListAdminOrdersOpts): Prisma.Sql[] {
   const conditions: Prisma.Sql[] = [];
   const q = (opts.q ?? "").normalize("NFC").trim();
   if (q !== "") {
@@ -252,7 +253,7 @@ function buildOrderFilters(opts: ListAdminOrdersOpts): Prisma.Sql[] {
   return conditions;
 }
 
-function tabCondition(tab: OrderTab): Prisma.Sql | null {
+export function tabCondition(tab: OrderTab): Prisma.Sql | null {
   switch (tab) {
     case "pending":
       return Prisma.sql`o."status" IN ('NEW', 'CONFIRMED', 'DELIVERING')`;

@@ -81,10 +81,9 @@ export type ListAdminProductsOpts = {
   page?: number;
 };
 
-export async function listAdminProducts(
-  opts: ListAdminProductsOpts = {},
-): Promise<AdminProductList> {
-  const page = opts.page !== undefined && opts.page >= 1 ? opts.page : 1;
+// Điều kiện lọc SP admin (Ngày 24 C): tách riêng để danh sách và
+// xuất CSV dùng chung một bộ lọc — số hàng xuất khớp đúng danh sách.
+export function buildAdminProductConditions(opts: ListAdminProductsOpts): Prisma.Sql[] {
   const q = (opts.q ?? "").trim();
   const conditions: Prisma.Sql[] = [];
   if (q !== "") {
@@ -116,6 +115,14 @@ export async function listAdminProducts(
   } else if (opts.featured === false) {
     conditions.push(Prisma.sql`p."isFeatured" = false`);
   }
+  return conditions;
+}
+
+export async function listAdminProducts(
+  opts: ListAdminProductsOpts = {},
+): Promise<AdminProductList> {
+  const page = opts.page !== undefined && opts.page >= 1 ? opts.page : 1;
+  const conditions = buildAdminProductConditions(opts);
   const where =
     conditions.length > 0
       ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`

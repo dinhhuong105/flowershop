@@ -132,6 +132,45 @@ async function main() {
     }
   });
 
+  // Xuất CSV (Ngày 24 C): 401 khi chưa đăng nhập; 200 + attachment +
+  // no-store + BOM khi đã đăng nhập; 10 lần/giờ (cùng IP).
+  await check("xuất CSV: chưa đăng nhập → 401, không dữ liệu", async () => {
+    for (const p of ["/admin/orders/export", "/admin/products/export"]) {
+      const r = await fetchNoRedirect(`${BASE}${p}`);
+      assertEq(r.status, 401);
+      const body = await r.text();
+      assert(!/Mã đơn|Tên,SKU/i.test(body), `${p} rò dữ liệu`);
+    }
+  });
+  await check("xuất CSV: đã đăng nhập → 200 + attachment + no-store + BOM", async () => {
+    for (const [p, header] of [
+      ["/admin/orders/export?tab=all", "Mã đơn"],
+      ["/admin/products/export", "Tên,SKU"],
+    ] as const) {
+      const r = await fetchNoRedirect(`${BASE}${p}`, { headers: authHeaders });
+      assertEq(r.status, 200);
+      assert(
+        (r.headers.get("content-disposition") ?? "").startsWith("attachment;"),
+        `${p} thiếu attachment`,
+      );
+      assert((r.headers.get("cache-control") ?? "").includes("no-store"), `${p} thiếu no-store`);
+      const buf = Buffer.from(await r.arrayBuffer());
+      assert(buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf, `${p} thiếu BOM`);
+      assert(buf.toString("utf8").includes(header), `${p} thiếu tiêu đề ${header}`);
+    }
+  });
+  await check("xuất CSV: 10 lần/giờ — lần 11 trả 429", async () => {
+    // 2 lần xuất ở check trên đã tính vào hạn mức (cùng IP) → còn 8
+    // lần nữa trước khi chạm 10; lần kế tiếp → 429.
+    for (let i = 0; i < 8; i++) {
+      const r = await fetchNoRedirect(`${BASE}/admin/orders/export?tab=all`, { headers: authHeaders });
+      assertEq(r.status, 200);
+    }
+    const r = await fetchNoRedirect(`${BASE}/admin/orders/export?tab=all`, { headers: authHeaders });
+    assertEq(r.status, 429);
+    assert((r.headers.get("retry-after") ?? "") !== "", "thiếu Retry-After");
+  });
+
   console.log("S2 — đăng nhập + giới hạn:");
   await check("5 lần sai → lần 6 trả 429 (5 lần/15 phút)", async () => {
     let last = 0;
@@ -544,7 +583,7 @@ async function main() {
   await check("phiên chờ xác minh bị từ chối trên MỌI route admin (307, không dữ liệu)", async () => {
     const p = await mintPending();
     createdPendingIds.push(p.id);
-    for (const path of ["/admin", "/admin/products", "/admin/orders", "/admin/settings/general", "/admin/settings/bank", "/admin/security", "/admin/activity", "/admin/news"]) {
+    for (const path of ["/admin", "/admin/products", "/admin/orders", "/admin/settings/general", "/admin/settings/bank", "/admin/security", "/admin/activity", "/admin/news", "/admin/orders/export", "/admin/products/export"]) {
       const r = await fetchNoRedirect(`${BASE}${path}`, { headers: { cookie: pendingCookie(p.token) } });
       assert(r.status === 307 || r.status === 401 || r.status === 403, `${path} → ${r.status}`);
       const body = await r.text();
@@ -678,6 +717,12 @@ async function main() {
     const u = new URL(loc, BASE);
     assertEq(u.origin, new URL(BASE).origin);
     assertEq(u.pathname, "/admin");
+    // Verify thành công tạo phiên đầy đủ — lấy cookie để dọn cuối
+    // lần kiểm (Ngày 24 C: trước đây không lấy nên mỗi lần chạy sót
+    // lại 1 phiên admin trong DB).
+    const setCookie = r.headers.getSetCookie();
+    const full = setCookie.find((c) => c.startsWith("admin_session="));
+    if (full) verifiedSessionTokens.push(full.split(";")[0].split("=")[1]);
     await db.rateLimitEvent.deleteMany({ where: { key: { startsWith: "totp:" } } });
   });
   await check("trang /admin/security không lộ bí mật TOTP hay mã khôi phục", async () => {
@@ -709,6 +754,9 @@ async function main() {
   }
   await db.rateLimitEvent.deleteMany({ where: { key: { startsWith: "totp:" } } });
   await db.settingsAudit.deleteMany({ where: { key: { startsWith: "totp." } } });
+  // Dọn lượt xuất CSV + nhật ký xuất của lần kiểm này (Ngày 24 C).
+  await db.rateLimitEvent.deleteMany({ where: { key: { startsWith: "export:ip:" } } });
+  await db.settingsAudit.deleteMany({ where: { key: { startsWith: "export:" } } });
 
   console.log("\nDọn dẹp...");
   for (const id of createdSessionIds) {
@@ -737,6 +785,8 @@ main().catch(async (e) => {
     await db.adminPendingSession.deleteMany({});
     await db.rateLimitEvent.deleteMany({ where: { key: { startsWith: "totp:" } } });
     await db.settingsAudit.deleteMany({ where: { key: { startsWith: "totp." } } });
+    await db.rateLimitEvent.deleteMany({ where: { key: { startsWith: "export:ip:" } } });
+    await db.settingsAudit.deleteMany({ where: { key: { startsWith: "export:" } } });
     await db.$disconnect();
   } catch { /* bỏ qua */ }
   process.exit(1);

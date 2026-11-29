@@ -106,6 +106,21 @@ function clearOverdueHref(base: BaseParams, page: number): string {
   return parts.length > 0 ? `/admin/orders?${parts.join("&")}` : "/admin/orders";
 }
 
+// Link xuất CSV (Ngày 24 C): giữ đúng bộ lọc hiện tại (tab, q, thanh
+// toán, phương thức, loại trạng thái, ngày giao, quá hạn) — không
+// thêm param SĐT/địa chỉ riêng; q là ô tìm kiếm sẵn có của danh sách.
+function exportHref(base: BaseParams): string {
+  const parts: string[] = [];
+  if (base.tab !== "pending") parts.push(`tab=${encodeURIComponent(base.tab)}`);
+  if (base.q !== "") parts.push(`q=${encodeURIComponent(base.q)}`);
+  if (base.payment !== "all") parts.push(`payment=${encodeURIComponent(base.payment)}`);
+  if (base.method !== "all") parts.push(`method=${encodeURIComponent(base.method)}`);
+  if (base.exclude !== "") parts.push(`exclude=${encodeURIComponent(base.exclude)}`);
+  if (base.date !== "") parts.push(`date=${encodeURIComponent(base.date)}`);
+  if (base.overdue) parts.push("overdue=1");
+  return parts.length > 0 ? `/admin/orders/export?${parts.join("&")}` : "/admin/orders/export";
+}
+
 export default async function AdminOrdersPage({
   searchParams,
 }: {
@@ -229,6 +244,22 @@ export default async function AdminOrdersPage({
       <Suspense>
         <OrdersFilterBar q={q} payment={payment} method={method} date={date} />
       </Suspense>
+
+      {/* Xuất CSV (Ngày 24 C): theo đúng bộ lọc hiện tại; tệp chứa
+          thông tin cá nhân khách hàng nên cảnh báo ngay cạnh nút. */}
+      <p className="mt-4 flex flex-wrap items-center gap-3">
+        <Link
+          href={exportHref(base)}
+          data-testid="export-orders-csv"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-blue-600 bg-white px-5 text-sm font-bold text-blue-600 transition-colors hover:bg-blue-600/5"
+        >
+          Xuất CSV
+        </Link>
+        <span className="text-xs text-slate-500">
+          Tệp xuất chứa thông tin cá nhân khách hàng (tên, SĐT, địa chỉ) — chỉ tải về khi cần và không
+          chia sẻ.
+        </span>
+      </p>
 
       {list.orders.length === 0 ? (
         <p className="mt-6 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">

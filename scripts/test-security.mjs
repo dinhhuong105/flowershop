@@ -64,6 +64,8 @@ runStep("unit test bảo mật", npxBin, [
   // phân tích dữ liệu, ô công thức).
   "src/lib/import/parse.test.ts",
   "src/lib/safe-fetch.test.ts",
+  // Ngày 24 C: xuất CSV (vô hiệu công thức, BOM, ngày giờ VN).
+  "src/lib/admin/export.test.ts",
 ]);
 
 // 2. Quét tĩnh.
