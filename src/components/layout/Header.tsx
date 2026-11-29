@@ -1,17 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { siteConfig } from "@/config/site";
 import type { ShopSettings } from "@/lib/settings";
 import type { NavCategory } from "@/lib/queries";
-import { splitNavBarCategories } from "@/lib/nav-bar";
+import {
+  NAV_BAR_FALLBACK_COUNT,
+  NAV_BAR_MORE_BUTTON_RESERVE_WIDTH,
+  computeVisibleCount,
+} from "@/lib/nav-bar";
 import MegaMenu from "@/components/layout/MegaMenu";
+import MoreMenu from "@/components/layout/MoreMenu";
 import MobileMenu from "@/components/layout/MobileMenu";
 import TopBar from "@/components/layout/TopBar";
 import SearchBox from "@/components/search/SearchBox";
 import MobileSearchBar from "@/components/search/MobileSearchBar";
+
+// useLayoutEffect ở client, useEffect ở server (tránh cảnh báo SSR).
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 // Header (mục 4.2 phụ lục): sticky; hàng 1 thu gọn + đổ bóng khi cuộn.
 // Hàng 1: logo (icon tia nắng/lá sen vàng tự vẽ + tên Playfair + tagline)
@@ -76,14 +85,83 @@ export default function Header({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Ngày 25 A1: mỗi mục một dòng, không co, tên dài cắt '…' + `title`
-  // đầy đủ. Độ rộng tối đa + mục thứ 6/7 hiện theo cỡ màn hình xem
-  // `.nav-bar-link` trong globals.css (media query CSS thuần — thứ tự
-  // chắc chắn, vẫn đúng khi tắt JS): 5 mục ở 1024 (cap 120 px), 6 mục
-  // ở 1280 (cap 140 px), 7 mục ở ≥ 1440 (cap 130 px). "Tối đa 6" theo
-  // đặc tả nên hiện 5 ở 1024 vẫn đúng — tránh cắt tên ngắn thật như
-  // "Hộp trái cây" khi thanh hẹp.
-  const navLink = (href: string, label: string, extraClass = "") => {
+  // Ngày 25 delta A1 — đo thanh menu bằng JS (thay giới hạn 6 mục
+  // phía máy chủ của v1). SSR / tắt JS: mọi mục đều hiện trong HTML
+  // (menu được phép xuống hai hàng). Có JS: đo sau khi tải bằng
+  // useLayoutEffect (trước lần vẽ đầu tiên) rồi đo lại khi khung đổi
+  // cỡ và khi phông tải xong, để không nhảy bố cục (CLS < 0,1).
+  // Độ rộng mục lấy từ thước đo ẩn (bản sao các mục, visibility
+  // hidden — vẫn có layout để đo, không vào thứ tự Tab, không hiện
+  // với trình đọc màn hình): đo lại được cả khi mục đã ẩn và khi
+  // breakpoint đổi max-width (1024/1280/1440).
+  const navRef = useRef<HTMLElement>(null);
+  const megaWrapRef = useRef<HTMLDivElement>(null);
+  const homeWrapRef = useRef<HTMLSpanElement>(null);
+  const moreWrapRef = useRef<HTMLDivElement>(null);
+  const measureRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const moreWidthRef = useRef(NAV_BAR_MORE_BUTTON_RESERVE_WIDTH);
+  const [measured, setMeasured] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(
+    Math.min(NAV_BAR_FALLBACK_COUNT, categories.length),
+  );
+
+  const measureNav = useCallback(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const widths = measureRefs.current.map((el) => el?.offsetWidth ?? 0);
+    if (widths.length !== categories.length || widths.some((w) => w <= 0)) return;
+    const megaW = megaWrapRef.current?.offsetWidth ?? 0;
+    const homeW = homeWrapRef.current?.offsetWidth ?? 0;
+    // Trừ nút mega + "Trang chủ" + 2 khoảng gap-1 giữa chúng.
+    const available = nav.clientWidth - megaW - homeW - 8;
+    const count = computeVisibleCount(widths, available, moreWidthRef.current);
+    setVisibleCount(count);
+    setMeasured(true);
+    // Nút "Xem thêm" đang hiện thì đo độ rộng thật của nó; khác
+    // dự trữ thì tính lại (chỉ setState khi số mục đổi — tránh lặp).
+    const moreW = moreWrapRef.current?.offsetWidth;
+    if (moreW && Math.abs(moreW - moreWidthRef.current) > 1) {
+      moreWidthRef.current = moreW;
+      const recount = computeVisibleCount(widths, available, moreW);
+      if (recount !== count) setVisibleCount(recount);
+    }
+  }, [categories]);
+
+  useIsomorphicLayoutEffect(() => {
+    measureNav();
+  }, [measureNav]);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measureNav);
+    });
+    ro.observe(nav);
+    document.fonts?.ready.then(() => measureNav()).catch(() => {});
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [measureNav]);
+
+  const overflowCategories = measured
+    ? categories.slice(visibleCount)
+    : [];
+
+  // Ngày 25 delta A1: mỗi mục một dòng, không co, tên dài cắt '…'
+  // + `title` đầy đủ. Độ rộng tối đa theo cỡ màn hình xem
+  // `.nav-bar-link` trong globals.css (120 px @1024 / 140 px @1280 /
+  // 130 px @1440). Mục tràn (khi đã đo) ẩn bằng style inline
+  // (thắng class `flex` chắc chắn) nhưng vẫn còn trong DOM/HTML.
+  const navLink = (
+    href: string,
+    label: string,
+    extraClass = "",
+    style?: React.CSSProperties,
+  ) => {
     const isActive = pathname === href;
     return (
       <Link
@@ -91,6 +169,7 @@ export default function Header({
         href={href}
         title={label}
         aria-current={isActive ? "page" : undefined}
+        style={style}
         className={`nav-bar-link nav-underline flex min-h-11 shrink-0 items-center px-3 text-[15px] font-medium transition-colors duration-150 hover:text-green-800 ${
           isActive ? "is-active font-semibold text-green-800" : "text-ink"
         } ${extraClass}`}
@@ -99,10 +178,6 @@ export default function Header({
       </Link>
     );
   };
-
-  // Thanh ngang chỉ hiện 6 danh mục đầu (mục thứ 7 chỉ ở ≥ 1440 px);
-  // phần còn lại chỉ có trong mega menu + ngăn kéo mobile.
-  const barCategories = splitNavBarCategories(categories);
 
   // Banner landmark (Ngày 21 C2 — axe `region`): <header> bao cả thanh
   // trên + 2 hàng; thanh trên cuộn đi như trước, chỉ khối 2 hàng mới
@@ -207,18 +282,49 @@ export default function Header({
           <MobileMenu categories={categories} settings={settings} />
         </div>
       </div>
-      {/* Hàng 2: menu chính (desktop ≥1024px). Ngày 25 A1: nút mega
-          menu không co; thanh ngang tối đa 6 mục (7 ở ≥ 1440 px). */}
+      {/* Hàng 2: menu chính (desktop ≥1024px). Ngày 25 delta A1:
+          đo bằng JS, mục tràn vào "Xem thêm ▾"; tắt JS thì hiện
+          hết (xuống hai hàng). */}
       <div className="hidden border-t border-line lg:block">
-        <nav aria-label="Danh mục chính" className="shell flex items-center gap-1 py-1.5">
-          <MegaMenu categories={categories} />
-          {navLink("/", "Trang chủ")}
-          {barCategories.shown.map((c, i) =>
-            navLink(`/${c.slug}`, c.name, i === 5 ? "nav-bar-link-6th" : ""),
+        <nav aria-label="Danh mục chính" ref={navRef} className="shell relative flex items-center gap-1 py-1.5">
+          <div ref={megaWrapRef} className="shrink-0">
+            <MegaMenu categories={categories} />
+          </div>
+          <span ref={homeWrapRef} className="flex shrink-0">
+            {navLink("/", "Trang chủ")}
+          </span>
+          {categories.map((c, i) =>
+            navLink(
+              `/${c.slug}`,
+              c.name,
+              "",
+              measured && i >= visibleCount ? { display: "none" } : undefined,
+            ),
           )}
-          {barCategories.wideOnly
-            ? navLink(`/${barCategories.wideOnly.slug}`, barCategories.wideOnly.name, "nav-bar-link-7th")
-            : null}
+          {overflowCategories.length > 0 ? (
+            <div ref={moreWrapRef} className="shrink-0">
+              <MoreMenu items={overflowCategories} />
+            </div>
+          ) : null}
+          {/* Thước đo ẩn (delta A1): bản sao các mục, visibility
+              hidden — vẫn có layout để đo độ rộng thật, không vào
+              thứ tự Tab, không hiện với trình đọc màn hình. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute invisible flex gap-1"
+          >
+            {categories.map((c, i) => (
+              <span
+                key={c.slug}
+                ref={(el) => {
+                  measureRefs.current[i] = el;
+                }}
+                className="nav-bar-link flex min-h-11 shrink-0 items-center px-3 text-[15px] font-medium"
+              >
+                <span className="min-w-0 truncate">{c.name}</span>
+              </span>
+            ))}
+          </div>
         </nav>
       </div>
       </div>
