@@ -238,7 +238,7 @@ async function seed(): Promise<void> {
   const names = productNames();
   const longName = longName160();
   if (longName.length !== 160) throw new Error(`[rehearsal-seed] Tên dài phải đúng 160 ký tự, hiện ${longName.length}.`);
-  let counts = { noImage: 0, oneImage: 0, threeImages: 0, eightImages: 0, outOfStock: 0, sale: 0, hidden: 0, pending: 0, featured: 0 };
+  const counts = { noImage: 0, oneImage: 0, threeImages: 0, eightImages: 0, outOfStock: 0, sale: 0, hidden: 0, pending: 0, featured: 0 };
   for (let i = 0; i < 80; i++) {
     const imageCount = [0, 1, 3, 8][i % 4];
     const images: string[] = [];
