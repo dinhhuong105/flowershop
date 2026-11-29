@@ -95,4 +95,28 @@ describe("validateCheckoutForm", () => {
     assert.equal(fieldErrors.deliveryDate, undefined);
     assert.equal(fieldErrors.deliverySlot, undefined);
   });
+  it("SĐT sai kèm ví dụ đúng định dạng (Ngày 24 A5)", () => {
+    const { fieldErrors } = validateCheckoutForm({ ...BASE, senderPhone: "12345" });
+    assert.equal(
+      fieldErrors.senderPhone,
+      "Số điện thoại người đặt không hợp lệ. Ví dụ: 0901234567.",
+    );
+    const receiver = validateCheckoutForm({
+      ...BASE,
+      sameAsSender: "",
+      receiverPhone: "abc",
+    });
+    assert.equal(
+      receiver.fieldErrors.receiverPhone,
+      "Số điện thoại người nhận không hợp lệ. Ví dụ: 0901234567.",
+    );
+  });
+  it("phương thức thanh toán lạ bị từ chối ở server; COD/BANK_TRANSFER hợp lệ (Ngày 24 A5)", () => {
+    const { fieldErrors } = validateCheckoutForm({ ...BASE, paymentMethod: "FAKE" });
+    assert.equal(fieldErrors.paymentMethod, "Phương thức thanh toán không hợp lệ.");
+    assert.equal(
+      validateCheckoutForm({ ...BASE, paymentMethod: "BANK_TRANSFER" }).fieldErrors.paymentMethod,
+      undefined,
+    );
+  });
 });

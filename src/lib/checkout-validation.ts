@@ -77,7 +77,7 @@ export function validateCheckoutForm(input: Record<string, string>): CheckoutVal
     fieldErrors.senderName = "Họ tên người đặt phải từ 2 đến 60 ký tự.";
   }
   if (!isValidPhone(input.senderPhone ?? "")) {
-    fieldErrors.senderPhone = "Số điện thoại người đặt không hợp lệ.";
+    fieldErrors.senderPhone = "Số điện thoại người đặt không hợp lệ. Ví dụ: 0901234567.";
   }
   if (values.senderEmail !== "" && (!isValidEmail(values.senderEmail) || values.senderEmail.length > 120)) {
     fieldErrors.senderEmail = "Email không đúng định dạng.";
@@ -89,7 +89,7 @@ export function validateCheckoutForm(input: Record<string, string>): CheckoutVal
       fieldErrors.receiverName = "Họ tên người nhận phải từ 2 đến 60 ký tự.";
     }
     if (!isValidPhone(input.receiverPhone ?? "")) {
-      fieldErrors.receiverPhone = "Số điện thoại người nhận không hợp lệ.";
+      fieldErrors.receiverPhone = "Số điện thoại người nhận không hợp lệ. Ví dụ: 0901234567.";
     }
   }
   if (values.address.length < 5 || values.address.length > 200) {
@@ -116,6 +116,11 @@ export function validateCheckoutForm(input: Record<string, string>): CheckoutVal
   }
   if (values.paymentMethod === "") {
     fieldErrors.paymentMethod = "Vui lòng chọn phương thức thanh toán.";
+  } else if (values.paymentMethod !== "COD" && values.paymentMethod !== "BANK_TRANSFER") {
+    // Ngày 24 A5: phương thức lạ (tự sửa form) bị chặn ngay ở bước
+    // kiểm tra của server — placeOrder giữ thêm một guard tương tự
+    // làm phòng thủ sâu (không tạo đơn, không chạm DB ghi).
+    fieldErrors.paymentMethod = "Phương thức thanh toán không hợp lệ.";
   }
 
   return { fieldErrors, values };

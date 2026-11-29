@@ -45,14 +45,27 @@ export default function CheckoutForm({
   cart,
   zones,
   bankConfigured,
+  // Ngày 24 A5: khi nhóm chỉ còn đúng một lựa chọn (hiện tại: COD
+  // duy nhất vì ngân hàng chưa cấu hình) thì chọn sẵn ngay ở trạng
+  // thái khởi đầu phía server — người tắt JS cũng thấy COD đã chọn,
+  // không phải chọn lại. Phương thức giao hàng có 3 lựa chọn nên
+  // không chọn sẵn.
+  defaultPaymentMethod = "",
 }: {
   cart: CartData;
   zones: ZoneOption[];
   bankConfigured: boolean;
+  defaultPaymentMethod?: string;
 }) {
+  const initialState: CheckoutState = defaultPaymentMethod
+    ? {
+        ...initialCheckoutState,
+        values: { ...initialCheckoutState.values, paymentMethod: defaultPaymentMethod },
+      }
+    : initialCheckoutState;
   const [state, formAction, isPending] = useActionState<CheckoutState, FormData>(
     placeOrder,
-    initialCheckoutState,
+    initialState,
   );
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -74,6 +87,12 @@ export default function CheckoutForm({
 
   const errors = state.fieldErrors;
   const hasErrors = state.formError !== null || Object.keys(errors).length > 0;
+  // Ngày 24 A5: tóm tắt lỗi không lặp nguyên văn từng ô (mỗi ô đã
+  // có lỗi riêng bên dưới) — chỉ một dòng đếm số mục + link nhảy tới
+  // ô lỗi đầu tiên. formError (lỗi chung, ví dụ giỏ trống/trùng
+  // đơn) vẫn hiện nguyên văn vì không gắn với ô nào.
+  const errorFields = FIELD_ORDER.filter((f) => errors[f]);
+  const firstErrorField = errorFields[0];
 
   // Ngày 23 C2: tổng cộng hiện trên dòng tóm tắt thu gọn ở mobile —
   // cùng công thức với OrderSummary (tạm tính + phí khu vực + phụ phí
@@ -125,13 +144,20 @@ export default function CheckoutForm({
         <div className="min-w-0 space-y-8">
           {hasErrors ? (
             <div role="alert" className="rounded-[3px] border border-danger bg-white p-4">
-              <p className="font-bold text-danger">Vui lòng kiểm tra lại thông tin đặt hàng:</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-danger">
-                {state.formError ? <li>{state.formError}</li> : null}
-                {FIELD_ORDER.filter((f) => errors[f]).map((f) => (
-                  <li key={f}>{errors[f]}</li>
-                ))}
-              </ul>
+              {state.formError ? (
+                <p className="font-bold text-danger">{state.formError}</p>
+              ) : null}
+              {errorFields.length > 0 ? (
+                <p className="text-sm text-danger">
+                  Vui lòng kiểm tra {errorFields.length} mục được đánh dấu bên dưới.{" "}
+                  <a
+                    href={`#field-${firstErrorField}`}
+                    className="font-semibold text-green-800 underline hover:no-underline"
+                  >
+                    Đi tới mục đầu tiên →
+                  </a>
+                </p>
+              ) : null}
               {state.duplicateCode ? (
                 <p className="mt-2 text-sm">
                   <Link

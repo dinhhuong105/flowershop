@@ -80,7 +80,15 @@ export default async function CheckoutPage() {
             </p>
           </div>
         ) : null}
-        <CheckoutForm cart={cart} zones={zones} bankConfigured={bankConfigured} />
+        <CheckoutForm
+          cart={cart}
+          zones={zones}
+          bankConfigured={bankConfigured}
+          // Ngày 24 A5: chỉ còn COD duy nhất (ngân hàng chưa cấu
+          // hình) → chọn sẵn COD; đã cấu hình thì để trống cho khách
+          // chọn (COD/Chuyển khoản).
+          defaultPaymentMethod={bankConfigured ? "" : "COD"}
+        />
       </div>
       <UspStrip />
     </>
