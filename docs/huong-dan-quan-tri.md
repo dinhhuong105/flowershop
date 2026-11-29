@@ -21,6 +21,14 @@ Muốn hiểu sâu hơn từng phần, xem `docs/van-hanh.md`.
 - Đổi trạng thái đơn theo đúng luồng: Mới → Đã xác nhận → Đang giao
   → Đã giao. Chỉ hủy đơn khi khách yêu cầu hoặc không liên lạc được.
 - In phiếu: mở chi tiết đơn, dùng nút in của trình duyệt.
+- **Xuất đơn hàng ra CSV:** trong trang Đơn hàng, bấm **Xuất CSV**,
+  chọn khoảng ngày (tối đa 90 ngày, tối đa 5.000 đơn), rồi **nhập
+  lại mật khẩu quản trị** để xác nhận (nếu đã bật 2FA thì nhập thêm
+  mã 6 số). File tải về gồm 8 cột: mã đơn, ngày tạo, ngày giao,
+  trạng thái, phương thức, tổng tiền, tên người nhận, khu vực.
+  Tick thêm "Gồm thông tin liên hệ" thì có thêm 2 cột SĐT người
+  nhận và địa chỉ (mặc định không gồm). Lần xuất nào cũng được ghi
+  vào Nhật ký hoạt động.
 - **Đừng làm:** đừng tự sửa tổng tiền trong đơn; đừng xóa đơn đã
   giao; đừng đổi trạng thái nhảy cóc (ví dụ từ Mới thẳng sang Đã giao).
 
@@ -46,6 +54,14 @@ Muốn hiểu sâu hơn từng phần, xem `docs/van-hanh.md`.
   ô "Hiển thị trong mục Sản phẩm nổi bật ở trang chủ" trong form sửa.
   Tối đa 8 sản phẩm hiện ở khối này; sản phẩm đang ẩn hoặc đang chờ
   duyệt sẽ không hiện dù đã bật cờ.
+- Nút nổi bật là hình **ngôi sao**: sao tô đầy màu vàng đậm nghĩa là
+  ĐANG nổi bật, sao chỉ có viền nghĩa là CHƯA nổi bật. Đọc bằng
+  trình đọc màn hình, nút sẽ đọc "Bỏ nổi bật" hoặc "Đánh dấu nổi
+  bật" kèm tên sản phẩm.
+- Lọc danh sách theo **Nổi bật**: chọn "Có" chỉ hiện sản phẩm đang
+  nổi bật, chọn "Không" chỉ hiện sản phẩm chưa nổi bật.
+- Tên sản phẩm dài sẽ hiện tối đa 2 dòng rồi "..." — di chuột vào
+  để xem tên đầy đủ.
 - Bấm nhầm thì bấm **Hoàn tác** trong thông báo hiện ra (có 5 giây).
 - **Đừng làm:** đừng bật Nổi bật cho sản phẩm đã hết hàng hoặc chưa
   có ảnh thật.
@@ -58,6 +74,11 @@ Muốn hiểu sâu hơn từng phần, xem `docs/van-hanh.md`.
   Danh mục con không được có con nữa.
 - Không xóa được danh mục cha khi nó còn danh mục con hoặc còn sản
   phẩm — phải chuyển/xóa hết con và sản phẩm trước.
+- **Menu "Xem thêm":** khi shop có nhiều danh mục cấp 1, thanh menu
+  chỉ hiện những danh mục vừa khung màn hình, số còn lại nằm trong
+  mục **"Xem thêm ▾"** — bấm vào sẽ mở danh sách thả xuống. Dùng
+  bàn phím: mở mục bằng Enter, di chuyển bằng phím mũi tên, đóng
+  bằng Esc. Trên điện thoại, menu trượt (drawer) cuộn được như cũ.
 - **Đừng làm:** đừng đổi đường dẫn (slug) của danh mục đang có khách
   truy cập, vì link cũ sẽ hỏng.
 
@@ -113,9 +134,15 @@ Muốn hiểu sâu hơn từng phần, xem `docs/van-hanh.md`.
   ẩn/hiện sản phẩm, đổi cài đặt, đăng nhập). Khi thấy thay đổi lạ
   mà mình không làm, xem mục 12 bên dưới.
 - **Cài đặt → Sẵn sàng chạy thật:** bảng kiểm tra shop còn thiếu gì
-  trước khi mở bán (tên shop, liên hệ, ngân hàng, 2FA, ảnh, khu vực,
-  sản phẩm, chính sách, SEO, tên miền, dữ liệu thử còn sót). Làm
-  theo danh sách "Việc nên làm tiếp" ở đầu trang, từng mục một.
+  trước khi mở bán (13 mục: tên shop, liên hệ, ngân hàng, 2FA, ảnh,
+  khu vực, sản phẩm, chính sách, nội dung trang cố định, SEO, tên
+  miền, dữ liệu thử còn sót). Làm theo danh sách "Việc nên làm
+  tiếp" ở đầu trang, từng mục một.
+- **Mục "Nội dung trang cố định":** ba trang Giới thiệu, Câu hỏi
+  thường gặp và Chính sách hiện dùng nội dung soạn sẵn — chủ shop
+  phải đọc và xác nhận, hoặc viết trang mới thay thế rồi xuất bản
+  (vào **Trang tĩnh**, chọn trang, điền đường dẫn cũ cần thay).
+  Chừng nào chưa thay đủ cả ba, mục này vẫn hiện "Cần xem".
 - **Đừng làm:** đừng bỏ qua mục "Dữ liệu thử còn sót" — phải dọn
   hết sản phẩm/đơn thử trước khi mở bán thật.
 
@@ -131,6 +158,8 @@ Muốn hiểu sâu hơn từng phần, xem `docs/van-hanh.md`.
   Vercel đặt biến môi trường `ADMIN_TOTP_DISABLE=1` rồi deploy lại
   — đăng nhập tạm thời chỉ cần mật khẩu. Xong việc **gỡ biến này
   ngay và deploy lại** để bật lại 2FA, rồi tạo lại mã khôi phục.
-  Mỗi lần dùng cách này đều được ghi vào Nhật ký hoạt động.
+  Mỗi lần dùng cách này đều được ghi vào Nhật ký hoạt động. Trong
+  lúc biến thoát hiểm đang bật, trang "Sẵn sàng chạy thật" sẽ cảnh
+  báo ở cả hai mục 2FA và chuyển khoản (xem như 2FA đang tắt).
 - **Đừng làm:** đừng để 10 mã khôi phục trong cùng điện thoại dùng
   xác thực; đừng để biến thoát hiểm nằm lại trên production.

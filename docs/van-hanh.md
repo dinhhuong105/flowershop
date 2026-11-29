@@ -69,6 +69,24 @@ chữ O/I), rồi tìm đơn đó trong `/admin/orders` bằng ô tìm kiếm.
 
 **Quyết định A4.1 (Ngày 20, chốt ở mức Low):** khi bộ đếm giới hạn tốc độ tra cứu bị lỗi, trang tra cứu trả 200 kèm thông báo thân thiện và không lộ dữ liệu đơn (chặn ở cấp trang, đóng khi bộ đếm lỗi); không dùng middleware-fetch để trả 429. Trang có `Cache-Control: no-store` và `X-Robots-Tag: noindex`.
 
+### Xuất đơn hàng ra CSV (Ngày 25 C — cần nhập lại mật khẩu)
+
+- Trong trang Đơn hàng, bấm **Xuất CSV**: chọn khoảng ngày (tối
+  đa **90 ngày**, tối đa **5.000 đơn**), tick "Gồm thông tin liên
+  hệ" nếu cần thêm cột SĐT người nhận + địa chỉ (mặc định không
+  gồm), rồi **nhập lại mật khẩu quản trị** — nếu đã bật 2FA thì
+  nhập thêm mã 6 số. Quá 90 ngày hoặc quá 5.000 đơn thì hệ thống
+  từ chối kèm thông báo rõ ràng, không trả file.
+- File gồm 8 cột: mã đơn, ngày tạo, ngày giao, trạng thái, phương
+  thức, tổng tiền, tên người nhận, khu vực. Ô bắt đầu bằng `=`,
+  `+`, `-`, `@` được vô hiệu hóa (thêm dấu `'`) để mở bằng bảng
+  tính không chạy công thức lạ.
+- Giới hạn **10 lần xuất/giờ**; mỗi lần xuất (kể cả bị từ chối)
+  đều ghi vào Nhật ký hoạt động. File không lưu lại trên máy chủ
+  (trả về kèm `Cache-Control: no-store`).
+- **Đừng làm:** đừng gửi file CSV chứa SĐT/địa chỉ khách qua
+  kênh không an toàn; đừng xuất quá 90 ngày để "lấy hết một lần".
+
 ## 2. Quản lý sản phẩm và danh mục
 
 ### Sản phẩm (`/admin/products`)
@@ -81,6 +99,15 @@ chữ O/I), rồi tìm đơn đó trong `/admin/orders` bằng ô tìm kiếm.
 - **Ẩn/hiện:** sản phẩm không bán nữa thì **ẩn** (không xóa cứng —
   đơn cũ vẫn giữ được liên kết tới sản phẩm). Sản phẩm đã ẩn vẫn thấy
   trong danh sách admin, không thấy ngoài shop.
+- **Nổi bật (Ngày 24 v1, sửa Ngày 25 delta A2):** nút hình ngôi sao
+  ở cột Nổi bật — sao tô đầy màu vàng đậm là ĐANG nổi bật, sao chỉ
+  có viền là CHƯA nổi bật; nút đọc kèm tên sản phẩm ("Bỏ nổi bật /
+  Đánh dấu nổi bật …"). Tối đa 8 sản phẩm nổi bật hiện ở khối
+  "Sản phẩm nổi bật" trên trang chủ; sản phẩm đang ẩn hoặc đang chờ
+  duyệt không hiện dù đã bật cờ. Lọc danh sách bằng bộ lọc **Nổi
+  bật**: "Có" chỉ hiện sản phẩm đang nổi bật, "Không" chỉ hiện sản
+  phẩm chưa nổi bật. Tên sản phẩm dài hiện tối đa 2 dòng rồi "…"
+  (di chuột vào xem tên đầy đủ).
 - **Cột Nguồn:** mỗi sản phẩm ghi rõ nguồn `Seed mẫu` (20 sản phẩm
   mẫu ban đầu) hay `Nhập tay` (thêm trong admin) / `Nhập từ file`
   (nhập hàng loạt, xem dưới). Lọc theo nguồn để biết sản phẩm nào là
@@ -132,6 +159,12 @@ chữ O/I), rồi tìm đơn đó trong `/admin/orders` bằng ô tìm kiếm.
   định (`cart`, `checkout`, `search`, `admin`, …) — hệ thống báo lỗi
   đúng ô slug khi trùng. Đổi slug danh mục làm link cũ hỏng (không
   tự chuyển hướng) nên hạn chế đổi sau khi đã công bố.
+- **Menu "Xem thêm" (Ngày 25 delta A1):** khi shop có nhiều danh
+  mục cấp 1, thanh menu trên shop chỉ hiện những danh mục vừa khung
+  màn hình, số còn lại nằm trong mục **"Xem thêm ▾"** (bấm mở danh
+  sách thả xuống; dùng bàn phím: mũi tên di chuyển, Esc đóng và
+  trả focus về nút). Trên điện thoại, menu trượt cuộn được như cũ.
+  Tắt JavaScript thì menu hiện đủ mọi danh mục (xếp 2 hàng).
 
 ### Trang tĩnh và bài viết
 
@@ -177,7 +210,7 @@ chữ O/I), rồi tìm đơn đó trong `/admin/orders` bằng ô tìm kiếm.
 
 **Trước bước trên (agent/dev):** đặt biến môi trường `AUTH_ENCRYPTION_KEY` trên Vercel (Dashboard → Project → Settings → Environment Variables → Production). Sinh giá trị bằng lệnh `openssl rand -base64 32` trên máy dev (đúng 32 byte, base64) rồi dán vào — không in giá trị ra log/báo cáo/chat, không commit vào repo. **Cất một bản sao khóa vào trình quản lý mật khẩu của chủ shop** (cùng nơi cất 10 mã khôi phục) — nếu đổi/mất khóa thì 2FA hiện tại không còn xác minh được (bí mật cũ không giải mã được), phải đặt lại an toàn theo mục thoát hiểm bên dưới rồi bật lại 2FA từ đầu. **(Ngày 20 bản sau Retry, A2 — hành vi đã đổi: khóa không dùng được thì 2FA ĐÓNG chứ không tự tắt.)** Nếu 2FA đã bật mà khóa bị thiếu/đổi/hỏng, trang Bảo mật và mọi trang admin hiện biểu ngữ đỏ "2FA đã bật nhưng khóa mã hóa không dùng được — chỉ đăng nhập được bằng mã khôi phục"; mã 6 số không còn vào được, chỉ còn **mã khôi phục** (mỗi mã dùng một lần) hoặc cờ thoát hiểm mới đăng nhập được. Cách gỡ: đăng nhập bằng một mã khôi phục, vào **Cài đặt → Bảo mật** tắt 2FA rồi bật lại từ đầu với khóa đúng; hoặc dùng cờ thoát hiểm (xem dưới) rồi tắt/bật lại 2FA. Không bao giờ tự tắt 2FA chỉ vì thiếu khóa.
 
-**Mất điện thoại + mã khôi phục (thoát hiểm):** chủ sở hữu Vercel đặt biến môi trường `ADMIN_TOTP_DISABLE=1` (Production) rồi redeploy — đăng nhập tạm thời chỉ cần mật khẩu. Mỗi lần dùng cơ chế này đều ghi nhật ký (`totp.escape-used`, xem ở Nhật ký hoạt động → Bảo mật). Xong việc **gỡ biến này ngay và redeploy** để bật lại bước TOTP (không để biến thoát hiểm nằm lại trên production), rồi bật lại 2FA/tạo lại mã khôi phục nếu cần; sau khi bật lại, **kiểm tra lại trạng thái 2FA ở trang Bảo mật** (phải hiện "Đang bật") và thử đăng xuất → đăng nhập một lần để chắc chắn mã 6 số hoạt động.
+**Mất điện thoại + mã khôi phục (thoát hiểm):** chủ sở hữu Vercel đặt biến môi trường `ADMIN_TOTP_DISABLE=1` (Production) rồi redeploy — đăng nhập tạm thời chỉ cần mật khẩu. Mỗi lần dùng cơ chế này đều ghi nhật ký (`totp.escape-used`, xem ở Nhật ký hoạt động → Bảo mật). Trong lúc biến thoát hiểm đang bật, trang **Sẵn sàng chạy thật** cảnh báo ở cả hai mục 2FA và chuyển khoản (xem như 2FA đang tắt — Ngày 24 E-F2). Xong việc **gỡ biến này ngay và redeploy** để bật lại bước TOTP (không để biến thoát hiểm nằm lại trên production), rồi bật lại 2FA/tạo lại mã khôi phục nếu cần; sau khi bật lại, **kiểm tra lại trạng thái 2FA ở trang Bảo mật** (phải hiện "Đang bật") và thử đăng xuất → đăng nhập một lần để chắc chắn mã 6 số hoạt động.
 
 **Không đưa mã khôi phục hay khóa thật vào ảnh chụp/báo cáo** (quy tắc Ngày 20 B5 — ảnh/báo cáo chỉ dùng dữ liệu kiểm thử, và mã trong ảnh Ngày 19 là mã kiểm thử đã xóa ngay sau khi kiểm).
 
@@ -376,8 +409,9 @@ Lưu ý:
 1. Tạo một nhánh snapshot Neon mới ngay trước giờ mở bán (theo các
    bước trên), kiểm tra số liệu khớp.
 2. Mở trang **Cài đặt → Sẵn sàng chạy thật** trong admin, làm hết
-   các mục còn thiếu (đặc biệt: dọn dữ liệu thử, bật 2FA, bật chuyển
-   khoản sau khi bật 2FA).
+   các mục còn thiếu (13 mục từ Ngày 25 delta — thêm mục "Nội dung
+   trang cố định cần chủ shop xác nhận"; đặc biệt: dọn dữ liệu thử,
+   bật 2FA, bật chuyển khoản sau khi bật 2FA).
 3. Chạy checklist chạy thật `docs/go-live-checklist.md` từ đầu tới
    cuối, không bỏ bước.
 

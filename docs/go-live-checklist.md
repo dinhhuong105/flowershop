@@ -47,6 +47,12 @@ không bật sớm hơn.
 - Sản phẩm thật + ảnh thật đã nhập; ba trang chính sách đã xuất
   bản (Giới thiệu, Giao hàng & thanh toán, Đổi trả) — xem bảng F3
   trong báo cáo Ngày 14.
+- **Nội dung trang cố định đã xác nhận (Ngày 25 delta, mục 14
+  trang Sẵn sàng):** ba trang cũ Giới thiệu (`/about`), Câu hỏi
+  thường gặp (`/faq`), Chính sách (`/policy`) hiện dùng nội dung
+  soạn sẵn — chủ shop phải đọc và xác nhận, hoặc viết trang tĩnh
+  mới thay thế rồi xuất bản (vào Trang tĩnh, điền đường dẫn cũ cần
+  thay). Trang Sẵn sàng chạy thật hiện 13 mục (thêm mục này).
 - Kiểm: đối chiếu bảng F3, mục nào còn ✗ thì nhập bổ sung.
 
 ## 6. Bật lại thanh toán chuyển khoản — Henry (CHỈ SAU KHI BẬT 2FA)
@@ -58,6 +64,11 @@ không bật sớm hơn.
   (đặt `AUTH_ENCRYPTION_KEY` khác local, quét mã QR, lưu 10 mã
   khôi phục) — tài khoản ngân hàng thật chỉ được hiện lại sau khi
   admin đã có lớp bảo vệ thứ hai. Xem mục S0 trong báo cáo ngày.
+- Trước khi bật lại, kiểm tra biến thoát hiểm 2FA
+  `ADMIN_TOTP_DISABLE` **không còn đặt** trên Vercel (nếu từng
+  dùng để đăng nhập khi mất điện thoại thì phải gỡ + redeploy
+  trước — trong lúc biến này bật, trang Sẵn sàng chạy thật cảnh
+  báo ở cả hai mục 2FA và chuyển khoản).
 - Kiểm: mở trang thanh toán của một đơn chuyển khoản — thấy đúng
   mã QR tài khoản thật (đúng ngân hàng, đúng số tiền, đúng mã đơn
   làm nội dung chuyển khoản).
@@ -102,6 +113,7 @@ live ngày 29/11). Không bịa giá trị.
 | Khu vực + phí đã thay giá trị mẫu | ✗ 4 khu vực mẫu 25k/35k/50k/70k | Henry nhập khu vực + phí thật |
 | Sản phẩm có ảnh thật (so với "Ảnh mẫu") | ✗ 0/20 — tất cả dùng `/images/placeholder.svg` | Henry nhập sản phẩm + ảnh thật (cần A1 Blob Public trước) |
 | Ba trang chính sách đã xuất bản | ✗ 0/3 trang xuất bản (cả 3 seed đều nháp) | Henry viết nội dung thật + xuất bản (giới thiệu, giao hàng/thanh toán, đổi trả) |
+| Nội dung trang cố định đã xác nhận (mục 14, Ngày 25 delta) | ✗ 3 trang cũ (`/about`, `/faq`, `/policy`) chưa có trang thay thế đã xuất bản — nội dung hiện là chữ cứng do agent viết (câu hứa giờ giao đã trung tính hóa 29/11) | Henry đọc + xác nhận, hoặc viết trang tĩnh mới thay thế rồi xuất bản |
 | Mẫu tiêu đề SEO / mô tả mặc định / ảnh OG | ✗ Mẫu mặc định, mô tả mặc định, chưa có ảnh OG | Henry đặt mô tả mặc định thật + ảnh OG (jpg/png/webp ≤ 1 MB) |
 | Trạng thái lập chỉ mục | ✗ ĐANG TẮT (đúng chủ đích hiện tại) | Henry bật cuối cùng sau khi 1–6 đạt (bước 7 checklist) |
 
