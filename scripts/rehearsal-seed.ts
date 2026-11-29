@@ -254,7 +254,10 @@ async function seed(): Promise<void> {
         ? `Mô tả diễn tập ${i + 1} — dòng 1: bó hoa tươi được bó tay trong ngày.\nDòng 2: giao nhanh trong 2 giờ nội thành.\nDòng 3: kèm thiệp chúc mừng viết tay miễn phí.`
         : `Mô tả diễn tập ${i + 1}: bó hoa tươi được bó tay trong ngày, giao nhanh trong 2 giờ nội thành.`;
     const data = {
-      categoryId: catIdList[i % catIdList.length],
+      // Phân bổ theo khối 8 SP liên tiếp/danh mục (KHÔNG dùng i % 10:
+      // i % 10 trùng chu kỳ với cờ ẩn/chờ duyệt/sale nên một danh mục
+      // sẽ toàn SP ẩn hoặc toàn SP chờ duyệt).
+      categoryId: catIdList[Math.floor(i / 8)],
       name,
       slug: `rehearsal-sp-${String(i + 1).padStart(3, "0")}`,
       sku: `RH-${String(i + 1).padStart(3, "0")}`,
@@ -337,7 +340,10 @@ async function seed(): Promise<void> {
     const cat = CATEGORIES[(i - 1) % 6].name;
     const price = 200000 + ((i * 53000) % 1500000);
     const sale = i % 3 === 0 ? String(Math.round((price * 0.85) / 1000) * 1000) : "";
-    const images = i % 2 === 0 ? csvImageUrls[(i - 1) % csvImageUrls.length] : `${csvImageUrls[(i - 1) % csvImageUrls.length]};${csvImageUrls[i % csvImageUrls.length]}`;
+    // Parser nhập chia imageUrls bằng `|` (src/lib/import/parse.ts) —
+    // KHÔNG dùng `;` (lần đầu dùng `;` khiến chuỗi 2 URL thành 1 URL
+    // hỏng, SP tạo ra 0 ảnh — lỗi dữ liệu diễn tập, đã sửa Ngày 24 B4).
+    const images = i % 2 === 0 ? csvImageUrls[(i - 1) % csvImageUrls.length] : `${csvImageUrls[(i - 1) % csvImageUrls.length]}|${csvImageUrls[i % csvImageUrls.length]}`;
     let row: string[];
     if (i === 5) row = [sku, `Hoa nhập diễn tập ${i}`, "Mô tả giả", "", sale, cat, images, "10"];
     else if (i === 12) row = ["RH-CSV-011", `Hoa nhập diễn tập ${i}`, "Mô tả giả", String(price), sale, cat, images, "10"];
