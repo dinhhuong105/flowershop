@@ -157,7 +157,9 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
   return (
     <div
       ref={wrapperRef}
-      className="relative"
+      // Ngày 25 A1: nút không co khi thanh ngang chật (tên dài bị ép
+      // thành cột hẹp trước đây là do wrapper này co lại).
+      className="relative shrink-0"
       onMouseEnter={openMenu}
       onMouseLeave={scheduleClose}
       onBlur={onBlur}
@@ -171,7 +173,7 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
         onClick={onButtonClick}
         onFocus={onButtonFocus}
         onKeyDown={onButtonKeyDown}
-        className="flex min-h-11 items-center gap-2 rounded-[3px] bg-green-800 px-4 text-[13px] font-bold uppercase tracking-wide text-white transition-colors duration-150 hover:bg-green-700 active:scale-[0.97]"
+        className="flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-[3px] bg-green-800 px-4 text-[13px] font-bold uppercase tracking-wide text-white transition-colors duration-150 hover:bg-green-700 active:scale-[0.97]"
       >
         <svg
           width="18"
@@ -203,7 +205,9 @@ export default function MegaMenu({ categories }: { categories: NavCategory[] }) 
             : "invisible translate-y-2 opacity-0 pointer-events-none"
         }`}
       >
-        <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-[3px] border border-line bg-white p-3 shadow-[0_12px_28px_rgba(8,56,42,0.14)]">
+        {/* Ngày 25 A1: cây danh mục dài thì panel cuộn trong (tối đa
+            70vh) thay vì tràn khỏi màn hình. */}
+        <div className="grid max-h-[70vh] grid-cols-2 gap-x-4 gap-y-1 overflow-y-auto rounded-[3px] border border-line bg-white p-3 shadow-[0_12px_28px_rgba(8,56,42,0.14)]">
           {categories.map((c) => (
             <div key={c.slug} className="min-w-0">
               <Link

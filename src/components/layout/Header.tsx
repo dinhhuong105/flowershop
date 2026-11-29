@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { siteConfig } from "@/config/site";
 import type { ShopSettings } from "@/lib/settings";
 import type { NavCategory } from "@/lib/queries";
+import { splitNavBarCategories } from "@/lib/nav-bar";
 import MegaMenu from "@/components/layout/MegaMenu";
 import MobileMenu from "@/components/layout/MobileMenu";
 import TopBar from "@/components/layout/TopBar";
@@ -75,21 +76,33 @@ export default function Header({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const navLink = (href: string, label: string) => {
+  // Ngày 25 A1: mỗi mục một dòng, không co, tên dài cắt '…' + `title`
+  // đầy đủ. Độ rộng tối đa + mục thứ 6/7 hiện theo cỡ màn hình xem
+  // `.nav-bar-link` trong globals.css (media query CSS thuần — thứ tự
+  // chắc chắn, vẫn đúng khi tắt JS): 5 mục ở 1024 (cap 120 px), 6 mục
+  // ở 1280 (cap 140 px), 7 mục ở ≥ 1440 (cap 130 px). "Tối đa 6" theo
+  // đặc tả nên hiện 5 ở 1024 vẫn đúng — tránh cắt tên ngắn thật như
+  // "Hộp trái cây" khi thanh hẹp.
+  const navLink = (href: string, label: string, extraClass = "") => {
     const isActive = pathname === href;
     return (
       <Link
         key={href}
         href={href}
+        title={label}
         aria-current={isActive ? "page" : undefined}
-        className={`nav-underline flex min-h-11 items-center px-3 text-[15px] font-medium transition-colors duration-150 hover:text-green-800 ${
+        className={`nav-bar-link nav-underline flex min-h-11 shrink-0 items-center px-3 text-[15px] font-medium transition-colors duration-150 hover:text-green-800 ${
           isActive ? "is-active font-semibold text-green-800" : "text-ink"
-        }`}
+        } ${extraClass}`}
       >
-        {label}
+        <span className="min-w-0 truncate">{label}</span>
       </Link>
     );
   };
+
+  // Thanh ngang chỉ hiện 6 danh mục đầu (mục thứ 7 chỉ ở ≥ 1440 px);
+  // phần còn lại chỉ có trong mega menu + ngăn kéo mobile.
+  const barCategories = splitNavBarCategories(categories);
 
   // Banner landmark (Ngày 21 C2 — axe `region`): <header> bao cả thanh
   // trên + 2 hàng; thanh trên cuộn đi như trước, chỉ khối 2 hàng mới
@@ -194,12 +207,18 @@ export default function Header({
           <MobileMenu categories={categories} settings={settings} />
         </div>
       </div>
-      {/* Hàng 2: menu chính (desktop ≥1024px). */}
+      {/* Hàng 2: menu chính (desktop ≥1024px). Ngày 25 A1: nút mega
+          menu không co; thanh ngang tối đa 6 mục (7 ở ≥ 1440 px). */}
       <div className="hidden border-t border-line lg:block">
         <nav aria-label="Danh mục chính" className="shell flex items-center gap-1 py-1.5">
           <MegaMenu categories={categories} />
           {navLink("/", "Trang chủ")}
-          {categories.map((c) => navLink(`/${c.slug}`, c.name))}
+          {barCategories.shown.map((c, i) =>
+            navLink(`/${c.slug}`, c.name, i === 5 ? "nav-bar-link-6th" : ""),
+          )}
+          {barCategories.wideOnly
+            ? navLink(`/${barCategories.wideOnly.slug}`, barCategories.wideOnly.name, "nav-bar-link-7th")
+            : null}
         </nav>
       </div>
       </div>

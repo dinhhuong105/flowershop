@@ -153,6 +153,28 @@
   .nav-underline {
     position: relative;
   }
+
+  /* Ngày 25 A1 — độ rộng tối đa của mục menu ngang theo cỡ màn hình.
+     Ngân sách (khung 1360 px, nút mega ~223 px, "Trang chủ" ~97 px):
+     1024 px → 5 mục × 120 = 600 + 344 = 944 < 963 vừa;
+     1280 px → 6 mục × 140 = 840 + 348 = 1188 < 1204 vừa;
+     1440 px → 7 mục × 130 = 910 + 352 = 1262 < 1274 vừa.
+     Viết bằng media query thuần (không dùng variant Tailwind) vì
+     thứ tự `min-[1440px]:` so với `xl:` không chắc chắn (đã đo thực
+     tế: `min-[1440px]:max-w-[132px]` thua `xl:max-w-[140px]`). */
+  .nav-bar-link {
+    max-width: 120px;
+  }
+  @media (min-width: 1280px) {
+    .nav-bar-link {
+      max-width: 140px;
+    }
+  }
+  @media (min-width: 1440px) {
+    .nav-bar-link {
+      max-width: 130px;
+    }
+  }
   .nav-underline::after {
     content: "";
     position: absolute;
@@ -440,6 +462,28 @@
 }
 
 @layer utilities {
+  /* Ngày 25 A1 — ẩn/hiện mục menu thứ 6 (chỉ ≥ 1280 px) và thứ 7
+     (chỉ ≥ 1440 px). PHẢI ở layer utilities: rule `display: none`
+     đặt ở layer components THUA class `flex` của Tailwind (layer
+     utilities đứng sau components — cascade layer thắng specificity,
+     đã đo thực tế: mục thứ 6/7 vẫn hiện ở 1024). Cùng layer thì
+     `a.nav-bar-link-6th` (0,1,1) thắng `.flex` (0,1,0). */
+  a.nav-bar-link-6th {
+    display: none;
+  }
+  @media (min-width: 1280px) {
+    a.nav-bar-link-6th {
+      display: flex;
+    }
+  }
+  a.nav-bar-link-7th {
+    display: none;
+  }
+  @media (min-width: 1440px) {
+    a.nav-bar-link-7th {
+      display: flex;
+    }
+  }
   .animate-fade-in {
     animation: fade-in 300ms ease-out both;
   }
