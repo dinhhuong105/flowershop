@@ -621,9 +621,12 @@ chạy lại probe D, commit `bce99b4`):**
 - Lưu ý: task đầu tiên (03:47–05:48, gộp A9 + Skew) chết ở bước
   chờ đăng nhập Vercel — A9 được chạy lại riêng và PASS.
 
-### A1.3 Skew Protection — CHƯA XONG (chờ Henry)
-- Vercel KHÔNG có login lưu sẵn trong Secure Vault; task chờ
-  ~2 tiếng, Henry đang ngủ nên không nhập, task hết hạn 05:48.
-  Cần Henry: nhập đăng nhập Vercel vào thẻ trong chat, hoặc kiểm
-  tra bằng Chrome của bạn khi dậy. Không chặn báo cáo Ngày 22
-  (Claude chỉ yêu cầu ghi lại kết quả) — sẽ bổ sung khi có.
+### A1.3 Skew Protection — ĐÃ KIỂM XONG (29/11 09:04–09:07, Chrome của Henry)
+- Tồn tại: Settings → Advanced → Skew Protection (không nằm ở
+  Deployment Protection/Functions/General). Trạng thái:
+  **Disabled**. Mục ghi nhãn **Pro**, chỉ có nút "Upgrade" — team
+  đang là **ACME Hobby**, bật cần gói Pro trả phí nên KHÔNG bật
+  được miễn phí; không bấm Upgrade, không đổi cài đặt nào, không
+  đọc giá trị bí mật nào. (Trước đó task cloud 03:47–05:48 hết hạn
+  vì Vercel không có login lưu sẵn và Henry đang ngủ.)
+- Kết luận: ghi nhận kết quả theo yêu cầu Claude; không chặn mục nào khác.
