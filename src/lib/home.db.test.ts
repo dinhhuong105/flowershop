@@ -146,7 +146,7 @@ describe("Ngày 23 B5: getHomeData", () => {
     }
   });
 
-  it("SP nổi bật: gắn cờ 10 SP → khối chỉ lấy 8 mới nhất (Ngày 24 B2, truy vấn giới hạn)", async () => {
+  it("SP nổi bật: gắn cờ 10 SP → khối chỉ lấy 8 theo sortOrder rồi id (Ngày 24 v2-B)", async () => {
     const created: number[] = [];
     for (let i = 0; i < 10; i++) {
       const p = await db.product.create({
@@ -157,6 +157,7 @@ describe("Ngày 23 B5: getHomeData", () => {
           price: 100000,
           sku: `B5-FLAG-${i}`,
           isFeatured: true,
+          sortOrder: (i * 3) % 10,
           createdAt: new Date(Date.now() + i * 1000),
         },
       });
@@ -165,10 +166,14 @@ describe("Ngày 23 B5: getHomeData", () => {
     try {
       const home = await getHomeData();
       assert.equal(home.featuredProducts.length, 8, "tối đa 8 dù gắn cờ 10");
+      // sortOrder: i=0→0, 1→3, 2→6, 3→9, 4→2, 5→5, 6→8, 7→1, 8→4, 9→7
+      // → 8 đầu theo sortOrder: created[0, 7, 4, 1, 8, 5, 2, 9] (mới
+      // nhất là created[9] nhưng sortOrder 7 nên đứng cuối trong 8).
+      const expected = [0, 7, 4, 1, 8, 5, 2, 9].map((i) => created[i]);
       assert.deepEqual(
         home.featuredProducts.map((p) => p.id),
-        [...created].reverse().slice(0, 8),
-        "8 mới nhất trước",
+        expected,
+        "8 theo sortOrder rồi id, không phải mới nhất trước",
       );
     } finally {
       await db.product.deleteMany({ where: { id: { in: created } } });

@@ -39,6 +39,8 @@ export type ProductSummary = {
   sku: string | null;
   // Ngày 23 B5: cờ nổi bật của sản phẩm (khối "Sản phẩm nổi bật").
   isFeatured: boolean;
+  // Ngày 24 v2-B: thứ tự hiển thị của khối nổi bật (sortOrder rồi id).
+  sortOrder: number;
   // Ngày 21 B3: huy hiệu "Mới" nếu tạo trong 14 ngày.
   createdAt: Date;
 };
@@ -210,6 +212,7 @@ const homeProductSelect = {
   isFeatured: true,
   categoryId: true,
   createdAt: true,
+  sortOrder: true,
 } as const;
 
 export async function getHomeData(): Promise<{
@@ -222,7 +225,9 @@ export async function getHomeData(): Promise<{
     getNavCategories(),
     db.product.findMany({
       where: { isActive: true, needsReview: false, isFeatured: true },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      // Ngày 24 v2-B: khối nổi bật lấy theo sortOrder rồi id (không
+      // còn mới nhất trước như Ngày 23 B5).
+      orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
       select: homeProductSelect,
       take: 8,
     }),
@@ -278,6 +283,7 @@ export async function getHomeData(): Promise<{
       inStock: p.inStock,
       sku: p.sku,
       isFeatured: p.isFeatured,
+      sortOrder: p.sortOrder,
       createdAt: p.createdAt,
     };
   };

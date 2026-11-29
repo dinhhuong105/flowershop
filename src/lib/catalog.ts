@@ -93,6 +93,7 @@ async function fetchCategoryPage(
     inStock: boolean;
     sku: string | null;
     isFeatured: boolean;
+    sortOrder: number;
     createdAt: Date;
     categorySlug: string;
     categoryName: string;
@@ -121,7 +122,7 @@ async function fetchCategoryPage(
     // liệt kê SP của chính nó (parentId của nó khác id của nó).
     db.$queryRaw<Array<ProductRow>>(Prisma.sql`
       SELECT p."id", p."name", p."slug", p."price", p."salePrice",
-        p."images", p."isFastDelivery", p."inStock", p."sku", p."isFeatured", p."createdAt",
+        p."images", p."isFastDelivery", p."inStock", p."sku", p."isFeatured", p."sortOrder", p."createdAt",
         c."slug" AS "categorySlug", c."name" AS "categoryName",
         COUNT(*) OVER() AS "total"
       FROM "products" AS p
@@ -161,6 +162,7 @@ async function fetchCategoryPage(
     inStock: p.inStock,
     sku: p.sku,
     isFeatured: p.isFeatured,
+    sortOrder: p.sortOrder,
     createdAt: p.createdAt,
   }));
 

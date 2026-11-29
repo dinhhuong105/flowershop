@@ -170,6 +170,7 @@ export async function getRelated(product: ProductDetail): Promise<ProductSummary
     inStock: p.inStock,
     sku: p.sku,
     isFeatured: p.isFeatured,
+    sortOrder: p.sortOrder,
     createdAt: p.createdAt,
   }));
 }

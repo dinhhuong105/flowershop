@@ -435,7 +435,7 @@ export default function ProductForm({
             Giao nhanh
           </StyledCheckbox>
           <StyledCheckbox name="isFeatured" defaultChecked={saved?.isFeatured ?? initial.isFeatured}>
-            Nổi bật (hiện ở khối Sản phẩm nổi bật trang chủ)
+            Hiển thị trong mục Sản phẩm nổi bật ở trang chủ
           </StyledCheckbox>
         </fieldset>
       </section>

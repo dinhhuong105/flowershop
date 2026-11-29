@@ -20,23 +20,32 @@ export type HomeProductPick = {
   isFeatured: boolean;
   salePrice: number | null;
   createdAt: Date;
+  // Ngày 24 v2-B: khối nổi bật lấy theo sortOrder rồi id.
+  sortOrder: number;
 };
 
 function byNewest(a: HomeProductPick, b: HomeProductPick): number {
   return b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id;
 }
 
-// Sản phẩm nổi bật (B5.4): tối đa `limit` sản phẩm đã đánh dấu
-// isFeatured (mới nhất trước). Chưa đánh dấu sản phẩm nào thì lấy
-// `limit` sản phẩm đang bán mới nhất. Không tự "chêm" SP thường vào
-// khi đã có ít nhất một SP nổi bật.
+// Thứ tự hiển thị (Ngày 24 v2-B): sortOrder tăng dần, rồi id tăng dần.
+function byDisplayOrder(a: HomeProductPick, b: HomeProductPick): number {
+  return a.sortOrder - b.sortOrder || a.id - b.id;
+}
+
+// Sản phẩm nổi bật (B5.4, sửa Ngày 24 v2-B): đã đánh dấu thì tối đa
+// `limit` sản phẩm theo sortOrder rồi id. Chưa đánh dấu sản phẩm nào
+// thì lấy `limit` sản phẩm đang bán mới nhất (fallback giữ nguyên).
+// Không tự "chêm" SP thường vào khi đã có ít nhất một SP nổi bật.
 export function pickFeaturedProducts<T extends HomeProductPick>(
   products: T[],
   limit: number,
 ): T[] {
   const flagged = products.filter((p) => p.isFeatured);
-  const pool = flagged.length > 0 ? flagged : products;
-  return [...pool].sort(byNewest).slice(0, limit);
+  if (flagged.length > 0) {
+    return [...flagged].sort(byDisplayOrder).slice(0, limit);
+  }
+  return [...products].sort(byNewest).slice(0, limit);
 }
 
 // Khuyến mãi (B5.5): sản phẩm đang có giá khuyến mãi, tối đa `limit`,

@@ -104,6 +104,7 @@ export async function searchProducts(
         sku: true,
         categoryId: true,
         isFeatured: true,
+        sortOrder: true,
         createdAt: true,
         category: { select: { slug: true, name: true } },
       },
@@ -126,6 +127,7 @@ export async function searchProducts(
           inStock: p.inStock,
           sku: p.sku,
           isFeatured: p.isFeatured,
+          sortOrder: p.sortOrder,
           createdAt: p.createdAt,
         },
       ];
