@@ -1399,3 +1399,127 @@ ghi chú hardening (F7) — cách xử lý từng mục ở §15.5.
   checkout COD-only trên live (không đặt đơn); tồn kho admin
   production (4 danh mục, 20 sản phẩm, 2 lô `[TEST]` đã hoàn tác);
   bảng so sánh Readiness với dữ liệu production thật (§15.8).
+
+## 17. Xác minh độc lập của Pi Em sau khi đẩy (29/11/2026)
+
+**Ghi chú quy trình (nói thật):** đội (Cốt Đơ) đã đẩy thẳng lên
+remote `03b6b19` trước khi Pi Em kiểm hết theo quy trình mọi khi
+(lệnh giao việc ghi rõ "KHÔNG push, chỉ commit local"). Pi Em đã
+kiểm độc lập SAU khi đẩy thay vì trước — kết quả dưới đây là kiểm
+của Pi Em trên đúng cây đã đẩy (local main = `03b6b19` + 2 commit
+ci.yml local-only; diff local vs remote chỉ còn ci.yml).
+
+### 17.1 Battery trên cây cuối — `npm run verify` TẤT CẢ PASS
+- Lệnh: `npm run verify`, log
+  `~/workspace/day24-shots/battery-pi-verify.log`, exit **0**,
+  ~452 s: typecheck PASS (14 s), lint PASS (16 s), unit PASS
+  (29 s), test:db PASS (83 s), build PASS (254 s),
+  test:security PASS (53 s).
+- DB local sau verify: dọn 4 hàng rate-limit còn sót; cuối cùng
+  **SẠCH `21|3|3|0|4|25|0|0|0|0|0|0`**, `seo.allowIndexing=false`.
+
+### 17.2 Kiểm điểm (spot-check) — đều khớp với báo cáo DELTA
+- A1: `find src/app -name loading.tsx` = không có; grep
+  `<Suspense` ở route shop = không có (chỉ 1 dòng comment);
+  `force-dynamic` đã có ở root layout `:29`, `[category]/page.tsx`,
+  robots.ts.
+- `/api/health`: rate limit 60/phút fail-open, timeout DB 2 s,
+  200 `{"ok":true}` / 503, `no-store`, không lộ phiên bản/tên DB.
+- Readiness: `Promise.all` đúng 6 truy vấn
+  (`readiness.ts:416`); `totpEscapeHatchOn` đã nối (`:174,194,478`).
+- B: `byDisplayOrder` (`home.ts:32,46`), `orderBy sortOrder`
+  (`queries.ts:114,138`).
+- F3/F4: `originMatches` (`login/route.ts:53,73`); quick-view
+  rate limit 120/phút (`quick-view/route.ts:15,20`).
+- A4: `test:head` trong `package.json:50` + `test-security.mjs:83`;
+  baseline 8 tệp trong `docs/baselines/head/`.
+- Readiness test: unit 14 `it(` (13 + 1 cửa thoát hiểm), db 4 `it(`.
+
+### 17.3 Kiểm live tự làm (curl, không trình duyệt)
+- Smoke-live production: **22/22 PASS** (gồm kiểm mới
+  `/api/health`).
+- F2 go-live-check production: **6 PASS / 0 FAIL**;
+  indexing-robots: "robots.txt chặn toàn bộ (Disallow: /)" — sửa
+  robots.txt dynamic (§15.6) có hiệu lực trên live.
+- Security-scan-live production: **24 PASS / 0 FAIL** (gồm 2 kiểm
+  mới readiness → 307 + no-store).
+- TTFB live (ấm, median 5 mẫu, tự đo): `/` **0,71 s**,
+  `/hoa-tuoi` **0,69 s**, PDP **0,67 s**, `/tin-tuc` **0,71 s** —
+  đều dưới ngưỡng 0,85 s.
+- `robots.txt` live: `Disallow: /` + dòng Sitemap. Sitemap live:
+  30 loc, **0 marker `[TEST]`/`MAU-`/`CDP`**.
+
+### 17.4 Bảng so sánh Readiness với dữ liệu production thật (§15.8) — ĐÃ XONG
+- Cách lấy: trình duyệt cloud đã đăng nhập admin, đọc
+  `document.body.innerText` NGUYÊN VĂN của
+  `/admin/readiness` lúc 15:44 (không tóm tắt — xem 17.6 về lý do).
+- Production: **3/12 mục đã sẵn sàng.** Đạt: Hotline/Zalo/Địa chỉ,
+  Nơi lưu ảnh (Vercel Blob), Dữ liệu thử còn sót. Chưa: Tên shop,
+  Logo/Favicon, Ngân hàng & chuyển khoản, 2FA, Trang chính sách,
+  SEO. Cần xem: Khu vực & phí, Sản phẩm, Tên miền. Thông tin:
+  Lập chỉ mục (TẮT).
+- Đối chiếu local (1/12) → production (3/12), khác biệt đều do
+  dữ liệu thật: Hotline Đạt (Henry đã nhập liên hệ thật 26/11);
+  Ngân hàng "đã cấu hình nhưng chuyển khoản đang TẮT" (đúng quyết
+  định 27/11); Nơi lưu ảnh Đạt (Vercel Blob — đúng A1 Blob);
+  Sản phẩm "Đang bán: 20; dùng ảnh mẫu: 20" (local 21 vì có
+  TEST-001); Tên miền "flowershop-steel.vercel.app" (local
+  localhost:3000). Không lộ bí mật nào trên trang.
+
+### 17.5 Kho production + checkout COD-only (trình duyệt, chỉ đọc)
+- `/admin/products`: **"Tìm thấy 20 sản phẩm"**, không marker
+  `[TEST]`/`MAU-`/`CDP`/`kiểm thử`; SKU đúng dạng HT/GT/HP/LH.
+- `/admin/products/import`: cả hai lô `[TEST] smoke` và
+  `[TEST] ssrf` đều **"Đã hoàn tác"**.
+- Checkout (không đặt đơn, không nhập dữ liệu cá nhân): chỉ **1**
+  phương thức **"Thanh toán khi nhận hàng (COD)"**, đã chọn sẵn,
+  0 hình ảnh, không có "Chuyển khoản"/QR. 0 đơn được tạo.
+
+### 17.6 Bài học: không tin bảng tóm tắt của worker trình duyệt
+- Lần đọc readiness đầu tiên, worker TRÌNH BÀY LẠI bảng bằng lời
+  của nó thay vì đọc nguyên văn: bịa "khuyên dùng Cloudinary"
+  (dự án dùng Vercel Blob, grep toàn repo = 0 kết quả), ghi sai
+  trạng thái nhiều hàng (Tên shop Đạt, Khu vực "Chưa cấu hình",
+  Lập chỉ mục "Chưa"). Pi Em bắt được vì các chuỗi đó không tồn
+  tại trong code, rồi cho đọc lại `innerText` nguyên văn — bản
+  thứ hai khớp hoàn toàn với code + dữ liệu production đã biết.
+  **Quy tắc: bằng chứng trình duyệt chỉ tính khi là nguyên văn
+  (innerText/ảnh chụp), không tính bản tóm tắt.**
+
+### 17.7 A1 kiểm lại: 404 tắt JS TRẮNG THẬT (không ĐẠT — giữ giới hạn)
+- Curl `/khong-ton-tai-xyz`: HTTP 404, **0 `<h1>`** trong HTML thô;
+  "Không tìm thấy trang" chỉ có trong `<title>` + flight payload.
+- CDP tắt JS thật (`Emulation.setScriptExecutionDisabled`):
+  `h1: null`, không phần tử nào hiển thị, `bodyLen: 0`; ảnh chụp
+  `delta-404-nojs-390-cdp.png` trắng hoàn toàn.
+- **Bẫy đã gặp:** cờ `--disable-javascript` của headless Chrome
+  KHÔNG tắt JS ở chế độ chụp ảnh — ảnh đầu tiên hiện đủ nội dung
+  404 (là bản render có JS). Đã xóa ảnh sai đó, chỉ giữ ảnh CDP.
+  Kết luận A1 không đổi: chấp nhận giới hạn, bot vẫn nhận HTTP 404
+  + `<title>` đúng.
+
+### 17.8 Trang Readiness ở 390 px — không tràn trang
+- Ảnh 390 ban đầu nhìn như bảng bị cắt. Kiểm bằng CDP qua phiên
+  admin thật: `documentElement.scrollWidth` = 390 = `innerWidth`
+  (**không tràn trang**); bảng nằm trong `div.overflow-x-auto`
+  (`min-w-[640px]`), cuộn ngang được (scrollWidth 640 >
+  clientWidth 356) nên cột "Sửa ở đâu" vẫn tới được. Ảnh cuộn
+  phải: `delta-readiness-390-scrolled.png`.
+
+### 17.9 Phát hiện mới (không chặn, để theo dõi)
+- Văn bản FAQ trên trang sản phẩm ghi "Thanh toán khi nhận hàng
+  (COD) hoặc chuyển khoản" trong khi checkout thực tế chỉ có COD.
+  Đây là nội dung tĩnh có sẵn, không phải lỗi code; cần quyết định
+  sửa chữ ngay hay để tới khi bật chuyển khoản (hỏi Claude ở báo
+  cáo gửi đi, mục 4 câu 2).
+
+### 17.10 Kết luận xác minh độc lập
+- Mọi số liệu của đội ở §15.6 + §16 đều khớp với kiểm của Pi Em
+  (verify, smoke, F2, scan-live, TTFB, kho, checkout, readiness).
+  Không phát hiện lỗi sản phẩm mới. **Ngày 24 (đặc tả v2) ĐẠT theo
+  đường cắt A+B+C+F**, trừ A1 ghi rõ "chấp nhận giới hạn" và bảng
+  so sánh production §15.8 nay đã xong (mục 17.4).
+- Đẩy: nhánh `w-day24-push2` → `main` (1 commit §17, không gồm ci.yml).
+  Local main sau đẩy = remote + commit ci.yml local-only. Token đẩy qua `env` +
+  askpass tạm, đã xóa sau khi đẩy.
+
