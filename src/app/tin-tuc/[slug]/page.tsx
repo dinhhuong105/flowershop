@@ -5,8 +5,10 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import {
   getPublishedNewsBySlugCached,
+  listRelatedNews,
   newsDisplayDate,
 } from "@/lib/admin/news";
+import Breadcrumb from "@/components/catalog/Breadcrumb";
 import { articleJsonLd } from "@/lib/news-jsonld";
 import { escapeJsonForScript } from "@/lib/security-headers";
 import { getSettings } from "@/lib/settings-cache";
@@ -55,6 +57,8 @@ export default async function NewsDetailPage({ params }: Props) {
   const article = await getPublishedNewsBySlugCached(slug);
   // Nháp/không tồn tại → 404 (không lộ nội dung nháp).
   if (!article) notFound();
+  // Bài liên quan: 3 bài mới nhất khác (một truy vấn, cùng trang).
+  const related = await listRelatedNews(article.slug, 3);
   // Nonce CSP do middleware sinh mỗi request (cùng cách layout gốc
   // gắn nonce cho JSON-LD Organization).
   const nonce = (await headers()).get("x-nonce") ?? "";
@@ -72,11 +76,8 @@ export default async function NewsDetailPage({ params }: Props) {
         }}
       />
       <div className="shell pb-12 pt-6">
-        <p>
-          <Link href="/tin-tuc" className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 hover:underline">
-            ← Tin tức
-          </Link>
-        </p>
+        {/* Breadcrumb (Ngày 23 D): Trang chủ › Tin tức › tiêu đề bài. */}
+        <Breadcrumb categoryName="Tin tức" categorySlug="tin-tuc" productName={article.title} />
         <article data-testid="news-article" className="mx-auto mt-2 max-w-3xl">
           <h1 className="font-display text-3xl font-semibold leading-snug text-ink sm:text-4xl">
             {article.title}
@@ -91,6 +92,7 @@ export default async function NewsDetailPage({ params }: Props) {
                 src={article.coverImage}
                 alt={article.title}
                 fill
+                priority
                 unoptimized
                 className="object-cover"
               />
@@ -106,6 +108,55 @@ export default async function NewsDetailPage({ params }: Props) {
             dangerouslySetInnerHTML={{ __html: renderMarkdown(article.content) }}
           />
         </article>
+        {/* Bài liên quan (Ngày 23 D): 3 bài mới nhất khác; ẩn khi chưa
+            có bài nào khác. Thẻ cùng mẫu danh sách /tin-tuc. */}
+        {related.length > 0 ? (
+          <section data-testid="related-news" className="mx-auto mt-12 max-w-3xl">
+            <h2 className="font-display text-2xl font-semibold text-ink">Bài viết liên quan</h2>
+            <ul className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {related.map((a) => (
+                <li
+                  key={a.id}
+                  data-testid="related-news-card"
+                  className="overflow-hidden rounded-[3px] border border-line bg-white"
+                >
+                  <Link href={`/tin-tuc/${a.slug}`} aria-label={a.title}>
+                    {a.coverImage !== "" ? (
+                      <span className="relative block aspect-[16/9] w-full overflow-hidden bg-cream-100">
+                        <Image
+                          src={a.coverImage}
+                          alt={a.title}
+                          fill
+                          unoptimized
+                          className="object-cover"
+                        />
+                      </span>
+                    ) : null}
+                  </Link>
+                  <div className="p-4">
+                    <p className="text-sm text-muted">
+                      {formatVnDate(newsDisplayDate(a))}
+                      {a.author !== "" ? ` · ${a.author}` : ""}
+                    </p>
+                    <h3 className="mt-2 font-display text-xl font-semibold leading-snug text-ink">
+                      <Link href={`/tin-tuc/${a.slug}`} className="hover:text-green-800 hover:underline">
+                        {a.title}
+                      </Link>
+                    </h3>
+                    {a.excerpt !== "" ? (
+                      <p className="mt-2 text-sm leading-relaxed text-ink-soft">{a.excerpt}</p>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        <p className="mx-auto mt-10 max-w-3xl">
+          <Link href="/tin-tuc" className="inline-flex min-h-11 items-center text-sm font-semibold text-green-800 hover:underline">
+            ← Quay lại danh sách tin tức
+          </Link>
+        </p>
       </div>
       <UspStrip />
     </>

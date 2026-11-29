@@ -195,6 +195,40 @@ export async function listPublishedNews(
 
 // Bài đã xuất bản cho mặt shop: nháp/không tồn tại → null.
 // Bài hẹn giờ tương lai cũng → null (chưa tới giờ đăng, Ngày 19 A1).
+// Bài liên quan (Ngày 23 D): 3 bài mới nhất khác bài đang xem, MỘT
+// truy vấn. Chỉ bài đã xuất bản và đến giờ — nháp/hẹn giờ không bao
+// giờ lọt vào (cùng điều kiện như danh sách công khai).
+export async function listRelatedNews(
+  slug: string,
+  take = 3,
+  now: Date = new Date(),
+): Promise<Array<AdminNewsRow & { excerpt: string; coverImage: string }>> {
+  return db.newsArticle.findMany({
+    where: {
+      slug: { not: slug },
+      isPublished: true,
+      ...publishedVisibleWhere(now),
+    },
+    orderBy: [
+      { publishedAt: { sort: "desc", nulls: "last" } },
+      { id: "desc" },
+    ],
+    take,
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      author: true,
+      isPublished: true,
+      publishedAt: true,
+      createdAt: true,
+      updatedAt: true,
+      excerpt: true,
+      coverImage: true,
+    },
+  });
+}
+
 export async function getPublishedNewsBySlug(
   slug: string,
   now: Date = new Date(),
