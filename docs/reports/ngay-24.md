@@ -1370,3 +1370,32 @@ ghi chú hardening (F7) — cách xử lý từng mục ở §15.5.
 2. Kiểm động (đăng nhập sai 5 lần → 429; Server Action admin không phiên → redirect/401; `Origin: https://evil.example` vào upload/totp-verify → 403; `/api/health` 60+ lần → 429 sau khi sửa F1; header thật trên live bằng `security-scan-live.sh`) — đã chạy trong `test:security` (§15.6) + curl §15.5/§15.6.
 3. Giao diện nhật ký hoạt động có đường xóa/sửa không — **đã kiểm bổ sung: không có** (xem §15.5).
 4. `/admin/readiness` — đã rà lại bằng CDP sau khi xây (§15.3).
+
+## 16. Bổ sung sau khi đẩy live (29/11/2026)
+
+- **Đẩy:** nhánh `w-day24-push` → `main`, remote `60c778c → dd01de1`
+  (25 commit; commit `844b48e` chỉ lấy phần `.gitignore`, phần
+  `ci.yml` giữ local-only — xem §15.10). Local main `f8207b2` (ci.yml
+  local-only 200 dòng trên `dd01de1`; diff local vs remote chỉ còn
+  ci.yml). Token đẩy qua `env` + askpass tạm, đã xóa sau khi đẩy.
+- **Deploy:** phát hiện qua `/api/health` live đổi từ
+  `{"status":"ok"}` (bản cũ) sang `{"ok":true}` (bản mới) sau ~100 s.
+- **Verify live (curl, không trình duyệt):**
+  - Smoke-live production: **22/22 PASS, 0 FAIL** (gồm kiểm mới
+    `/api/health`).
+  - F2 (go-live-check) production: **6 PASS, 0 FAIL**; indexing-meta
+    noindex ✓; indexing-robots "chặn toàn bộ (Disallow: /)" ✓ —
+    chứng tỏ sửa robots.txt dynamic (§15.6) có hiệu lực cả trên live.
+  - Security-scan-live production: **24 PASS, 0 FAIL** (gồm 2 kiểm
+    mới `/admin/readiness` → 307 + no-store).
+  - `robots.txt` live: `User-Agent: *` / `Disallow: /` + dòng Sitemap ✓.
+  - Sitemap live: 30 loc; **20 URL sản phẩm** (12 hoa-tuoi + 3 + 2 +
+    3); **0 marker `[TEST]`/`MAU-`/`CDP`** ✓.
+  - TTFB live (bản Ngày 24, ấm, median 5 mẫu): `/` **0.75 s**,
+    `/hoa-tuoi` **0.65 s**, PDP **0.59 s**, `/tin-tuc` **0.58 s** — đều
+    dưới ngưỡng 0.85 s (so Ngày 23: 0.69/0.60/0.73/0.62 — `/` +0.06 s
+    là dao động, các trang còn lại ngang hoặc tốt hơn).
+- **Còn chờ Pi Em (cần trình duyệt đã đăng nhập, không làm bằng curl):**
+  checkout COD-only trên live (không đặt đơn); tồn kho admin
+  production (4 danh mục, 20 sản phẩm, 2 lô `[TEST]` đã hoàn tác);
+  bảng so sánh Readiness với dữ liệu production thật (§15.8).
