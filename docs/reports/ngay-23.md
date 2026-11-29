@@ -713,3 +713,145 @@ live ngày 29/11 + ghi nhận 26–27/11 cho ngân hàng.)
   lệch chấp nhận; A8 chuyển sang Ngày 23 A1). Ngày 24 dự kiến: xong
   các mục §12; test với dữ liệu thật của Henry khi có; chạy checklist
   go-live.
+
+## 15. Phụ lục — kiểm độc lập + sửa thông báo "Đã dọn…" (Pi Em, 29/11/2026)
+
+Kiểm độc lập cây cuối (6 commit Ngày 23 + fix `ffaa316`), trước khi push.
+
+### 15.1 Số kiểm chứng độc lập (log thật)
+
+- Unit **579/579** ✓ (`~/workspace/day23-verify-unit.log`).
+- test:db **183/183** — lần chạy ×3 đầu: vòng 1 có **1 FAIL** (tên test
+  mất do log bị tail cắt, `~/workspace/day23-verify-testdb.log`); vòng
+  2–3 sạch. Ba lần chạy đầy đủ sau đó
+  (`day23-verify-testdb-rerun.log`, `-rerun1.log`, `-rerun2.log`) đều
+  183/183, fail 0. Kết luận: flake chưa xác định được tên, không tái
+  hiện trong 5 lần chạy sau — ghi nhận, không giấu.
+- Typecheck 0 lỗi; lint **0 lỗi / 2 warnings** (đều `<img>` có từ trước).
+- Build OK: First Load `/` **116 kB**, `/[category]` 114, PDP 119,
+  `/cart` 115 (+1 kB so Ngày 22), `/checkout` 112, shared 103 kB.
+- `npm audit` **0**; test:security **TẤT CẢ ĐẠT** (scan 81 ok,
+  migrate-diff "No difference detected", live-check 63/63, scan-live
+  21/21; `~/workspace/day23-verify-security2.log`).
+- Smoke local **20/21** (1 FAIL = artefact sitemap-localhost, như mọi
+  ngày); go-live-check local **3/6** (3 FAIL đều artefact localhost).
+- CDP chạy lại trên local (standalone :3000): A1 **5/5**; C **9/9**;
+  C no-JS **4/4**; B **9/9** (sau khi dọn fixture, xem 15.3); D **7/7**;
+  E **4/4**; bàn phím trọn luồng mua hàng **11/11**; F **109/111** —
+  chỉ rớt 2 điểm no-JS 404 đã biết.
+- `<head>`: so sánh toàn tài liệu (không chỉ `<head>` — Next 15 stream
+  một phần meta xuống body sau deferred segment nên regex chỉ-head cho
+  DIFF giả; lần đầu tưởng `/cart` thiếu title là artefact này). 5 trang
+  chính (/, /hoa-tuoi, PDP, /tin-tuc, /search) cấu trúc SAME sau khi
+  chuẩn hóa hash chunk, nonce, domain. Các commit Ngày 23 không đụng
+  đường metadata (layout.tsx / cart / title-template / settings libs
+  không đổi).
+
+### 15.2 A4 TTFB — đính chính số của báo cáo chính
+
+Log `~/workspace/day23-shots/ttfb-day23.md` không ghi rõ base URL, và
+vòng 5 (0,02–0,09 s) không thể là TTFB live đo từ VM này. Pi Em đo lại
+live bằng curl `time_starttransfer` ×3 vòng
+(`~/workspace/day23-verify-ttfb-live1.log`, ~04:1x 29/11):
+
+| Trang | median ấm |
+|---|---|
+| `/` | **0,74 s** |
+| `/hoa-tuoi` | **0,72 s** |
+| PDP | **0,74 s** |
+| `/tin-tuc` | **0,75 s** |
+
+Lần đầu sau idle: 3,98 s (lạnh). Kết luận: phù hợp Ngày 22 (0,75–0,80 s),
+**dưới ngưỡng điều tra 0,85 s** của Claude. Vòng 5 trong §8 là số đo
+local (server nhàn trên VM), không phải live — ghi rõ để khỏi hiểu
+nhầm. Vẫn giữ mục Ngày 24 đo lại bằng giao thức máy nhàn (§12).
+
+### 15.3 Hai lần chạy probe đầu FAIL do fixture, không phải code
+
+- **F lần 1: 95/111.** 16 FAIL do thiếu fixture: probe-f cần danh mục
+  `/f-child-test` + bài `/tin-tuc/f-test-news` mà đội build đã dọn
+  (10 FAIL = 2 trang này 404 mọi cỡ) + 2 no-JS 404 đã biết + 4 FAIL
+  JS-off trên cùng 2 trang thiếu. Tạo lại fixture bằng Prisma →
+  chạy lại **109/111** (chỉ 2 no-JS 404).
+- **B lần 1: 5/9.** 4 FAIL do bài `f-test-news` còn published làm bẩn
+  assertion "trạng thái tối thiểu" (khối tin tức phải ẩn / đúng 1 thẻ
+  tin). Xóa fixture F + restart server → chạy lại **9/9**.
+- Bài học: probe phụ thuộc fixture phải tạo fixture trước khi chạy,
+  dọn trước probe nhạy trạng thái, restart server sau khi đổi fixture
+  bằng SQL trực tiếp (cache `nav-categories`).
+
+### 15.4 Lỗi thật tìm được khi kiểm độc lập — ĐÃ SỬA (commit `ffaa316`)
+
+**Triệu chứng:** bấm "Dọn các sản phẩm không còn bán" trong giỏ — các
+dòng bị xóa (giỏ về 0 dòng) nhưng thông báo **"Đã dọn N sản phẩm không
+còn bán khỏi giỏ." KHÔNG BAO GIỜ hiện**. Probe của Pi Em
+(`~/workspace/day23-shots/probe-verify-toast.mjs`): banner có → bấm
+Dọn → +500/+1500/+3000 ms: không `[data-testid="cart-clear-msg"]`,
+không `[role="status"]`, body không chứa "Đã dọn". (Báo cáo chính đã
+ghi thật là thông báo này "chưa xác nhận lại bằng mắt" sau khi đổi
+chữ ký `clearUnavailable`; probe-c chỉ assert banner mất + 0 dòng,
+không assert thông báo.)
+
+**Nguyên nhân (2 lớp):** thông báo là state cục bộ (`clearMsg`) trong
+`CartLines.tsx`, render trong banner "không còn bán"
+(`unavailableCount > 0`). Sau khi dọn thành công, `clearUnavailable()`
+gọi `revalidatePath("/", "layout")` → (a) banner unmount vì
+unavailableCount → 0; (b) khi giỏ rỗng, trang render `<CartEmpty>`
+thay cho `<CartLines>` (`src/app/cart/page.tsx`) — CartLines unmount
+nên mọi state cục bộ mất, dù đặt thông báo ở đâu trong CartLines.
+Đã thử đặt `<p role="status">` ngoài banner (vẫn trong CartLines) —
+probe lại vẫn KHÔNG hiện, chứng minh lớp (b).
+
+**Sửa (commit `ffaa316`, 1 file):** `onClear` không giữ `clearMsg`
+nữa; thành công thì dispatch toast chung —
+`window.dispatchEvent(new CustomEvent("shop:toast", { detail: {
+message: "Đã dọn ${res.removed} sản phẩm không còn bán khỏi giỏ.",
+durationMs: 5000 }}))`, thất bại dispatch cùng event với
+`tone: "error"`. Tái dùng `Toast` ở layout
+(`src/components/ui/Toast.tsx`, nghe `shop:toast`, render
+`[data-testid="shop-toast"]` `role="status"`, sống qua mọi lần đổi
+nội dung trang) — đúng pattern toast Hoàn tác khi xóa dòng đã dùng.
+
+**Chứng minh sau sửa:** probe `probe-verify-toast.mjs` PASS —
+toast text: "✓Đã dọn 1 sản phẩm không còn bán khỏi giỏ.✕", giỏ về 0
+dòng (`~/workspace/day23-verify-toast.log`). Unit sau sửa 579/579,
+lint 0/2, build OK (`/cart` không đổi 115 kB).
+
+**Bài học đứng:** thông báo xác nhận KHÔNG được giữ trong state của
+component trang — action nào làm trang đổi component (giỏ → CartEmpty)
+cũng xóa state đó. Xác nhận phải đi qua toast ở layout.
+
+### 15.5 Chẩn đoán 404 no-JS — xác nhận lại bằng curl
+
+GET `/khong-ton-tai-xyz` → HTTP 404, raw HTML có `<title>Không tìm
+thấy trang | Hoa Tươi Demo</title>` và text 404 nằm trong flight
+payload, nhưng **không có `<h1>` thật trong raw HTML** — nội dung nhìn
+thấy cần JS. Đúng chẩn đoán của đội build (hành vi Next 15
+`notFound()`, không phải hồi quy Ngày 23). Sửa đúng cần đổi routing →
+chờ Claude duyệt (mục Ngày 24, §12).
+
+### 15.6 VM bị thay lần 3 trong ngày (29/11 ~04:4x) — đã dựng lại
+
+Đang chạy lại probe toast thì VM bị thay: PostgreSQL + Chrome biến
+mất, server chết. Dựng lại: `apt-get update` kẹt 6+ phút ở mirror
+cogentco → **xóa cogentco khỏi `/etc/apt/sources.list.d/ubuntu.sources`,
+chỉ giữ azure.archive.ubuntu.com** (update còn 9 s); cài
+postgresql-16 (16.15) + Chrome 158; `pg_ctlcluster 16 main start`;
+`rebuild-flower-db.mjs` (CWD = repo) + `migrate deploy` + `db:seed` +
+`recreate-test-data.ts`; đặt lại `seo.allowIndexing=false` (seed/test
+đặt về true). **Quy tắc đứng mới: sau mỗi lần VM thay, kiểm tra
+`ubuntu.sources` còn cogentco không — nếu còn thì xóa trước khi
+`apt-get update`.**
+
+### 15.7 Trạng thái DB local cuối
+
+**21|3|3|0|4|25|0|0|0|0|0|0**
+(products|orders|pages|news|categories|settings|sessions|audit|
+ratelimit|totp|pending|carts), `seo.allowIndexing=false`. Đã dọn:
+4 giỏ + items của probe, 2 admin session, 2 audit row
+`category:3.isFeatured`, 27 rate-limit row (22 `lookup:ip:` + 2
+`order:ip:` + 3 `suggest:ip:`). Đơn trong DB đúng 3 fixture
+(QAFNN907ZY/0Z2DZBQNTJ/1N0PEZH0J7); đơn probe-C (AV112380SJ,
+13WZ7A1HCY) probe tự dọn.
+
+## 16. Push + live (điền sau khi push)
