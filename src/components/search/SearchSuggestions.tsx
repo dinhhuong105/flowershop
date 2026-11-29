@@ -8,7 +8,7 @@ import { formatVND } from "@/lib/format";
 
 // Gợi ý tìm kiếm khi gõ (mục 2.4 + 2.5 đặc tả Ngày 6). Chỉ tải khi
 // người dùng focus vào ô tìm lần đầu (dynamic import từ SearchBox).
-// Gắn listener vào ô nhập (được truyền qua inputRef): sau 200 ms
+// Gắn listener vào ô nhập (được truyền qua inputRef): sau 250 ms
 // không gõ thì gọi GET /api/search/suggest?q=, hủy yêu cầu cũ khi có
 // yêu cầu mới (AbortController), chỉ gọi khi có ≥ 2 ký tự.
 //
@@ -24,7 +24,6 @@ type Suggestion = {
   slug: string;
   categorySlug: string;
   price: number;
-  salePrice: number | null;
   image: string | null;
 };
 
@@ -102,7 +101,7 @@ export default function SearchSuggestions({
         setActive(-1);
         return;
       }
-      timerRef.current = window.setTimeout(() => fetchSuggestions(q), 200);
+      timerRef.current = window.setTimeout(() => fetchSuggestions(q), 250);
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -211,7 +210,7 @@ export default function SearchSuggestions({
                       {item.name}
                     </span>
                     <span className="mt-0.5 block text-sm font-bold text-green-800">
-                      {formatVND(item.salePrice ?? item.price)}
+                      {formatVND(item.price)}
                     </span>
                   </span>
                 </Link>

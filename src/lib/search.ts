@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { PAGE_SIZE } from "@/config/catalog";
+import { getDisplayPrice } from "@/lib/pricing";
 import type { ProductSummary } from "./queries";
 
 // Tìm kiếm không phân biệt dấu (mục 2 đặc tả Ngày 6).
@@ -141,12 +142,16 @@ export async function searchProducts(
 
 // Gợi ý tìm kiếm (mục 2.5): tối đa 5 sản phẩm, cùng quy tắc tìm và
 // xếp hạng ở 2.1. q ngắn hơn 2 ký tự hoặc rỗng → [].
+// Gợi ý tìm kiếm (Ngày 23 E): chỉ trả name, slug, price (giá hiển
+// thị — salePrice hợp lệ đã gộp vào price), image; giữ thêm
+// categorySlug vì UI điều hướng tới /<danh-mục>/<sp> (độ lệch ghi
+// rõ so với đặc tả: đặc tả chỉ liệt kê 4 trường, categorySlug là
+// bắt buộc để điều hướng, không phải dữ liệu nhạy cảm).
 export type SearchSuggestion = {
   name: string;
   slug: string;
   categorySlug: string;
   price: number;
-  salePrice: number | null;
   image: string | null;
 };
 
@@ -196,12 +201,13 @@ export async function searchSuggestions(q: string): Promise<SearchSuggestion[]> 
   if (words.length === 0) return [];
   if (q.trim().length < 2) return [];
   const { products } = await searchProducts(q, { page: 1 });
-  return products.slice(0, 5).map((p) => ({
+  // Tối đa 6 gợi ý (Ngày 23 E); price = giá hiển thị (salePrice hợp
+  // lệ gộp vào price, xem getDisplayPrice).
+  return products.slice(0, 6).map((p) => ({
     name: p.name,
     slug: p.slug,
     categorySlug: p.categorySlug,
-    price: p.price,
-    salePrice: p.salePrice,
+    price: getDisplayPrice(p).current,
     image: p.images[0] ?? null,
   }));
 }
