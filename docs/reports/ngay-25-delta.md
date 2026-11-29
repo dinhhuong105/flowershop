@@ -122,7 +122,7 @@ Diff từ v1 (`2216a93`): 28 file, +785/−186, không chứa `ci.yml`, không �
 
 - DB local sạch: **21 SP / 3 đơn / 4 danh mục**, `seo.allowIndexing=false`, `bank.enabled=false`. Mọi dữ liệu tạm đã xóa (16 danh mục `a1tmp-*`, SP tên dài, TEST-001 khôi phục `isFeatured=false`, phiên admin tạm, server :3001 + mật khẩu tạm + file CSV tải về).
 - Server standalone local đang chạy trên :3000 (build cuối cùng, gồm bản sửa `97649a3`). Live vẫn ở v1 (`d555627`, readiness 3/12) cho tới khi delta được đẩy.
-- **Xác minh độc lập của Pi Em xong 29/11 (xem §13):** 1 lỗi thật đã sửa (`97649a3`), battery PASS, probe A1 24/24, A2/A5/A6/B1 đạt. Sẵn sàng đẩy + kiểm live + tag v1.0-rc1.
+- **Xác minh độc lập của Pi Em xong 29/11 (xem §13):** 1 lỗi thật đã sửa (`97649a3`), battery PASS, probe A1 24/24, A2/A5/A6/B1 đạt. **Đã đẩy + kiểm live + tag v1.0-rc1 (xem §14).**
 - **Chờ Claude:** verdict delta + quyết §9 mục 2 (B3 `?q=`) và mục 6 (`/contact` có vào mục 14 không).
 - **Chờ Henry:** không có gì mới — các mục cũ vẫn giữ (token GitHub thiếu scope `workflow` → S0 ci.yml; 2FA trước khi bật lại chuyển khoản; dữ liệu thật khi có).
 
@@ -141,3 +141,28 @@ Pi Em tự chạy lại battery + tự viết probe CDP riêng (không dùng l�
 - **Lỗi probe của chính Pi Em (đã sửa, không phải lỗi app):** lần 1 đếm tổng danh mục sai (12 thay vì 16 = 4 thật + 12 tạm); bắt nhầm link `<a>` mang `title` thay vì `span.line-clamp-2`; đọc nhầm `[role="status"]` của trang ("Tìm thấy 3 đơn") thay vì trạng thái "Đã tải…" của hộp thoại. Cả 3 đã kiểm lại đúng và PASS.
 - **Sự cố hạ tầng giữa chừng:** VM bị thay lúc probe lần 2 — PostgreSQL + Chrome mất hẳn, probe dừng ở bước mint session. Đã cài lại postgresql-16 + Chrome 158, dựng lại DB (23 migration + seed 4 danh mục/20 SP + TEST-001/3 đơn + `allowIndexing=false`), đếm lại đúng baseline rồi chạy lại toàn bộ probe (lần 3). Code không đổi trong sự cố này.
 - **DB cuối sạch:** 21 SP / 3 đơn / 4 danh mục, `pitmp-*` = 0, TEST-001 `isFeatured=false`, `allowIndexing=false`; rate/audit do probe tạo đã xóa (lần 3: 4 rate + 5 audit); phiên admin tạm + server :3001 + mật khẩu tạm + CSV tải về đã xóa.
+
+## 14. Đẩy + kiểm chứng live (29/11/2026 ~22:07–22:14)
+
+### 14.1. Đẩy
+
+- Branch `delta-day25-push` từ remote `d555627`, cherry-pick 10 commit delta (26cdb9a…c403832); diff với local main = **chỉ `ci.yml`** (200 dòng, ở lại local-only vì token thiếu scope `workflow`). Đẩy `delta-day25-push:main` 22:07 → remote **`fa31dc7`**. Branch đã xóa.
+- Tag **`v1.0-rc1`** trên `fa31dc7`, đã đẩy lên remote.
+
+### 14.2. Kiểm chứng live (Pi Em, deploy delta)
+
+| Kiểm | Kết quả |
+|---|---|
+| Smoke live | **22/22 PASS** |
+| Go-live-check (F2) | **6/6 PASS** (INFO: chưa có og:image; noindex — đúng ý, lập chỉ mục TẮT) |
+| Quét bảo mật live | **24 PASS, 0 FAIL** |
+| TTFB live (trung vị, 5 lần) | `/` 0,77s; `/hoa-tuoi` 0,64s (ngưỡng 0,85s) |
+| Route xuất CSV, GET chưa đăng nhập | **401** |
+| robots.txt | `Disallow: /` (lập chỉ mục TẮT, đúng ý) |
+
+Kiểm trình duyệt live (cloud browser, chỉ đọc, 29/11 22:12–22:14):
+
+- Trang chủ: thanh điều hướng "Danh mục chính" hiện **4 danh mục trên cùng một hàng** ("Hoa tươi", "Giỏ trái cây", "Hộp trái cây", "Lan hồ điệp").
+- `/checkout`: **chỉ có COD, đã chọn sẵn** — nguyên văn "Thanh toán khi nhận hàng (COD) / Thanh toán bằng tiền mặt khi nhận hoa."; ghi chú email **có nguyên văn** "Để shop liên hệ về đơn hàng khi cần; không dùng để gửi quảng cáo."; toàn trang **không có** "chuyển khoản"/"QR"/"ngân hàng"/"bank". Không bấm nút đặt hàng.
+- `/admin/readiness`: **3/13 mục đã sẵn sàng**. Mục 14 (trang cố định) ở trạng thái **"Cần xem"** — "Chưa thay thế: /about, /faq, /policy — nội dung hiện tại là chữ cứng do agent viết, cần chủ shop xác nhận." Các mục còn lại giữ như v1: Hotline/Zalo/Địa chỉ Đạt, Vercel Blob Đạt, không còn dữ liệu thử Đạt; chuyển khoản TẮT (Chưa); 2FA chưa bật (Chưa); lập chỉ mục TẮT (Thông tin, không tính điểm).
+- Không đặt hàng, không đổi gì trên live.

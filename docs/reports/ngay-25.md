@@ -357,3 +357,54 @@ Ghi nhận là flake chưa rõ nguyên nhân, không sửa code theo nó.
   có test db).
 - Chữ thanh toán khi chuyển khoản BẬT trên live (bank OFF nên chưa áp
   dụng; câu COD-only hiện tại là đúng).
+
+## 17. Delta theo bản retry — đã xây, đã xác minh, đã đẩy live + tag v1.0-rc1 (29/11/2026)
+
+Bản retry (Claude gửi lại) thay v1 ở: A1 menu đo bằng JS + "Xem thêm ▾" (thay giới hạn 6 mục phía máy chủ), A2 sao Nổi bật (tô đặc khi bật + kẹp tên 2 dòng), A5 trung tính hóa câu hứa giờ giao + mục 14 trang Sẵn sàng, A6 mô phỏng lệch phiên bản (CDP), B1 giới hạn xuất 90 ngày / 5.000 hàng (thay 31 ngày / 2.000 hàng), B3 soát PII, C tài liệu, D đóng băng + tag v1.0-rc1. Chi tiết đầy đủ ở `docs/reports/ngay-25-delta.md` (§0–§14); dưới đây chỉ tóm tắt.
+
+### 17.1. Đã xây (10 commit local, nội dung)
+
+| Hash | Nội dung |
+|---|---|
+| `26cdb9a` | A1: menu đo bằng JS, mục tràn vào "Xem thêm ▾" |
+| `8c978b9` | A2: sao Nổi bật tô đặc khi bật (vàng đậm AA 4,85:1), nhãn kèm tên, kẹp tên SP 2 dòng |
+| `03a9338` | B1: giới hạn xuất đơn 90 ngày / 5.000 hàng |
+| `e5f0972` | A5: trung tính hóa câu hứa giờ giao (FAQ/About/Policy/USP/PDP) + mục 14 trang Sẵn sàng |
+| `35f6085` | C1+C2: hoàn thiện docs giới hạn đã biết + hướng dẫn quản trị/vận hành/go-live |
+| `a0cce21` | A6: detector nhận diện UnrecognizedActionError (E715) |
+| `8ab0153` | A1 fixup: thước đo không tràn ngang, đo theo content width, menu 1 hàng khi JS bật (CLS 0) |
+| `d50c456` | Báo cáo delta |
+| `97649a3` | A1 fix: bỏ guard focus 500ms ở MoreMenu (click chuột lần 1 bị nuốt — xác minh độc lập tìm ra) |
+| `c403832` | Báo cáo delta §13: xác minh độc lập của Pi Em + fix click chuột |
+
+Diff từ v1 (`2216a93`): 28 file code, +785/−186 (không tính file báo cáo), không chứa `ci.yml`, không đổi dependency. Mục E (load test), F (ghi chú nonce), B2 (thứ tự ưu tiên readiness) của v1 giữ nguyên như công việc thêm, không hoàn tác.
+
+### 17.2. Xác minh độc lập của Pi Em (tóm tắt — chi tiết ở báo cáo delta §13)
+
+- Battery 2 lần (sau bản sửa): **TẤT CẢ PASS** — unit **643/643**, test:db **209/209 ×3**, typecheck, lint, build, test-security.
+- A1 probe riêng **24/24** (16 danh mục, 1024/1280/1440, CLS 0–0,0006, axe 0, tắt JS đủ link). **1 lỗi thật tìm ra:** guard focus 500ms nuốt click chuột đầu tiên — đã sửa (`97649a3`), chạy lại battery + probe sau sửa.
+- A2: sao bật/tắt + lọc `featured=yes` → 1 / `no` → 21; tên 169 ký tự kẹp đúng 2 dòng (desktop + mobile).
+- A5: câu trung tính có thật ở `/faq`, `/about`, `/policy` + `product-copy.ts`; mục 14 `fixed-pages` có trong `readiness.ts` + unit test.
+- A6: chạy lại probe của đội trên build hiện tại — cả 2 biến thể `fetch404`/`mpa500` tải lại đúng 1 lần, không lặp.
+- B1: hộp thoại ghi "tối đa 90 ngày"; 91 ngày và sai mật khẩu đều bị chặn; CSV tải được, BOM UTF-8, 8 cột mặc định, 10 cột khi tick liên hệ.
+- B3 (soát code): no-store cho admin + tra cứu đơn; mục Low `?q=` chứa PII vẫn MỞ chờ Claude.
+- DB cuối sạch: 21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`. Giữa chừng VM bị thay (PostgreSQL + Chrome mất), đã dựng lại DB từ migration + seed rồi chạy lại toàn bộ probe; code không đổi.
+
+### 17.3. Đẩy + tag + kiểm chứng live (29/11 ~22:07–22:14)
+
+- Đẩy theo cách cũ (branch từ remote `d555627`, cherry-pick 10 commit, diff với local main chỉ `ci.yml`): remote **`fa31dc7`**. Tag **`v1.0-rc1`** trên `fa31dc7`, đã đẩy.
+- Live: smoke **22/22**, go-live-check **6/6**, quét bảo mật **24/24**, TTFB trung vị `/` 0,77s và `/hoa-tuoi` 0,64s (ngưỡng 0,85s), xuất CSV GET chưa đăng nhập **401**, robots `Disallow: /`.
+- Trình duyệt live (chỉ đọc): menu 4 mục một hàng; checkout chỉ COD, đã chọn sẵn, ghi chú email nguyên văn, không có "chuyển khoản"/"QR"/"ngân hàng"/"bank"; readiness **3/13**, mục 14 "Cần xem" (chờ chủ shop xác nhận /about, /faq, /policy). Không đặt hàng, không đổi gì trên live.
+- Live: https://flowershop-steel.vercel.app/
+
+### 17.4. Còn chờ Claude quyết (chuyển từ báo cáo delta §9)
+
+1. **B3 Low MỞ:** tìm kiếm admin dùng GET nên tên/SĐT khách lọt vào URL (`/admin/orders?q=090…`) — giữ thiết kế bookmark được hay chuyển sang POST?
+2. **A5:** `/contact` có tính vào mục 14 không (đặc tả chỉ nêu 3 trang)?
+3. B1: hộp thoại chỉ ghi giới hạn 90 ngày, không ghi 5.000 hàng (giới hạn nằm ở code + thông báo lỗi + unit test).
+4. B1: giới hạn >5.000 hàng chưa kiểm live với 5.001 đơn (chỉ test hằng + đường cắt ngắn).
+5. `npm audit` không chạy được trên VM (proxy chặn endpoint); không đổi dependency nên không có bề mặt tấn công mới.
+
+### 17.5. Sau Ngày 25 — chế độ chờ (D6)
+
+Không tính năng mới. Chỉ kiểm sức khỏe nhẹ: smoke live, `/api/health`, readiness chỉ đọc, security-scan-live; có bất thường mới báo, không thì một dòng "bình thường".
