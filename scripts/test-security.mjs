@@ -78,6 +78,12 @@ runStep("quét tĩnh", nodeBin, ["scripts/security-scan.mjs"]);
 // DATABASE_URL trỏ localhost; script tự bỏ qua trên remote.
 runStep("kiểm migrate diff", npxBin, ["tsx", "scripts/check-migrate-diff.ts"]);
 
+// 2c. Đặt lại indexing TẮT (Ngày 24 F): test:db gieo lại hạt giống
+// với mặc định allowIndexing=true → <head> mất thẻ robots noindex
+// và test:head FAIL giả. Chỉ chạm DB localhost; script tự bỏ qua
+// trên remote. Chạy TRƯỚC khi khởi động server (server cache cài đặt).
+runStep("đặt lại indexing TẮT", npxBin, ["tsx", "scripts/reset-allow-indexing-off.ts"]);
+
 // 3. Server standalone + kiểm động.
 const alreadyUp = await serverUp();
 let startedByUs = false;

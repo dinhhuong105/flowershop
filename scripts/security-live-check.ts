@@ -134,6 +134,11 @@ async function main() {
 
   // Xuất CSV (Ngày 24 C): 401 khi chưa đăng nhập; 200 + attachment +
   // no-store + BOM khi đã đăng nhập; 10 lần/giờ (cùng IP).
+  // Dọn lượt xuất còn sót từ lần kiểm/probe trước trong cùng 1 giờ —
+  // ca 10 lần/giờ đo từ 0; ngược lại lần kiểm trước làm lần này FAIL
+  // giả (Ngày 24 F: probe admin v1 xuất 2 lần lúc ~07:0x UTC, verify
+  // chạy live-check lúc ~08:09 UTC vẫn trong cửa sổ 60 phút).
+  await db.rateLimitEvent.deleteMany({ where: { key: { startsWith: "export:ip:" } } });
   await check("xuất CSV: chưa đăng nhập → 401, không dữ liệu", async () => {
     for (const p of ["/admin/orders/export", "/admin/products/export"]) {
       const r = await fetchNoRedirect(`${BASE}${p}`);

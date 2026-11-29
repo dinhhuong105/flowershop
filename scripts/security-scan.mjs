@@ -77,6 +77,12 @@ const API_PUBLIC = new Set([
 ]);
 const API_LOGIN = "src/app/api/admin/login/route.ts"; // tạo phiên — KHÔNG gọi requireAdmin
 const API_TOTP_VERIFY = "src/app/api/admin/totp-verify/route.ts"; // đổi phiên chờ xác minh thành phiên đầy đủ — KHÔNG gọi requireAdmin (Ngày 19 Phần C)
+// Route xuất CSV dùng authorizeExportDownload() (gọi requireAdmin()
+// bên trong, src/lib/admin/export.ts) thay vì gọi trực tiếp — kiểm
+// tra helper thật sự gọi requireAdmin, để ngoại lệ không trôi lặng.
+const exportHelperCallsRequireAdmin = /await\s+requireAdmin\s*\(\)/.test(
+  readFileSync(path.join(ROOT, "src/lib/admin/export.ts"), "utf8"),
+);
 const apiRoutes = listFiles(path.join(ROOT, "src/app"), ["route.ts"]);
 for (const f of apiRoutes) {
   const r = rel(f);
@@ -89,6 +95,9 @@ for (const f of apiRoutes) {
   } else if (r === API_TOTP_VERIFY) {
     if (/await\s+requireAdmin\s*\(\)/.test(src)) fail(`route totp-verify không được gọi requireAdmin: ${r}`);
     else ok(`route đổi phiên chờ xác minh (ngoại lệ): ${r}`);
+  } else if (/authorizeExportDownload\s*\(/.test(src)) {
+    if (exportHelperCallsRequireAdmin) ok(`route admin qua authorizeExportDownload(): ${r}`);
+    else fail(`route xuất không còn gọi requireAdmin() qua authorizeExportDownload: ${r}`);
   } else if (/await\s+requireAdmin\s*\(\)/.test(src)) {
     ok(`route admin gọi requireAdmin(): ${r}`);
   } else {
