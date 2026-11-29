@@ -138,6 +138,7 @@ check "Tiền tố /trang/ đã bỏ" "/trang/gioi-thieu" "404"
 check "Trang tĩnh (chưa đăng nhập)" "/admin/pages" "307" "location-login"
 check "Cài đặt SEO (chưa đăng nhập)" "/admin/settings/seo" "307" "location-login"
 check "Nhật ký hoạt động (chưa đăng nhập)" "/admin/activity" "307" "location-login"
+check "Sức khỏe DB (/api/health)" "/api/health" "200" "contains:\"ok\":true"
 check_sitemap_pages "Sitemap (số trang đã xuất bản)"
 
 

@@ -1,0 +1,232 @@
+// Test thuần cho evaluateReadiness (Ngày 24 v2-C): đầu vào giả → kết quả.
+// Không chạm DB. Mỗi bộ kiểm có ít nhất một ca pass/fail/warn.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  evaluateReadiness,
+  type ReadinessInput,
+} from "./readiness";
+
+function baseInput(overrides: Partial<ReadinessInput> = {}): ReadinessInput {
+  return {
+    siteName: "Hoa Tươi Demo",
+    hotline: "",
+    zalo: "",
+    address: "",
+    logo: "",
+    favicon: "",
+    bankCode: "",
+    accountNumber: "",
+    accountName: "",
+    bankEnabled: false,
+    totpEnabled: false,
+    totpKeyAvailable: false,
+    storageKind: "unconfigured",
+    zones: [
+      { fee: 25000, isActive: true },
+      { fee: 35000, isActive: true },
+      { fee: 50000, isActive: true },
+      { fee: 70000, isActive: true },
+    ],
+    productOnSale: 0,
+    productPlaceholder: 0,
+    productNoDescription: 0,
+    productPending: 0,
+    policyPages: [
+      { slug: "chinh-sach-giao-hang-thanh-toan", isPublished: false },
+      { slug: "chinh-sach-doi-tra", isPublished: false },
+      { slug: "gioi-thieu", isPublished: false },
+    ],
+    defaultDescription: "Hoa tươi, lan hồ điệp và giỏ quà trái cây giao tận nơi.",
+    defaultOgImage: "",
+    titleTemplate: "%s | {siteName}",
+    siteHost: "localhost:3000",
+    allowIndexing: false,
+    testData: { products: 0, categories: 0, pages: 0, orders: 0, examples: [] },
+    ...overrides,
+  };
+}
+
+function readyInput(overrides: Partial<ReadinessInput> = {}): ReadinessInput {
+  return baseInput({
+    siteName: "Hoa Tươi Thật",
+    hotline: "0901234567",
+    zalo: "0901234567",
+    address: "123 Đường Hoa, Quận 1",
+    logo: "/uploads/logo.png",
+    favicon: "/uploads/favicon.png",
+    bankCode: "970416",
+    accountNumber: "1234567890",
+    accountName: "NGUYEN VAN A",
+    bankEnabled: true,
+    totpEnabled: true,
+    totpKeyAvailable: true,
+    storageKind: "blob",
+    zones: [
+      { fee: 30000, isActive: true },
+      { fee: 45000, isActive: true },
+    ],
+    productOnSale: 12,
+    productPlaceholder: 0,
+    productNoDescription: 0,
+    productPending: 0,
+    policyPages: [
+      { slug: "chinh-sach-giao-hang-thanh-toan", isPublished: true },
+      { slug: "chinh-sach-doi-tra", isPublished: true },
+      { slug: "gioi-thieu", isPublished: true },
+    ],
+    defaultDescription: "Shop hoa tươi giao tận nơi trong ngày.",
+    defaultOgImage: "/uploads/og.jpg",
+    titleTemplate: "%s – Hoa Tươi Thật",
+    siteHost: "hoatuoithat.vn",
+    allowIndexing: true,
+    testData: { products: 0, categories: 0, pages: 0, orders: 0, examples: [] },
+    ...overrides,
+  });
+}
+
+const statusOf = (input: ReadinessInput, id: string) =>
+  evaluateReadiness(input).checks.find((c) => c.id === id)?.status;
+
+describe("evaluateReadiness (Ngày 24 v2-C)", () => {
+  it("đầu vào sẵn sàng hết → 12/12 (mục lập chỉ mục trung tính, không tính)", () => {
+    const r = evaluateReadiness(readyInput());
+    assert.equal(r.totalCount, 12);
+    assert.equal(r.readyCount, 12);
+    assert.deepEqual(r.priorities, []);
+    assert.equal(statusOf(readyInput(), "indexing"), "info");
+  });
+
+  it("đầu vào mặc định → chỉ dữ liệu thử đạt (1/12), ưu tiên liệt kê mục Chưa trước", () => {
+    const r = evaluateReadiness(baseInput());
+    assert.equal(r.totalCount, 12);
+    assert.equal(r.readyCount, 1);
+    assert.equal(statusOf(baseInput(), "test-data"), "pass");
+    assert.equal(statusOf(baseInput(), "site-name"), "fail");
+    assert.equal(statusOf(baseInput(), "contact"), "fail");
+    assert.equal(statusOf(baseInput(), "logo-favicon"), "fail");
+    assert.equal(statusOf(baseInput(), "bank"), "fail");
+    assert.equal(statusOf(baseInput(), "totp"), "fail");
+    assert.equal(statusOf(baseInput(), "storage"), "fail");
+    assert.equal(statusOf(baseInput(), "zones"), "warn");
+    assert.equal(statusOf(baseInput(), "products"), "fail");
+    assert.equal(statusOf(baseInput(), "policy-pages"), "fail");
+    assert.equal(statusOf(baseInput(), "seo"), "fail");
+    assert.equal(statusOf(baseInput(), "domain"), "warn");
+    assert.equal(statusOf(baseInput(), "indexing"), "info");
+    // Ưu tiên: mục fail trước (theo thứ tự mục), rồi warn.
+    assert.equal(r.priorities[0], "Đặt tên shop thật");
+    assert.ok(r.priorities.indexOf("Nhập khu vực và phí giao hàng thật") > r.priorities.indexOf("Đặt tên shop thật"));
+  });
+
+  it("ngân hàng: chưa cấu hình → fail; đã cấu hình chưa bật → fail; bật nhưng chưa 2FA → warn; đủ → pass", () => {
+    assert.equal(statusOf(baseInput({ bankCode: "970416", accountNumber: "1", accountName: "A" }), "bank"), "fail");
+    assert.equal(
+      statusOf(baseInput({ bankCode: "970416", accountNumber: "1", accountName: "A", bankEnabled: true }), "bank"),
+      "warn",
+    );
+    assert.equal(
+      statusOf(
+        baseInput({ bankCode: "970416", accountNumber: "1", accountName: "A", bankEnabled: true, totpEnabled: true, totpKeyAvailable: true }),
+        "bank",
+      ),
+      "pass",
+    );
+  });
+
+  it("2FA: bật nhưng khóa không dùng được → fail (không được tính là pass)", () => {
+    assert.equal(
+      statusOf(baseInput({ totpEnabled: true, totpKeyAvailable: false }), "totp"),
+      "fail",
+    );
+    assert.equal(
+      statusOf(baseInput({ totpEnabled: true, totpKeyAvailable: true }), "totp"),
+      "pass",
+    );
+  });
+
+  it("logo/favicon: chỉ một cái → warn; đủ hai → pass", () => {
+    assert.equal(statusOf(baseInput({ logo: "/uploads/logo.png" }), "logo-favicon"), "warn");
+    assert.equal(
+      statusOf(baseInput({ logo: "/uploads/logo.png", favicon: "/uploads/favicon.png" }), "logo-favicon"),
+      "pass",
+    );
+  });
+
+  it("khu vực: không khu vực nào bật → fail; phí khác bộ mẫu → pass", () => {
+    assert.equal(
+      statusOf(baseInput({ zones: [{ fee: 25000, isActive: false }] }), "zones"),
+      "fail",
+    );
+    assert.equal(
+      statusOf(baseInput({ zones: [{ fee: 30000, isActive: true }] }), "zones"),
+      "pass",
+    );
+  });
+
+  it("sản phẩm: chưa có SP bán → fail; có SP bán nhưng còn ảnh mẫu → warn; sạch → pass", () => {
+    assert.equal(statusOf(baseInput({ productOnSale: 5, productPlaceholder: 2 }), "products"), "warn");
+    assert.equal(statusOf(baseInput({ productOnSale: 5, productPending: 1 }), "products"), "warn");
+    assert.equal(statusOf(baseInput({ productOnSale: 5 }), "products"), "pass");
+  });
+
+  it("trang chính sách: 2/3 → warn và nêu tên trang thiếu; 3/3 → pass", () => {
+    const two = baseInput({
+      policyPages: [
+        { slug: "chinh-sach-giao-hang-thanh-toan", isPublished: true },
+        { slug: "chinh-sach-doi-tra", isPublished: true },
+        { slug: "gioi-thieu", isPublished: false },
+      ],
+    });
+    assert.equal(statusOf(two, "policy-pages"), "warn");
+    assert.ok(
+      evaluateReadiness(two).checks.find((c) => c.id === "policy-pages")?.detail.includes("Giới thiệu"),
+    );
+  });
+
+  it("SEO: đổi 1/3 → warn; đổi đủ 3 → pass", () => {
+    assert.equal(statusOf(baseInput({ defaultOgImage: "/uploads/og.jpg" }), "seo"), "warn");
+    assert.equal(
+      statusOf(
+        baseInput({
+          defaultDescription: "Mô tả thật.",
+          defaultOgImage: "/uploads/og.jpg",
+          titleTemplate: "%s – Shop Thật",
+        }),
+        "seo",
+      ),
+      "pass",
+    );
+  });
+
+  it("tên miền: vercel.app/localhost → warn và chỉ hiện host; tên miền riêng → pass", () => {
+    assert.equal(statusOf(baseInput({ siteHost: "flowershop-steel.vercel.app" }), "domain"), "warn");
+    assert.equal(statusOf(baseInput({ siteHost: "hoatuoithat.vn" }), "domain"), "pass");
+  });
+
+  it("dữ liệu thử: có sót → fail và nêu số lượng + ví dụ; không sót → pass", () => {
+    const dirty = baseInput({
+      testData: { products: 2, categories: 0, pages: 1, orders: 1, examples: ["Bó Hoa Mẫu Hồng"] },
+    });
+    assert.equal(statusOf(dirty, "test-data"), "fail");
+    const detail = evaluateReadiness(dirty).checks.find((c) => c.id === "test-data")?.detail ?? "";
+    assert.ok(detail.includes("Sản phẩm: 2"));
+    assert.ok(detail.includes("Đơn hàng: 1"));
+    assert.ok(detail.includes("Bó Hoa Mẫu Hồng"));
+  });
+
+  it("KHÔNG lộ bí mật: báo cáo không chứa số tài khoản, mã ngân hàng hay token", () => {
+    const r = evaluateReadiness(
+      readyInput({ accountNumber: "999988887777", bankCode: "970499" }),
+    );
+    const text = JSON.stringify(r);
+    assert.ok(!text.includes("999988887777"), "số tài khoản không được xuất hiện");
+    assert.ok(!text.includes("970499"), "mã ngân hàng không được xuất hiện");
+  });
+
+  it("ưu tiên không trùng lặp nhãn sửa", () => {
+    const r = evaluateReadiness(baseInput());
+    assert.equal(new Set(r.priorities).size, r.priorities.length);
+  });
+});

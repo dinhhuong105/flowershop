@@ -70,7 +70,7 @@ else fail("layout admin không gọi requireAdmin()");
 
 // Route handler API: ngoại lệ công khai tường minh.
 const API_PUBLIC = new Set([
-  "src/app/api/health/route.ts", // chỉ trả {status:"ok"} sau SELECT 1
+  "src/app/api/health/route.ts", // chỉ trả {"ok":true} sau SELECT 1, 503 khi DB lỗi (Ngày 24 D1)
   "src/app/api/quick-view/route.ts", // dữ liệu sản phẩm công khai
   "src/app/api/search/suggest/route.ts", // gợi ý tìm kiếm công khai
   "src/app/uploads/[name]/route.ts", // ảnh sản phẩm công khai (tên do server sinh)

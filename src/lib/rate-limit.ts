@@ -189,7 +189,7 @@ export async function checkRateLimitFailOpen(opts: {
     return { ...(await checkRateLimit(opts)), counterUnavailable: false };
   } catch (error) {
     console.error(
-      "[rate-limit] Bộ đếm DB lỗi, MỞ (fail-open, chỉ tìm kiếm công khai):",
+      "[rate-limit] Bộ đếm DB lỗi, MỞ (fail-open, chỉ route công khai):",
       error instanceof Error ? error.message : error,
     );
     return rateLimitUnavailableFallback({

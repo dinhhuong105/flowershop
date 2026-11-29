@@ -74,6 +74,8 @@ check "X-Frame-Options: DENY trên /login" test "$(header_value /login x-frame-o
 echo "S1 — chưa đăng nhập:"
 check "/admin → 307/401/403" bash -c 'c=$(curl -s -o /dev/null -w "%{http_code}" "$0/admin"); [ "$c" = 307 ] || [ "$c" = 401 ] || [ "$c" = 403 ]' "$BASE"
 check "/admin/products → 307/401/403" bash -c 'c=$(curl -s -o /dev/null -w "%{http_code}" "$0/admin/products"); [ "$c" = 307 ] || [ "$c" = 401 ] || [ "$c" = 403 ]' "$BASE"
+check "/admin/readiness → 307/401/403 (Ngày 24 v2-C)" bash -c 'c=$(curl -s -o /dev/null -w "%{http_code}" "$0/admin/readiness"); [ "$c" = 307 ] || [ "$c" = 401 ] || [ "$c" = 403 ]' "$BASE"
+check "/admin/readiness trả no-store (Ngày 24 v2-C)" grep -qi "no-store" <<<"$(header_value /admin/readiness cache-control)"
 check "/admin trả no-store" grep -qi "no-store" <<<"$(header_value /admin cache-control)"
 check "/login trả no-store" grep -qi "no-store" <<<"$(header_value /login cache-control)"
 check "/order/KHONGTONTAI → 404 (không phân biệt)" test "$(status_of /order/KHONGTONTAI)" = "404"

@@ -335,6 +335,52 @@ Lưu ý:
    điểm snapshot (đơn mới, sửa giá, cài đặt mới) — ghi lại những gì
    sẽ mất trước khi khôi phục, và nhập lại tay sau đó nếu cần.
 
+### 5.4. Tạo nhánh snapshot Neon + kiểm tra + những gì KHÔNG nằm trong sao lưu (Ngày 24 D3)
+
+**Tạo bản chụp trước mỗi thay đổi lớn** (nhập/xóa dữ liệu hàng loạt,
+đổi ngân hàng, dọn dữ liệu test, trước khi mở bán thật):
+
+1. Mở Neon Console (https://console.neon.tech) → project
+   `flowershop-db` → **Branches** → **Create Branch**.
+2. Đặt tên theo ngày, ví dụ `snapshot-2026-11-29-truoc-khi-mo-ban`
+   (không đặt tên trùng nhánh cũ). Ở mục **Parent branch** chọn
+   `main` (nhánh production). Để nguyên các tùy chọn còn lại → tạo.
+3. Nhánh mới **không bao giờ hết hạn** (Neon giữ tới khi xóa tay) —
+   ghi tên nhánh + ngày giờ tạo vào sổ vận hành.
+
+**Kiểm tra bản chụp có dữ liệu thật không** (đừng tin tên nhánh):
+
+1. Trong Neon Console, mở nhánh vừa tạo → **Connection Details**,
+   copy chuỗi kết nối (chỉ dùng để đọc).
+2. Kết nối bằng công cụ SQL (psql hoặc SQL Editor của Neon) rồi chạy:
+   `SELECT (SELECT count(*) FROM products) AS san_pham, (SELECT
+   count(*) FROM orders) AS don_hang, (SELECT count(*) FROM
+   categories) AS danh_muc;`
+3. Đối chiếu với số liệu production lúc chụp (sản phẩm, đơn hàng,
+   danh mục phải khớp, sai lệch quá 1–2 là có vấn đề — kiểm tra lại
+   xem có chọn nhầm nhánh cha không).
+
+**Những gì KHÔNG nằm trong bản sao lưu cơ sở dữ liệu:**
+
+- **Ảnh trên Vercel Blob KHÔNG nằm trong snapshot Neon.** Snapshot
+  chỉ lưu bảng dữ liệu (sản phẩm, đơn, cài đặt, trang, tin tức) —
+  còn file ảnh vẫn nằm trong Blob store. Khôi phục DB không làm mất
+  ảnh (ảnh vẫn ở Blob, đường dẫn trong DB vẫn trỏ đúng), nhưng nếu
+  **xóa nhầm ảnh trong Blob thì snapshot DB không cứu được** —
+  đừng xóa ảnh trong Blob khi chưa chắc chắn.
+- Ngược lại, nếu xóa nhầm dữ liệu trong DB mà ảnh còn nguyên trong
+  Blob, khôi phục từ snapshot sẽ trả lại đúng đường dẫn ảnh cũ.
+
+**Danh sách việc làm trước khi chạy thật (mở bán):**
+
+1. Tạo một nhánh snapshot Neon mới ngay trước giờ mở bán (theo các
+   bước trên), kiểm tra số liệu khớp.
+2. Mở trang **Cài đặt → Sẵn sàng chạy thật** trong admin, làm hết
+   các mục còn thiếu (đặc biệt: dọn dữ liệu thử, bật 2FA, bật chuyển
+   khoản sau khi bật 2FA).
+3. Chạy checklist chạy thật `docs/go-live-checklist.md` từ đầu tới
+   cuối, không bỏ bước.
+
 ### 5.5. Lùi code về bản trước (Vercel Instant Rollback)
 
 Khi bản deploy mới (Ngày 17) gây lỗi trên live mà chưa rõ nguyên
@@ -381,5 +427,33 @@ hai script này trỏ vào DB production** — chúng tự từ chối khi
 | Ảnh tải lên bị từ chối | Kiểm: đúng JPEG/PNG/WebP không (không nhận SVG), ≤ 2 MB (logo ≤ 1 MB, favicon ≤ 256 KB), mỗi chiều ≤ 6000 px, tên file không chứa `../`. Ảnh chụp từ điện thoại thường quá lớn — nén/xoay ảnh trước khi tải. |
 | Đổi cài đặt mà ngoài shop chưa thấy | Tải lại trang (F5). Nếu vẫn chưa thấy, kiểm tra xem mình có đang xem đúng shop (local hay production) không; cài đặt lưu xong là revalidate ngay, không cần deploy. |
 | Trang báo lỗi 500 | Chụp màn hình + ghi lại đang làm gì, lúc nào; thử tải lại. **Hiện chưa có cảnh báo 500 tự động** (không có dịch vụ cảnh báo) nên lỗi chỉ phát hiện khi có người báo hoặc tự kiểm tra. Kiểm tra bằng `bash scripts/smoke-live.sh <link-shop>`; lỗi lặp lại thì báo lại cho người phụ trách kỹ thuật kèm ảnh chụp. |
+| Shop chậm hoặc báo lỗi 500 (Ngày 24 D4) | 1) Mở trang kiểm tra sức khỏe `https://flowershop-steel.vercel.app/api/health` — trả `{"ok":true}` là DB còn chạy được; trả 503 là DB đang lỗi. 2) Mở Vercel Dashboard → Deployments → deployment đang chạy → **Runtime Logs** xem lỗi gần nhất. 3) Nếu lỗi bắt đầu từ bản deploy mới nhất: lùi code bằng **Instant Rollback** (xem mục 5.5). 4) Vẫn lỗi thì báo lại cho người phụ trách kỹ thuật kèm ảnh chụp trang health và dòng log lỗi. |
+| Nghi lộ bí mật — token, mật khẩu, khóa, mã QR ngân hàng lọt ra ngoài (Ngày 24 D4) | Làm ngay, theo thứ tự: 1) **Thu hồi** thứ đã lộ (GitHub: vào Settings → Developer settings → Tokens → Revoke; Vercel: xóa biến môi trường cũ rồi tạo lại; ngân hàng: báo ngân hàng khóa/đổi nếu lộ số tài khoản kèm thông tin khác). 2) **Đổi mật khẩu** admin và mọi tài khoản dùng chung mật khẩu đó. 3) **Đặt lại khóa** liên quan (`AUTH_ENCRYPTION_KEY` mới — 2FA cũ sẽ không xác minh được nữa, phải bật lại 2FA từ đầu theo mục 3.1). 4) Kiểm tra Nhật ký hoạt động xem có thay đổi lạ không (mục dưới). |
+| Nghi bị truy cập trái phép (Ngày 24 D4) | 1) Vào **Nhật ký hoạt động** (`/admin/activity`), lọc khu vực Bảo mật/Đơn hàng/Cài đặt, xem có thay đổi nào mình không làm không (đổi giá, đổi ngân hàng, đổi trạng thái đơn). 2) **Đăng xuất mọi phiên**: vào **Cài đặt → Bảo mật** (hoặc nhờ người phụ trách kỹ thuật) đăng xuất tất cả phiên admin đang mở. 3) Đổi mật khẩu admin ngay, **bật 2FA** nếu chưa bật. 4) Nếu phát hiện đơn hàng/cài đặt đã bị sửa: khôi phục từ snapshot Neon gần nhất trước thời điểm lạ (mục 5.3–5.4). |
 | Trang chủ/danh mục trắng tinh hoặc thiếu ảnh | Kiểm tra ảnh sản phẩm còn không (đổi adapter Blob/đĩa có thể làm mất ảnh cũ nếu URL đổi); kiểm tra cài đặt tên shop/logo còn không. |
 | Muốn xóa dữ liệu test khỏi production | Chỉ dùng `scripts/clean-production.ts`, theo đúng mục 5.2 — bắt buộc có snapshot trước. Không xóa tay trong DB production. |
+
+## 7. Giám sát tự động bằng UptimeRobot và trang `/api/health` (Ngày 24 D1)
+
+Trang `https://flowershop-steel.vercel.app/api/health` trả
+`{"ok":true}` khi cơ sở dữ liệu trả lời được, trả 503 khi không.
+Trang này không lộ phiên bản, tên DB hay chi tiết lỗi — an toàn để
+gắn dịch vụ giám sát miễn phí bên ngoài. Agent không tạo tài khoản
+giám sát thay Henry; các bước dưới đây Henry tự làm một lần:
+
+1. Tạo tài khoản miễn phí tại https://uptimerobot.com (gói Free cho
+   50 monitor, kiểm tra mỗi 5 phút là đủ).
+2. **Add New Monitor** → Monitor Type: **Keyword** (không dùng
+   HTTP(s) thường, vì trang health luôn trả 200 khi DB tốt và 503
+   khi DB lỗi — monitor Keyword kiểm tra nội dung mới phân biệt
+   được).
+3. **Friendly Name:** `Hoa Tươi Demo — DB` (tên tùy ý).
+4. **URL:** `https://flowershop-steel.vercel.app/api/health`.
+5. **Keyword:** `ok` (chọn **Keyword Exists** — báo động khi nội
+   dung không còn chữ `ok`, tức DB lỗi).
+6. **Monitoring Interval:** 5 phút. **Alert Contacts:** thêm email
+   của Henry để nhận cảnh báo khi shop lỗi.
+7. Kiểm tra: sau khi tạo, monitor phải hiện **Up**. Thử đổi Keyword
+   thành một chữ không có trong trang (ví dụ `zzz-khong-co`) rồi
+   đợi 5 phút — phải nhận được cảnh báo — rồi đổi lại `ok`.
+   (Không cần làm shop lỗi thật để thử.)
