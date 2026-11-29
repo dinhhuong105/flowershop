@@ -7,14 +7,18 @@ export default function ProductAdvice({
   name,
   categorySlug,
   shopName,
+  bankEnabled,
 }: {
   name: string;
   categorySlug: string;
   shopName: string;
+  // Ngày 25 D1: bước thanh toán chỉ nhắc chuyển khoản khi ngân hàng
+  // đã cấu hình và bật (PDP truyền từ cài đặt).
+  bankEnabled: boolean;
 }) {
   const intro = productAdvice.intro(name, shopName);
   const categoryNote = productAdvice.byCategory[categorySlug];
-  const steps = productAdvice.orderSteps(name, shopName);
+  const steps = productAdvice.orderSteps(name, shopName, bankEnabled);
   return (
     <section aria-labelledby="tu-van-chon" className="mt-10">
       <h2 id="tu-van-chon" className="text-2xl text-ink sm:text-3xl">

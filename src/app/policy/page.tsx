@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { redirectIfReplaced } from "@/lib/legacy-redirect";
+import { getSettings } from "@/lib/settings-cache";
+import { isBankConfiguredFromSettings } from "@/lib/bank";
+import { policyPaymentText } from "@/lib/payment-copy";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -22,6 +25,10 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 // không bịa cam kết hay con số.
 export default async function PolicyPage({ searchParams }: Props) {
   await redirectIfReplaced("/policy", await searchParams);
+  // Ngày 25 D2: chỉ câu về phương thức thanh toán theo cài đặt ngân
+  // hàng (như D1) — các cam kết khác (đổi trả "Đang cập nhật"...) giữ
+  // nguyên, không tự đổi.
+  const bankEnabled = isBankConfiguredFromSettings(await getSettings());
   return (
     <div className="shell pb-12 pt-6">
       <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
@@ -40,11 +47,7 @@ export default async function PolicyPage({ searchParams }: Props) {
 
         <section aria-label="Thanh toán">
           <h2 className="font-display text-2xl font-semibold text-ink">Thanh toán</h2>
-          <p className="mt-3">
-            Shop nhận thanh toán khi nhận hàng (COD) và chuyển khoản ngân
-            hàng. Khi chọn chuyển khoản, trang đơn hàng hiển thị mã QR và
-            nội dung chuyển khoản để bạn đối chiếu.
-          </p>
+          <p className="mt-3">{policyPaymentText(bankEnabled)}</p>
         </section>
 
         <section aria-label="Đổi trả">

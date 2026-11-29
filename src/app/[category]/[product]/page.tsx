@@ -5,6 +5,7 @@ import { getProduct, getRelated } from "@/lib/product";
 import { getDisplayPrice } from "@/lib/pricing";
 import { siteConfig, telHref } from "@/config/site";
 import { getSettings } from "@/lib/settings-cache";
+import { isBankConfiguredFromSettings } from "@/lib/bank";
 import { escapeJsonForScript } from "@/lib/security-headers";
 import { productBreadcrumbJsonLd, productJsonLd } from "@/lib/product-jsonld";
 import { getDeliveryPolicyPage, getMinActiveShippingFee } from "@/lib/delivery-info";
@@ -217,7 +218,12 @@ export default async function ProductPage({ params }: Props) {
         </div>
 
         <CommitmentBlock shopName={settings.siteName} />
-        <ProductAdvice name={p.name} categorySlug={p.categorySlug} shopName={settings.siteName} />
+        <ProductAdvice
+          name={p.name}
+          categorySlug={p.categorySlug}
+          shopName={settings.siteName}
+          bankEnabled={isBankConfiguredFromSettings(settings)}
+        />
         <ProductFaq categorySlug={p.categorySlug} categoryName={p.categoryName} />
         <RelatedProducts products={related} />
 

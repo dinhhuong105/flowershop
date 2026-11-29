@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Accordion from "@/components/ui/Accordion";
 import { redirectIfReplaced } from "@/lib/legacy-redirect";
+import { getSettings } from "@/lib/settings-cache";
+import { isBankConfiguredFromSettings } from "@/lib/bank";
+import { faqPaymentAnswer } from "@/lib/payment-copy";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -60,6 +63,14 @@ const ITEMS = [
 
 export default async function FaqPage({ searchParams }: Props) {
   await redirectIfReplaced("/faq", await searchParams);
+  // Ngày 25 D1: câu trả lời về thanh toán phụ thuộc cài đặt ngân hàng
+  // — chuyển khoản chỉ được nhắc khi đã cấu hình và bật.
+  const bankEnabled = isBankConfiguredFromSettings(await getSettings());
+  const items = ITEMS.map((item) =>
+    item.title === "Tôi có thể thanh toán bằng cách nào?"
+      ? { ...item, content: faqPaymentAnswer(bankEnabled) }
+      : item,
+  );
   return (
     <div className="shell pb-12 pt-6">
       <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
@@ -71,7 +82,7 @@ export default async function FaqPage({ searchParams }: Props) {
         tin chính thức.
       </p>
       <div className="mt-8 max-w-3xl">
-        <Accordion items={ITEMS} />
+        <Accordion items={items} />
       </div>
     </div>
   );

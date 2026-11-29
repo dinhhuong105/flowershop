@@ -1,4 +1,5 @@
 // Nội dung chữ cho trang chi tiết sản phẩm (mục 5.2 đặc tả Ngày 4).
+import { orderStepPaymentText } from "@/lib/payment-copy";
 // NHÁP — do Muse tự viết theo những gì shop thực sự làm được (không nhắc
 // đăng nhập Zalo, tích điểm hay tính năng chưa có). CHỜ HENRY DUYỆT trước
 // khi coi là nội dung chính thức; xem báo cáo Ngày 4.
@@ -34,10 +35,11 @@ export const productAdvice = {
     `giờ bắt đầu để kiểm tra lịch làm hoa cho kịp.`,
 
   // Khối "Đặt {tên} tại {tên shop}": các bước đúng với quy trình hiện có.
-  orderSteps: (name: string, shop: string) => [
+  // Bước thanh toán phụ thuộc cài đặt ngân hàng (Ngày 25 D1).
+  orderSteps: (name: string, shop: string, bankEnabled: boolean) => [
     `Chọn đúng mẫu ${name}, kiểm tra giá và số lượng trên trang.`,
     `Nhập thông tin người nhận, ngày giờ giao và lời nhắn trên thiệp.`,
-    `Thanh toán khi nhận hàng (COD) hoặc chuyển khoản, không cần đăng nhập hay tạo tài khoản.`,
+    orderStepPaymentText(bankEnabled),
     `${shop} xác nhận đơn rồi mới làm hoa và giao đúng hẹn.`,
   ],
 };
