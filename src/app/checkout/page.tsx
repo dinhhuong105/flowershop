@@ -63,6 +63,23 @@ export default async function CheckoutPage() {
       <div className="shell pb-12 pt-6">
         <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">Thanh toán</h1>
         <Steps current={1} />
+        {cart.items.some((i) => i.unavailable) ? (
+          <div
+            role="alert"
+            data-testid="checkout-unavailable-banner"
+            className="mt-6 rounded-[3px] border border-gold-300 bg-white p-4"
+          >
+            <p className="text-sm font-semibold text-ink">
+              Giỏ hàng có {cart.items.filter((i) => i.unavailable).length} sản phẩm hiện không
+              còn bán — các sản phẩm này không được tính vào đơn và không thể đặt hàng.
+            </p>
+            <p className="mt-2 text-sm">
+              <Link href="/cart" className="font-semibold text-green-800 hover:underline">
+                Quay lại giỏ hàng để dọn các sản phẩm này →
+              </Link>
+            </p>
+          </div>
+        ) : null}
         <CheckoutForm cart={cart} zones={zones} bankConfigured={bankConfigured} />
       </div>
       <UspStrip />

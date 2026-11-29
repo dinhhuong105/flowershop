@@ -20,6 +20,10 @@ export type CartLine = {
   image: string;
   price: number; // giá hiện tại (salePrice hợp lệ thì lấy salePrice)
   originalPrice: number | null;
+  // Ngày 23 C1: giá lúc thêm vào giỏ. priceChanged = giá hiện tại
+  // khác giá lúc thêm (chỉ khi priceAtAdd đã biết).
+  priceChanged: boolean;
+  previousPrice: number | null;
   quantity: number;
   lineTotal: number;
   sku: string | null;
@@ -119,16 +123,21 @@ export async function hasCartLine(cartId: string, productId: number): Promise<bo
 
 // Thêm món: MỘT câu SQL nguyên tử (chịu được nhiều yêu cầu song song).
 // Số lượng kẹp tối đa MAX_QTY ngay trong SQL.
+// Ngày 23 C1: ghi priceAtAdd = giá hiển thị lúc thêm (để cảnh báo khi
+// giá đổi); dòng đã có thì GIỮ priceAtAdd cũ (giá lúc thêm lần đầu) —
+// COALESCE chỉ lấy giá mới khi dòng cũ chưa có priceAtAdd.
 export async function addItem(
   cartId: string,
   productId: number,
   qty: number,
+  priceAtAdd?: number | null,
 ): Promise<void> {
   await db.$executeRaw(
-    Prisma.sql`INSERT INTO "cart_items" ("cartId","productId","quantity","updatedAt")
-      VALUES (${cartId},${productId},${qty},now())
+    Prisma.sql`INSERT INTO "cart_items" ("cartId","productId","quantity","priceAtAdd","updatedAt")
+      VALUES (${cartId},${productId},${qty},${priceAtAdd ?? null},now())
       ON CONFLICT ("cartId","productId")
       DO UPDATE SET "quantity" = LEAST("cart_items"."quantity" + EXCLUDED."quantity", ${MAX_QTY}),
+                    "priceAtAdd" = COALESCE("cart_items"."priceAtAdd", EXCLUDED."priceAtAdd"),
                     "updatedAt" = now()`,
   );
   await touchCart(cartId);
@@ -155,6 +164,20 @@ export async function removeItem(cartId: string, itemId: number): Promise<boolea
   return result.count > 0;
 }
 
+// Ngày 23 C1: dọn mọi dòng không còn bán được (SP đã ẩn hoặc hết
+// hàng). Trả về số dòng đã dọn. Một câu DELETE duy nhất, không nạp
+// dòng về bộ nhớ.
+export async function removeUnavailableItems(cartId: string): Promise<number> {
+  const removed = await db.$executeRaw`
+    DELETE FROM "cart_items" ci
+    USING "products" p
+    WHERE ci."productId" = p.id
+      AND ci."cartId" = ${cartId}
+      AND (NOT p."isActive" OR NOT p."inStock")`;
+  if (removed > 0) await touchCart(cartId);
+  return removed;
+}
+
 // Đọc giỏ kèm dữ liệu sản phẩm hiện tại; giá tính lại bằng getDisplayPrice.
 // Dòng isActive = false hoặc inStock = false → unavailable, không tính
 // vào tạm tính và count.
@@ -166,6 +189,7 @@ export async function removeItem(cartId: string, itemId: number): Promise<boolea
 type CartRow = {
   itemId: number;
   quantity: number;
+  priceAtAdd: number | null;
   productId: number;
   name: string;
   slug: string;
@@ -184,7 +208,7 @@ export async function getCart(): Promise<CartData> {
   const cartId = await getValidCartId();
   if (!cartId) return empty;
   const rows = await db.$queryRaw<CartRow[]>(Prisma.sql`
-    SELECT ci.id AS "itemId", ci.quantity,
+    SELECT ci.id AS "itemId", ci.quantity, ci."priceAtAdd",
       p.id AS "productId", p.name, p.slug, p.price, p."salePrice", p.images,
       p."isActive", p."inStock", p.sku,
       c.slug AS "categorySlug", c.name AS "categoryName"
@@ -196,6 +220,9 @@ export async function getCart(): Promise<CartData> {
   const items: CartLine[] = rows.map((r) => {
     const price = getDisplayPrice(r);
     const unavailable = !r.isActive || !r.inStock;
+    // Ngày 23 C1: giá đổi = giá hiện tại khác giá lúc thêm (chỉ khi
+    // đã biết giá lúc thêm; dòng cũ priceAtAdd NULL thì không cảnh báo).
+    const priceChanged = r.priceAtAdd !== null && r.priceAtAdd !== price.current;
     return {
       itemId: r.itemId,
       productId: r.productId,
@@ -206,6 +233,8 @@ export async function getCart(): Promise<CartData> {
       image: (r.images ?? [])[0] ?? "/images/placeholder.svg",
       price: price.current,
       originalPrice: price.original,
+      priceChanged,
+      previousPrice: priceChanged ? r.priceAtAdd : null,
       quantity: r.quantity,
       lineTotal: unavailable ? 0 : price.current * r.quantity,
       sku: r.sku,

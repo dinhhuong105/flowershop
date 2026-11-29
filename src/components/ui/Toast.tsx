@@ -28,7 +28,7 @@ type ToastPayload = {
   linkHref?: string;
   linkLabel?: string;
   tone: "success" | "error";
-  testId: "cart-toast" | "admin-toast";
+  testId: "cart-toast" | "admin-toast" | "shop-toast";
 };
 
 export default function Toast() {
@@ -77,11 +77,31 @@ export default function Toast() {
         detail.durationMs ?? 5000,
       );
     };
+    // Ngày 23 C1: toast phía shop (vd: xóa giỏ + Hoàn tác) — cùng
+    // hình dạng detail như admin:toast, chỉ khác testId.
+    const onShop = (event: Event) => {
+      const detail = (event as CustomEvent<AdminToastDetail>).detail;
+      if (!detail || typeof detail.message !== "string") return;
+      actionRef.current = detail.onAction ?? null;
+      showToast(
+        {
+          message: detail.message,
+          actionLabel: detail.actionLabel,
+          linkHref: detail.linkHref,
+          linkLabel: detail.linkLabel,
+          tone: detail.tone ?? "success",
+          testId: "shop-toast",
+        },
+        detail.durationMs ?? 5000,
+      );
+    };
     window.addEventListener("cart:added", onAdded);
     window.addEventListener("admin:toast", onAdmin);
+    window.addEventListener("shop:toast", onShop);
     return () => {
       window.removeEventListener("cart:added", onAdded);
       window.removeEventListener("admin:toast", onAdmin);
+      window.removeEventListener("shop:toast", onShop);
       if (timer.current) window.clearTimeout(timer.current);
     };
   }, []);

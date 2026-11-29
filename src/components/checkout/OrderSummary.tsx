@@ -13,11 +13,15 @@ export default function OrderSummary({
   zones,
   zoneId,
   methodId,
+  // Ngày 23 C2: tiền tố testid khi render 2 bản (mobile + desktop)
+  // trên trang thanh toán — tránh trùng data-testid.
+  idPrefix = "",
 }: {
   cart: CartData;
   zones: ZoneOption[];
   zoneId: string;
   methodId: string;
+  idPrefix?: string;
 }) {
   const zone = zones.find((z) => String(z.id) === zoneId);
   const method = deliveryConfig.methods.find((m) => m.id === methodId);
@@ -45,27 +49,27 @@ export default function OrderSummary({
       <dl className="mt-4 space-y-2 border-t border-line pt-3 text-sm">
         <div className="flex justify-between gap-3">
           <dt className="text-ink-soft">Tạm tính</dt>
-          <dd data-testid="checkout-subtotal" className="font-bold text-ink">
+          <dd data-testid={`${idPrefix}checkout-subtotal`} className="font-bold text-ink">
             {formatVND(cart.subtotal)}
           </dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-ink-soft">Phí giao hàng{zone ? ` (${zone.name})` : ""}</dt>
-          <dd data-testid="checkout-shipping" className="font-bold text-ink">
+          <dd data-testid={`${idPrefix}checkout-shipping`} className="font-bold text-ink">
             {shippingFee === null ? "Chọn khu vực để xem phí" : formatVND(shippingFee)}
           </dd>
         </div>
         {surcharge > 0 ? (
           <div className="flex justify-between gap-3">
             <dt className="text-ink-soft">Phụ phí giao hàng</dt>
-            <dd data-testid="checkout-surcharge" className="font-bold text-ink">
+            <dd data-testid={`${idPrefix}checkout-surcharge`} className="font-bold text-ink">
               {formatVND(surcharge)}
             </dd>
           </div>
         ) : null}
         <div className="flex justify-between gap-3 border-t border-line pt-3 text-base">
           <dt className="font-bold text-ink">Tổng cộng</dt>
-          <dd data-testid="checkout-total" className="font-bold text-ink">
+          <dd data-testid={`${idPrefix}checkout-total`} className="font-bold text-ink">
             {formatVND(total)}
           </dd>
         </div>

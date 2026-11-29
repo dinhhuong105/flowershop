@@ -75,6 +75,14 @@ export default function CheckoutForm({
   const errors = state.fieldErrors;
   const hasErrors = state.formError !== null || Object.keys(errors).length > 0;
 
+  // Ngày 23 C2: tổng cộng hiện trên dòng tóm tắt thu gọn ở mobile —
+  // cùng công thức với OrderSummary (tạm tính + phí khu vực + phụ phí
+  // phương thức), tính lại ngay khi đổi khu vực/phương thức.
+  const mobileSummaryZone = zones.find((z) => String(z.id) === v.zoneId);
+  const mobileSummaryMethod = deliveryConfig.methods.find((m) => m.id === v.deliveryMethod);
+  const mobileSummaryTotal =
+    cart.subtotal + (mobileSummaryZone?.fee ?? 0) + (mobileSummaryMethod?.surcharge ?? 0);
+
   const update = (field: keyof CheckoutFormValues, value: string | boolean) => {
     setV((prev) => ({ ...prev, [field]: value }));
   };
@@ -255,7 +263,29 @@ export default function CheckoutForm({
           </p>
         </div>
 
-        <OrderSummary cart={cart} zones={zones} zoneId={v.zoneId} methodId={v.deliveryMethod} />
+        {/* Ngày 23 C2: tóm tắt đơn thu gọn/mở được ở mobile (details,
+            không cần JS; dòng tóm tắt hiện tổng cộng), desktop luôn mở.
+            Hai bản render cùng props nên đổi khu vực cập nhật cả hai;
+            chỉ một bản hiện ở mỗi cỡ màn hình (lg:hidden / hidden
+            lg:block). Bản mobile dùng tiền tố testid "m-". */}
+        <details className="lg:hidden" data-testid="checkout-summary-mobile">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-[3px] border border-line bg-cream-50 px-4 text-sm font-bold text-ink [&::-webkit-details-marker]:hidden">
+            <span>Tóm tắt đơn hàng</span>
+            <span data-testid="m-checkout-total">{formatVND(mobileSummaryTotal)}</span>
+          </summary>
+          <div className="mt-3">
+            <OrderSummary
+              cart={cart}
+              zones={zones}
+              zoneId={v.zoneId}
+              methodId={v.deliveryMethod}
+              idPrefix="m-"
+            />
+          </div>
+        </details>
+        <div className="hidden lg:block">
+          <OrderSummary cart={cart} zones={zones} zoneId={v.zoneId} methodId={v.deliveryMethod} />
+        </div>
       </div>
       <p className="sr-only">
         Giờ làm việc {deliveryConfig.openTime} – {deliveryConfig.closeTime}. Giao trong ngày trước{" "}

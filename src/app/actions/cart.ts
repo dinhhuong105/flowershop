@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { BUY_NOW_REDIRECT, MAX_CART_LINES } from "@/config/cart";
-import { isValidQuantity } from "@/lib/cart-rules";
+import { clampQuantity, isValidQuantity } from "@/lib/cart-rules";
+import { getDisplayPrice } from "@/lib/pricing";
 import {
   addItem,
   countCartLines,
@@ -13,6 +14,7 @@ import {
   getValidCartId,
   hasCartLine,
   removeItem as removeCartItem,
+  removeUnavailableItems,
   updateItemQuantity,
 } from "@/lib/cart";
 
@@ -49,7 +51,7 @@ export async function addToCart(formData: FormData): Promise<CartActionResult> {
   }
   const product = await db.product.findUnique({
     where: { id: productId },
-    select: { isActive: true, inStock: true },
+    select: { isActive: true, inStock: true, price: true, salePrice: true },
   });
   if (!product || !product.isActive || !product.inStock) {
     return { ok: false, error: "Sản phẩm hiện không còn bán." };
@@ -61,20 +63,39 @@ export async function addToCart(formData: FormData): Promise<CartActionResult> {
   if (!(await hasCartLine(cartId, productId)) && (await countCartLines(cartId)) >= MAX_CART_LINES) {
     return { ok: false, error: "Giỏ hàng tối đa 50 dòng sản phẩm." };
   }
-  await addItem(cartId, productId, qty);
+  // Ngày 23 C1: lưu giá hiển thị lúc thêm (để cảnh báo khi giá đổi).
+  await addItem(cartId, productId, qty, getDisplayPrice(product).current);
   revalidatePath("/", "layout");
   return { ok: true, count: await getCartCount() };
 }
 
 export async function updateQuantity(formData: FormData): Promise<CartActionResult> {
   const itemId = parseIntField(formData, "itemId");
-  const qty = parseIntField(formData, "quantity");
   if (itemId === null) return { ok: false, error: "Không tìm thấy dòng giỏ hàng." };
-  if (qty === null || !isValidQuantity(qty)) {
-    return { ok: false, error: "Số lượng phải là số nguyên từ 1 đến 20." };
-  }
   const cartId = await getValidCartId();
   if (!cartId) return { ok: false, error: "Giỏ hàng đã hết hạn." };
+  // Ngày 23 C1: nút −/+ gửi delta (±1) — số lượng mới tính từ số
+  // lượng HIỆN TẠI trong DB (không tin ô nhập, tránh giá trị cũ khi
+  // người dùng gõ số rồi bấm +/−). Không có delta thì dùng ô nhập.
+  const delta = parseIntField(formData, "delta");
+  let qty: number;
+  if (delta !== null) {
+    if (delta !== 1 && delta !== -1) {
+      return { ok: false, error: "Số lượng phải là số nguyên từ 1 đến 20." };
+    }
+    const current = await db.cartItem.findUnique({
+      where: { id: itemId, cartId },
+      select: { quantity: true },
+    });
+    if (!current) return { ok: false, error: "Không tìm thấy dòng giỏ hàng." };
+    qty = clampQuantity(current.quantity + delta);
+  } else {
+    const direct = parseIntField(formData, "quantity");
+    if (direct === null || !isValidQuantity(direct)) {
+      return { ok: false, error: "Số lượng phải là số nguyên từ 1 đến 20." };
+    }
+    qty = direct;
+  }
   const changed = await updateItemQuantity(cartId, itemId, qty);
   if (!changed) return { ok: false, error: "Không tìm thấy dòng giỏ hàng." };
   revalidatePath("/", "layout");
@@ -92,6 +113,16 @@ export async function removeItem(formData: FormData): Promise<CartActionResult> 
   return { ok: true, count: await getCartCount() };
 }
 
+export async function clearUnavailable(
+  _formData: FormData,
+): Promise<{ ok: true; removed: number } | { ok: false; error: string }> {
+  const cartId = await getValidCartId();
+  if (!cartId) return { ok: false, error: "Giỏ hàng đã hết hạn." };
+  const removed = await removeUnavailableItems(cartId);
+  revalidatePath("/", "layout");
+  return { ok: true, removed };
+}
+
 export async function buyNow(formData: FormData): Promise<never> {
   const productId = parseIntField(formData, "productId");
   const qty = parseIntField(formData, "quantity");
@@ -100,7 +131,7 @@ export async function buyNow(formData: FormData): Promise<never> {
   }
   const product = await db.product.findUnique({
     where: { id: productId },
-    select: { isActive: true, inStock: true },
+    select: { isActive: true, inStock: true, price: true, salePrice: true },
   });
   if (!product || !product.isActive || !product.inStock) {
     redirect("/cart");
@@ -111,7 +142,7 @@ export async function buyNow(formData: FormData): Promise<never> {
   if (!(await hasCartLine(cartId, productId)) && (await countCartLines(cartId)) >= MAX_CART_LINES) {
     redirect("/cart");
   }
-  await addItem(cartId, productId, qty);
+  await addItem(cartId, productId, qty, getDisplayPrice(product).current);
   revalidatePath("/", "layout");
   redirect(BUY_NOW_REDIRECT);
 }

@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { clampQuantity, isValidQuantity } from "./cart-rules";
+import { clampQuantity, getPriceChangeNotice, isValidQuantity } from "./cart-rules";
 
 describe("clampQuantity", () => {
   it("giữ nguyên số nguyên trong [1, 20]", () => {
@@ -56,5 +56,20 @@ describe("isValidQuantity", () => {
     assert.equal(clampQuantity(1e9), 20);
     assert.equal(clampQuantity(Number.MAX_SAFE_INTEGER), 20);
     assert.equal(clampQuantity(-0.5), 1);
+  });
+});
+
+describe("getPriceChangeNotice (Ngày 23 C1)", () => {
+  it("giá đổi → trả { previous, current }", () => {
+    assert.deepEqual(getPriceChangeNotice(890000, 801000), { previous: 890000, current: 801000 });
+    assert.deepEqual(getPriceChangeNotice(100000, 120000), { previous: 100000, current: 120000 });
+  });
+
+  it("giá không đổi → null", () => {
+    assert.equal(getPriceChangeNotice(500000, 500000), null);
+  });
+
+  it("chưa biết giá lúc thêm (null) → null, không cảnh báo", () => {
+    assert.equal(getPriceChangeNotice(null, 500000), null);
   });
 });

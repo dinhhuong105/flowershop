@@ -239,6 +239,9 @@ model CartItem {
   productId Int
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   quantity  Int      @default(1)
+  // Ngày 23 C1: giá hiển thị lúc thêm vào giỏ (để cảnh báo khi giá
+  // đổi). NULL = dòng cũ, chưa biết giá lúc thêm → không cảnh báo.
+  priceAtAdd Int?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
