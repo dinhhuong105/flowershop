@@ -1,0 +1,206 @@
+# Báo cáo Ngày 25 — Menu nhiều danh mục (A) + Sẵn sàng (B) + Xuất CSV (C) + Chữ thanh toán (D) + Kiểm thử tải (E) + Ghi chú nonce (F) + Cổng chất lượng (G) (29/11/2026)
+
+> BẢN NHÁP — Cốt Đơ viết sau khi xong code + cổng chất lượng.
+> Base: remote HEAD `2733174` (Ngày 24 live); code local trên main.
+> **KHÔNG push** (theo quy tắc — parent kiểm chứng độc lập rồi mới đẩy).
+> Live trong báo cáo này = bản deploy Ngày 24 (chưa đẩy Ngày 25).
+
+## 0. Tóm tắt từng mục
+
+| Mục | Kết quả | Bằng chứng |
+|---|---|---|
+| A menu nhiều danh mục | ĐẠT | `c561746`; unit `nav-bar.test.ts` 7/7; CDP 1024/1280/1440/390 |
+| B trang Sẵn sàng | ĐẠT | `3de8b11`; B1 thẻ mobile + B2 thứ tự ưu tiên theo phụ thuộc; B3 điều tra: ghi chú email checkout **có render** |
+| C xuất CSV cần nhập lại mật khẩu | ĐẠT (+ 1 sửa ở G: chuyển endpoint sang `/api/...`, xem §5) | `263af4b` + `e71c62d`; test:db export 16/16; live-check 71 PASS, 0 FAIL |
+| D chữ về thanh toán | ĐẠT | `c7215df`; test thuần 2 mới; CDP innerText tắt/bật cả 3 mặt shop |
+| E kiểm thử tải | ĐẠT — 1 nút thắt thật đã sửa (giới hạn import) | `31999d4`; bảng §6; nhập 500 hàng một lần 9,8s |
+| F ghi chú nonce | ĐẠT (chỉ nghiên cứu, không code) | `58e702a`; `docs/ghi-chu-nonce-shop.md`; kết luận giữ nguyên |
+| G cổng chất lượng | ĐẠT | verify-g2: typecheck/lint/unit/test:db/build PASS; test:security exit 0 (sau 1 sửa C + 1 flake §8) |
+
+## 1. Phần A — Menu ngang chịu nhiều danh mục — ĐẠT
+
+- `src/lib/nav-bar.ts`: `splitNavBarCategories()` thuần (hiện 6, link thứ 7 chỉ ở ≥1440px, còn lại vào mega menu + `restCount`) + `src/lib/nav-bar.test.ts` 7/7.
+- `Header.tsx`: link 1 dòng (`truncate` + `title` đầy đủ, `shrink-0`); nút mega menu `shrink-0 whitespace-nowrap`; panel `max-h-[70vh] overflow-y-auto`.
+- `globals.css`: giới hạn rộng link bằng media query CSS thường (120px @1024 / 140px @1280 / 130px @1440); hiện/ẩn link thứ 6/7 trong `@layer utilities` — **bài học đo được 29/11:** `display:none` ở `@layer components` THUA `.flex` của Tailwind (utilities sau trong cascade, layer thắng specificity); cùng layer thì `a.nav-bar-link-6th` (0,1,1) thắng `.flex` (0,1,0). `min-[1440px]:max-w-[132px]` cũng thua `xl:max-w-[140px]` nên không dùng arbitrary variant cho mốc 1440.
+- CDP: 8 link thanh @1440 (home+6+7), 7 @1280, 6 @1024 (5 danh mục — "tối đa 6" cho phép ít hơn; tránh cắt tên ngắn thật như "Hộp trái cây" ở 1024); cao nav 56px (trước 348px); không tràn ngang ở 1024/1280/1440/390; mega menu chuột + bàn phím (focus vào link đầu "Hoa tươi", 24 link trong panel, cuộn được 931>628); drawer mobile cuộn được (1458>775), khóa body, 0 target <44px.
+- Ảnh: `~/workspace/day25-shots/a-header-after2-*.png`, `a-mega-open-*.png`, `a-mobile-drawer-390.png`.
+- Commit `c561746`.
+
+## 2. Phần B — Trang Sẵn sàng — ĐẠT
+
+- B1: thẻ dưới 768px (`<ul className="mt-6 space-y-4 md:hidden">`, mẫu từ trang đơn hàng), bảng `hidden md:block`; CDP 360/390 (13 thẻ, bảng ẩn, không tràn) và 1440 (bảng hiện, 0 thẻ).
+- B2: `PRIORITY_ORDER` trong `src/lib/admin/readiness.ts` = storage → site-name → contact → logo-favicon → zones → products → policy-pages → seo → domain → totp → bank → test-data (test-data cuối: không nằm trong chuỗi đặc tả, dọn cuối độc lập); ưu tiên đi theo thứ tự phụ thuộc bất kể mức fail/warn. 6 test thuần mới (kể cả warn-trước-fail theo phụ thuộc); test base-input cũ cập nhật theo thứ tự đầy đủ mới.
+- B3 (điều tra, **không đổi code**): ghi chú mục đích email checkout ("Để shop liên hệ về đơn hàng khi cần; không dùng để gửi quảng cáo.") **CÓ render**. Bằng chứng 29/11: CDP innerText nguyên văn `/checkout` local chứa câu đó (`Email (không bắt buộc)\n\nĐể shop…`); `<p id="hint-senderEmail">` hiển thị 862×16, 12px; code `src/components/checkout/PersonFields.tsx:91-93` (báo cáo Ngày 24 ghi nhầm `src/components/ui/PersonFields.tsx`); commit deploy `2733174` dòng 92 chứa câu đó. Khẳng định của Claude (ghi chú thiếu trong ảnh chụp) không tái hiện được — nhiều khả năng ảnh chụp bị cắt / deploy cũ / giỏ trống nên bị chuyển hướng. **Chưa kiểm chứng:** innerText live (cần phiên giỏ trên trình duyệt — xem §9).
+- Ảnh: `b-readiness-360/390/1440.png`, `b3-checkout-email-1440.png`, `b3-checkout-email-closeup-1440.png`.
+- Commit `3de8b11`.
+
+## 3. Phần C — Xuất CSV đơn hàng cần nhập lại mật khẩu + tối thiểu hóa — ĐẠT
+
+- Chỉ `POST /api/admin/orders/export` (xem lệch §5); GET → 405 sau kiểm phiên (401 khi chưa đăng nhập, giữ kiểm S1). Luồng POST: kiểm Origin → 403; `authorizeExportDownload` (phiên + giới hạn 10 lần/giờ) → nhập lại mật khẩu → kiểm khoảng ngày → xuất.
+- Nhập lại (`verifyExportReauth`, `src/lib/admin/export.ts`) theo mẫu lưu ngân hàng: `checkAdminLoginLimit` + `recordAdminLoginAttempt` (bộ đếm đăng nhập chung, 5 sai/15 phút, lỗi → ĐÓNG), `verifyAdminPassword`; khi 2FA bật, TOTP qua `verifyTotpOrRecoveryCode` với bộ đếm riêng `totp:export:ip:<hash>` (5/15 phút, lỗi → ĐÓNG).
+- Tối thiểu hóa: 8 cột (Mã đơn, Ngày tạo, Ngày giao, Trạng thái, Phương thức, Tổng tiền, Tên người nhận, Khu vực); SĐT + Địa chỉ chỉ khi tick "Gồm thông tin liên hệ" (mặc định tắt); from/to bắt buộc, tối đa 31 ngày; tối đa 2.000 hàng (SP giữ 5.000); tên file không đổi (không PII); header thêm `X-Content-Type-Options: nosniff`. Đã bỏ: tên/SĐT người đặt, ghi chú, mặt hàng, tạm tính/phí, trạng thái thanh toán, khung giờ giao.
+- Nhật ký mở rộng (khoảng ngày + cờ liên hệ); thất bại xác thực cũng ghi (`writeExportAuthFailureAudit`, khóa `export:orders`).
+- Hộp thoại mới `src/components/admin/ExportOrdersDialog.tsx` (native `<dialog>`, mẫu ConfirmDialog; mặc định ngày = hôm nay VN−30d → hôm nay; xóa mật khẩu sau mỗi lần gửi), nối vào `src/app/admin/orders/page.tsx` (bỏ link GET `exportHref` cũ; truyền `isTotpLoginRequired()` làm prop).
+- Test: thuần `export.test.ts` (+5: khoảng ngày + CSV tối thiểu/có-liên-hệ); db `export.db.test.ts` 16/16 (fixture `DBEXP00003`, tên người nhận mở đầu bằng công thức `=Kẻ Tấn Công`, SĐT `+84900000093`, địa chỉ `@địa chỉ độc`; `verifyExportReauth` mật khẩu đúng/sai/5-sai→429 + nhánh TOTP với secret trong DB + `totpCodeAt`); `security-live-check.ts` viết lại (GET 405, POST chưa-phiên 401, Origin lạ 403 với 0 lần đăng nhập, sai mật khẩu 401 → lần 6 429, SP GET cho giới hạn 10/giờ chung: 10×200 rồi 429).
+- CDP (đường thành công, server mật khẩu tạm): hộp thoại mở (`c-dialog-1440.png`); sai mật khẩu → "Mật khẩu không đúng.", không tải file; khoảng 32 ngày → lỗi 31 ngày, không tải file; đúng mật khẩu → tải `don-hang-20261129-1714.csv`, 63 hàng, BOM, 8 cột, 0 SĐT, hộp thoại đóng, trạng thái "Đã tải don-hang-20261129-1714.csv."; tick liên hệ → 10 cột gồm SĐT/Địa chỉ, 63 SĐT (bản sao `c-export-contact.csv`); header trong trang: 200, `attachment`, `no-store`, `nosniff`, BOM. Nhánh TOTP của nhập-lại **chưa** kiểm CDP (2FA local TẮT, hộp thoại không có ô TOTP) — chỉ có test db.
+- Commit `263af4b` (+ sửa G `e71c62d`, xem §5).
+
+## 4. Phần D — Chữ về thanh toán theo cài đặt ngân hàng — ĐẠT
+
+- Quy tắc: chuyển khoản chỉ được nhắc khi ngân hàng đã cấu hình VÀ bật (`isBankConfiguredFromSettings` — cùng vị ngữ checkout/USP/Footer dùng).
+- `src/lib/payment-copy.ts` (mới, 3 hàm thuần) + `payment-copy.test.ts` (2 test): bước đặt hàng trang SP, câu trả lời FAQ, mục Thanh toán trang chính sách.
+- Nối: `orderSteps(name, shop, bankEnabled)` → `ProductAdvice` nhận `bankEnabled` từ PDP (settings đã tải sẵn); `/faq` và `/policy` tính câu từ cài đặt. Đã kiểm: UspStrip + Footer đã có cổng H-5; JSON-LD không nhắc thanh toán; checkout/BankTransferBox đã có cổng B4; câu trên trang đơn hàng/bản in là theo phương thức thật của đơn, không đổi; `telegram.ts:40` là nhãn thông báo admin, không phải chữ mặt shop.
+- CDP innerText nguyên văn local — TẮT (bank.enabled=false): PDP "Thanh toán khi nhận hàng (COD), không cần đăng nhập hay tạo tài khoản." / FAQ "Thanh toán khi nhận hàng (COD)." / Policy "Shop nhận thanh toán khi nhận hàng (COD)."; BẬT (ngân hàng mẫu tạm, đã khôi phục về tắt): cả 3 nhắc chuyển khoản + mã QR như câu cũ. Ảnh: `d-pdp-off/on-1440.png`.
+- Unit 635 pass (633 + 2 mới), typecheck + lint sạch, build OK.
+- Commit `c7215df`.
+
+## 5. Lệch khỏi đặc tả (ghi rõ để Claude duyệt)
+
+1. **C — đường dẫn endpoint xuất CSV:** đặc tả ghi `POST /admin/orders/export`; thực tế chuyển sang `POST /api/admin/orders/export` (commit `e71c62d`). Lý do: quét tĩnh C7 trong `test:security` cấm component client `fetch` route ngoài `/api/...` — hộp thoại xuất gọi `fetch("/admin/orders/export")` nên FAIL (84 ok, 1 FAIL). Cùng handler, cùng hành vi (POST + nhập lại mật khẩu/TOTP, GET → 405 sau kiểm phiên, Origin → 403, giới hạn 10 lần/giờ); hộp thoại + `security-live-check.ts` đổi theo. Không đổi hành vi, chỉ đổi tiền tố đường dẫn.
+2. **E — sửa giới hạn import** (xem §6): khối chạy nhập CSV không còn đếm vào giới hạn thao tác nhập 30 lần/10 phút. Đây là sửa hành vi (nhỏ, có lý do bảo mật ghi trong commit) — cần Claude duyệt.
+3. **B3 — đường dẫn file trong báo cáo Ngày 24:** ghi chú email ở `src/components/checkout/PersonFields.tsx`, không phải `src/components/ui/PersonFields.tsx` như báo cáo Ngày 24 ghi.
+
+## 6. Phần E — Kiểm thử tải thực tế — ĐẠT
+
+Dữ liệu: `scripts/seed-stress.ts` — 14 danh mục L1 (3 có con = 20), 150 SP, 30 tin, 5 trang, 60 đơn; DB lúc đo: 171 SP / 63 đơn / 24 danh mục / 30 tin. Đo local, server standalone cổng 3000, TTFB trung vị 5 lần + HTML + số truy vấn DB mỗi lần tải (pg_stat_statements, reset trước mỗi trang; 6 lần tải gồm 1 lần đo kích thước).
+
+### E2 — Trang công khai
+
+| Trang | TTFB trung vị | HTML | Truy vấn/lần tải | Tổng thời gian DB/lần tải |
+|---|---|---|---|---|
+| `/` | 0,059s | 147.198 B | ~5 | ~0,7 ms |
+| `/hoa-tuoi` | 0,037s | 144.283 B | ~4 | ~0,4 ms * |
+| `/stress-hoa-hong-do` (9 SP) | 0,029s | 114.098 B | ~4 | ~0,4 ms |
+| + `sx=gia-tang` | 0,026s | 114.337 B | ~4 | ~0,4 ms |
+| + `gia=duoi-500k` | 0,025s | 84.881 B | ~4 | ~0,4 ms |
+| SP stress | 0,036s | 112.556 B | ~3 | ~0,2 ms |
+| SP seed | 0,027s | 113.325 B | ~3 | ~0,4 ms * |
+| `/search?q=hoa` | 0,029s | 139.072 B | ~9 | ~7 ms |
+| `/search?q=hoa&trang=2` | 0,030s | 142.879 B | ~9 | ~2,6 ms |
+| `/api/search/suggest?q=hoa` | 0,015s | 932 B | ~8 | ~2,3 ms |
+| `/tin-tuc` | 0,022s | 81.518 B | ~4 | ~0,2 ms |
+| `/sitemap.xml` | 0,030s | 196 URL | — | — |
+
+\* Hai cửa sổ đo bị nhiễm 1 câu truy vấn lạ từ tiến trình khác chạy cùng lúc (bộ kiểm e2e của parent: `TRUNCATE ...` 15,1 ms trong cửa sổ `/hoa-tuoi`; `INSERT INTO users` 1,0 ms trong cửa sổ SP seed) — đã trừ khi tính cột DB/lần tải; TTFB trung vị không bị ảnh hưởng.
+Log đầy đủ: `~/workspace/day25-shots/e2-measure.txt`.
+
+### E2 — Trang quản trị
+
+| Trang | TTFB trung vị | HTML | Truy vấn/lần tải | Tổng thời gian DB/lần tải |
+|---|---|---|---|---|
+| `/admin/products` (150 SP) | 0,075s | 313.463 B | ~13 | ~0,9 ms |
+| `/admin/products?page=2` | 0,064s | 316.317 B | ~13 | ~1,9 ms |
+| `/admin/products?q=ST-` | 0,048s | 317.184 B | ~14 | ~2,9 ms |
+| `/admin/products?status=inactive` | 0,041s | 313.513 B | ~13 | ~1,1 ms |
+| `/admin/orders` (60 đơn) | 0,089s | 247.360 B | ~16 | ~1,0 ms |
+| `/admin/orders?page=2` | 0,056s | 245.983 B | ~14 | ~0,9 ms |
+| `/admin/activity` | 0,032s | 71.972 B | ~13 | ~0,9 ms |
+| `/admin/readiness` | 0,028s | 97.355 B | ~16 | ~2,3 ms |
+
+Log đầy đủ: `~/workspace/day25-shots/e2-admin.txt`.
+
+### E2 — Nhập CSV 500 hàng: nút thắt thật + cách sửa
+
+- Wizard 6 bước qua trình duyệt: B1 đọc file 1,1s; B2 ánh xạ 17 danh mục 0,6s; B3 xem trước ~0s (500 hợp lệ, 0 lỗi); B4 xác nhận 0,5s; B5 **dừng ở 270/500** với lỗi "Bạn thao tác nhập quá nhiều lần trong thời gian ngắn" — **không phải chậm**: mỗi khối chỉ ~0,3s/10 dòng ở tầng lib (DB ~15ms; `renormalizeRows` 500 dòng chỉ 13 ms). Nguyên nhân: mọi thao tác nhập chung một giới hạn 30 lần/10 phút (`import:ip`, `checkImportLimit` trong `runImportChunkAction`); wizard cần ~50 lần gọi khối + 3 lần tạo/ánh xạ/xác nhận = 53 > 30. Đã đủ đúng 30 sự kiện trong 6 giây (10:29:39–10:29:45) thì dừng.
+- Cách sửa (commit `31999d4`): khối chạy không còn đếm vào giới hạn 30/10 phút — khối chạy là phần tiếp theo của lô đã tạo + đã xác nhận quyền, đã bị giới hạn bởi `IMPORT_CHUNK_MAX_MS` (8s) + khóa một-lô-chạy + tự hủy sau 20 phút; lô DONE thì gọi tiếp trả lỗi ngay. Giới hạn 30/10 phút vẫn áp dụng cho tạo lô/ánh xạ/xác nhận/hủy/hoàn tác.
+- Test: `import-batches.db.test.ts` thêm test "lô 25 dòng chạy 3 khối tới DONE" (25 tạo mới; `createdAt` của lô lùi 2 giờ để không ăn vào ngân sách 5 lô/giờ của các test B9/B3/B11 trong cùng file — **bài học:** test mới làm rớt B9/B3/B11 ở lần chạy đầu vì tạo thêm 1 lô trong giờ; đã sửa bằng cách lùi `createdAt`, chạy riêng file 18/18 PASS). Action không gọi được trong test DB (`requireAdmin` cần request scope) nên mức action kiểm chứng bằng chạy thật.
+- Kiểm chứng sau sửa (CDP, lô mới, một lần chạy): B1 0,5s + B2 0,6s + B3 0,0s + B4 0,6s + B5 **8,1s cho 500 dòng** = tổng 9,8s; tạo 500, cập nhật 0, bỏ qua 0, lỗi 0, trạng thái DONE; 500 SP đều `isActive=false`, `needsReview=true` (ẩn khỏi shop đúng như thiết kế). Ảnh `e-import-step6-1440.png`.
+- Kết luận: không có N+1; số truy vấn mỗi lần tải không tăng theo số bản ghi (phân trang giới hạn); truy vấn đắt nhất là tìm kiếm SP (`COUNT(*) OVER()`, ~7 ms/lần tải) — chấp nhận được, không sửa.
+
+### E3 — Dọn dữ liệu tải
+
+- `scripts/seed-stress.ts --clean` (chạy 2 lần: sau đo + sau kiểm chứng sửa): DB về đúng **21|3|3|0|4|25|0|0|0|0** (SP|đơn|trang|tin|danh mục|cài đặt|phiên|nhật ký|lô nhập|giỏ), gồm TEST-001; `seo.allowIndexing=false`, `bank.enabled=false`.
+- Lệch nhỏ: `--clean` không xóa hàng nhật ký `import:<id>` của các lô Stress (6 hàng còn lại sau lần dọn đầu) — đã xóa tay; ghi vào §8 để sửa script sau.
+
+## 7. Phần F — Ghi chú kỹ thuật nonce — ĐẠT (chỉ nghiên cứu, không code)
+
+`docs/ghi-chu-nonce-shop.md` (commit `58e702a`). Câu hỏi: bỏ `await headers()` khỏi root layout?
+
+- Cơ chế hiện tại: middleware sinh nonce mỗi request (`randomUUID` → base64), đưa qua header request `x-nonce`, gắn CSP `script-src 'self' 'nonce-...'`; layout đọc qua `headers()` và gắn vào 2 thẻ `<script>` của layout (1 script thực thi `classList.add('js')` — nội dung cố định; 1 JSON-LD `type="application/ld+json"` — khối dữ liệu, CSP không áp dụng, nonce ở đây thừa). **Next.js tự đọc nonce từ header `x-nonce` của middleware** — trang chủ production có 29 thẻ `<script>` nội tuyến mang nonce, 27 là `self.__next_f.push(...)` (RSC streaming, nội dung đổi theo từng request).
+- Tiền đề sai: layout có **ba** nguồn bắt render động, không phải một — `dynamic = "force-dynamic"` + `await headers()` + `await cookies()` qua `getCartCount()` (`src/lib/cart.ts:48`).
+- Thử nghiệm nhánh tạm `thu-nghiem-nonce` (đã xóa): gỡ `headers()` **và** `force-dynamic` → build exit 0, bảng route **vẫn toàn ƒ động** (`/`, `/[category]`, `/[category]/[product]`, `/faq`, `/tin-tuc`, `/_not-found`); TTFB trung vị trang chủ 0,056s so với 0,059s (**không cải thiện**); script của Next.js vẫn mang nonce — chỉ 2 script của layout mất nonce (`js` bị CSP chặn → hiệu ứng reveal không chạy; JSON-LD không bị chặn vì là khối dữ liệu).
+- Phương án: (a) nonce chỉ `/admin`+`/login`, shop dùng CSP riêng — **không khả thi nếu giữ CSP chặt** (27 script RSC không băm được, không nonce thì phải thêm `'unsafe-inline'` — mở lại cửa XSS inline); (b) băm cho script cố định — chỉ băm được 1 script, không đổi tính động; (c) **giữ nguyên — đề xuất**.
+- Hiệu năng thực đo (E2): TTFB local 22–59 ms, DB ~2 ms/lần tải — chi phí render động nhỏ; 404 tắt JS trắng chưa chứng minh là do `headers()` (cần kiểm tra riêng, xem §8).
+- Điều kiện làm lại: chỉ xem xét tĩnh hóa khi đồng thời (1) chuyển số lượng giỏ sang đọc ở client sau hydration, (2) gỡ `force-dynamic` + `headers()`, (3) tách metadata sang cache biên, (4) nối on-demand revalidation; ước tính 2–3 ngày, rủi ro hồi quy trung bình–cao.
+
+## 8. Phần G — Cổng chất lượng — ĐẠT
+
+| Bước | Kết quả |
+|---|---|
+| typecheck | PASS (verify-g2 27s; sau build lại 0) |
+| lint | PASS (verify-g2 19s; 2 warning `<img>` có sẵn ở `SettingsImageField`/`Header`, không chạm) |
+| unit | **635 pass, 0 fail** (`unit-g.log`) |
+| test:db ×3 | **PASS ×3** (g1/g2/g3, log đầy đủ `~/workspace/day25-shots/testdb-g*.log`); lần 1 trong verify-g2 cũng PASS (87s) |
+| build | PASS (verify-g2 139s; build lại sau sửa C exit 0) |
+| test:security | **exit 0 — TẤT CẢ ĐẠT**: quét tĩnh 86 ok, 0 FAIL; live-check **71 PASS, 0 FAIL**; scan-live **23 PASS, 0 FAIL**; so `<head>` với đường chuẩn **TẤT CẢ ĐẠT** (6 PASS, 2 SKIP trang volatile) |
+| smoke local | 21 PASS, 1 FAIL — sitemap "còn chứa localhost" (đúng với base local, không phải lỗi) |
+| F2 local | 3 PASS, 3 FAIL — cả 3 đều do base là `http://localhost:3000` (base-https, sitemap-loc localhost, http-to-https); F2 chỉ có nghĩa trên domain thật |
+| smoke live (deploy Ngày 24) | **22 PASS, 0 FAIL** |
+| F2 live (deploy Ngày 24) | **6 PASS, 0 FAIL** |
+| live TTFB (deploy Ngày 24, đã làm ấm) | `/` 0,59s; `/hoa-tuoi` 0,59s; SP 0,58s; `/faq` 0,61s; `/search?q=hoa` 0,66s (trung vị 5 lần; ngưỡng điều tra 0,85s) |
+
+### G — Hai lần FAIL trước khi ĐẠT (ghi rõ)
+
+1. **verify lần 1: test:db FAIL** — 3 test B9/B3/B11 trong `import-batches.db.test.ts`. Nguyên nhân: test mới của E tạo thêm 1 lô trong giờ → đủ 5 lô/giờ → B9 bị chặn. Đã sửa bằng cách lùi `createdAt` của lô test 2 giờ (§6); chạy riêng file 18/18 PASS; verify lần 2 test:db PASS.
+2. **verify lần 2: test:security FAIL (2 bước):**
+   - (a) Quét tĩnh C7: hộp thoại xuất CSV `fetch("/admin/orders/export")` — sửa bằng cách chuyển endpoint sang `/api/admin/orders/export` (§5, commit `e71c62d`). Sau sửa: quét tĩnh 86 ok, 0 FAIL.
+   - (b) So `<head>`: chỉ `/faq` thiếu toàn bộ dòng meta trong lần chạy đó (dạng đầu của trang lỗi 500, không có `+` line nào) — **không tái hiện được**: chạy lại `head-snapshot` ngay sau đó PASS; chạy lại `test:security` sau khi rebuild + dựng lại DB cũng **TẤT CẢ ĐẠT**. Không có thay đổi metadata nào ở `/faq` trong Ngày 25 D (chỉ đổi câu trong thân trang). Ghi nhận là flake chưa rõ nguyên nhân (nghi ngờ cold-start/500 thoáng qua trên server vừa khởi động trong verify), không sửa code theo nó.
+3. **VM thay giữa chừng (G):** service restart giữa lúc build → PostgreSQL + Chrome bị xóa (`/var/lib` + apt). Đã dựng lại theo quy trình: xóa cogentco khỏi `ubuntu.sources`, `apt-get update`, cài Chrome 158 (`google-chrome-stable_current_amd64.deb`), `pg_ctlcluster 16 main start`, `rebuild-flower-db.mjs` + `migrate deploy` + `db:seed` + `recreate-test-data.ts` + `reset-allow-indexing-off`. DB về đúng baseline 21|3|3|0|4|25. Vì vậy test:db ×3 trong §8 chạy trên DB dựng lại (cùng seed/migration).
+
+## 9. Bảo mật
+
+| Kiểm | Kết quả | Bằng chứng |
+|---|---|---|
+| Xuất CSV: chưa đăng nhập → 401 (GET+POST), không rò dữ liệu | ĐẠT | live-check 71 PASS |
+| Xuất CSV: GET đã đăng nhập → 405 | ĐẠT | live-check |
+| Xuất CSV: Origin lạ/thiếu → 403, không ghi lần sai | ĐẠT | live-check |
+| Xuất CSV: sai mật khẩu 401; 5 sai → lần 6 429 | ĐẠT | live-check |
+| Xuất CSV: 10 lần/giờ chung (đơn+SP) → lần 11 429 | ĐẠT | live-check |
+| Xuất CSV: tối thiểu 8 cột; SĐT/địa chỉ chỉ khi tick | ĐẠT | CDP + test thuần/db |
+| Xuất CSV: tên nhận `=...` bị vô hiệu (CSV injection) | ĐẠT | test thuần/db (fixture `=Kẻ Tấn Công`) |
+| Nhập CSV: khối chạy không đếm vào giới hạn thao tác | ĐẠT (sau sửa §6) | CDP 500 hàng một lần 9,8s |
+| CSP nonce (F) | Giữ nguyên, không `'unsafe-inline'` cho script | §7 |
+| Không đổi dữ liệu thật / không đơn thật / bank OFF / indexing OFF / 2FA không bật | ĐẠT | DB baseline §6; `bank.enabled=false`, `seo.allowIndexing=false` |
+| Phiên admin tạm trong probe đã xóa | ĐẠT | wrapper mint/xóa trong tiến trình; token không ghi đĩa |
+
+## 10. Hiệu năng (tóm tắt)
+
+- Local (dữ liệu stress, §6): TTFB trung vị 0,015–0,089s mọi trang đo; DB ~0,2–2,9 ms/lần tải; sitemap 196 URL / 30 ms.
+- Live (deploy Ngày 24, đã làm ấm): TTFB trung vị 0,58–0,66s — trong ngưỡng 0,85s, khớp Ngày 24 (≤0,71s).
+- Lưu ý cold-start live: lần chạm đầu sau thời gian dài không có traffic: 2–7s (Neon Free tạm dừng + Vercel Hobby cold start). Đo lần 1 (chưa làm ấm): `/` 0,88s; `/hoa-tuoi` 2,59s; SP 4,43s; `/faq` 3,53s; `/search` 2,98s (trung vị). Không phải hồi quy Ngày 25 (deploy live không đổi); là đặc tính của gói Free khi idle.
+
+## 11. Đề xuất (không làm trong Ngày 25)
+
+- Sửa `scripts/seed-stress.ts --clean` để xóa cả hàng nhật ký `import:<id>` của các lô Stress (hiện còn sót 6 hàng sau dọn — đã xóa tay).
+- Xem xét tăng `IMPORT_CHUNK_ROWS` (hiện 10) nếu lô 2.000 hàng (tối đa quảng cáo) vẫn chậm — hiện 500 hàng hết 8,1s nên chưa cần.
+- Kiểm tra riêng nguyên nhân 404 trắng khi tắt JS (F §7) — không thuộc quyết định nonce.
+- Cân nhắc ghi lại đường chuẩn `<head>` nếu metadata trang tĩnh thay đổi có chủ ý trong tương lai (hiện không đổi).
+
+## 12. Mục để lại / chưa làm
+
+- B3 live: innerText `/checkout` trên live (cần phiên giỏ trên trình duyệt) — local đã xác nhận câu ghi chú có render.
+- Nhánh TOTP của nhập-lại mật khẩu xuất CSV: chưa kiểm CDP (2FA local TẮT) — chỉ có test db.
+- Kiểm tra đầu trang SP khi chuyển khoản bật/tắt trên live: chỉ mới kiểm local (live bank OFF nên câu COD-only là đúng hiện tại).
+- `ci.yml` vẫn local-only (chờ Henry — xem §13).
+
+## 13. Chờ Henry (gộp một chỗ — không nhắc lẻ)
+
+- **S0:** paste `ci.yml` qua GitHub web UI (nội dung + 4 bước trong `docs/reports/ngay-24.md` §15.10) HOẶC tạo token fine-grained có quyền Contents + **Workflows**, rồi **thu hồi token cũ** (vẫn còn hiệu lực, nằm trong lịch sử chat). ci.yml vẫn local-only; CI chưa từng chạy (8+ ngày).
+- **2FA trước khi bật chuyển khoản:** Henry đặt `AUTH_ENCRYPTION_KEY` trên Vercel (khác khóa local), quét mã QR ở /admin/security, lưu 10 mã khôi phục.
+- **Dữ liệu thật (gửi khi có, không nhắc):** khu vực/phí thật, dữ liệu Chung + Liên hệ, tên/domain chính thức, chính sách đổi trả, ảnh SP thật, nội dung trang + SEO/OG, kiểm quét QR. Nhánh Neon mới ngay trước Part G (quy trình cũ).
+- **Duyệt 2 lệch trong §5** (đường dẫn export `/api/...` + khối chạy nhập không đếm vào giới hạn 30/10 phút) — cả hai đều đã triển khai + kiểm chứng; Claude/Henry có thể yêu cầu hoàn lại.
+- **B3 live** (§12) cần trình duyệt của Henry mở nếu muốn kiểm chứng câu ghi chú email trên live.
+
+## 14. Commit (local only — CHƯA PUSH)
+
+| Commit | Nội dung |
+|---|---|
+| `c561746` | A: menu ngang chịu nhiều danh mục |
+| `3de8b11` | B: trang Sẵn sàng — thẻ mobile + thứ tự ưu tiên |
+| `263af4b` | C: xuất CSV cần nhập lại mật khẩu + tối thiểu hóa |
+| `c7215df` | D: câu thanh toán theo cài đặt ngân hàng |
+| `31999d4` | E: khối chạy nhập CSV không đếm vào giới hạn import + test vòng lặp nhiều khối |
+| `58e702a` | F: ghi chú kỹ thuật nonce (chỉ nghiên cứu) |
+| `e71c62d` | C (sửa G): chuyển endpoint xuất CSV đơn sang `/api/admin/orders/export` |
+
+Link Vercel (deploy Ngày 24, chưa đổi): https://flowershop-steel.vercel.app/
