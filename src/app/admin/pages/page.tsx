@@ -33,7 +33,7 @@ export default async function AdminPagesPage() {
           + Thêm trang
         </Link>
       </div>
-      <p role="status" className="mt-2 text-sm text-slate-500">
+      <p role="status" className="mt-2 text-sm text-slate-600">
         Tìm thấy {pages.length} trang
       </p>
 

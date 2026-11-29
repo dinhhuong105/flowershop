@@ -120,7 +120,7 @@ export default async function AdminProductsPage({
           + Thêm sản phẩm
         </Link>
       </div>
-      <p role="status" className="mt-2 text-sm text-slate-500">
+      <p role="status" className="mt-2 text-sm text-slate-600">
         Tìm thấy {list.total} sản phẩm
         {list.totalPages > 1 ? ` — trang ${list.page}/${list.totalPages}` : ""}
       </p>
@@ -149,7 +149,7 @@ export default async function AdminProductsPage({
                   ← Trang trước
                 </Link>
               ) : null}
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-slate-600">
                 Trang {list.page}/{list.totalPages}
               </span>
               {list.page < list.totalPages ? (

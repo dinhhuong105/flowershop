@@ -54,7 +54,7 @@ export default async function AdminNewsPage({
         <NewsFilterBar status={status} q={q} />
       </Suspense>
 
-      <p role="status" className="mt-4 text-sm text-slate-500">
+      <p role="status" className="mt-4 text-sm text-slate-600">
         Tìm thấy {articles.length} bài
       </p>
 

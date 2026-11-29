@@ -180,7 +180,7 @@ export default async function AdminOrdersPage({
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-bold text-slate-900">Đơn hàng</h1>
       </div>
-      <p role="status" className="mt-2 text-sm text-slate-500">
+      <p role="status" className="mt-2 text-sm text-slate-600">
         Tìm thấy {list.total} đơn
         {list.totalPages > 1 ? ` — trang ${list.page}/${list.totalPages}` : ""}
       </p>
@@ -271,7 +271,7 @@ export default async function AdminOrdersPage({
           <div className="mt-6 hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm md:block">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
                   <th scope="col" className="px-4 py-3 font-semibold">Mã đơn</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Người đặt</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Người nhận / Khu vực</th>
@@ -406,7 +406,7 @@ export default async function AdminOrdersPage({
                   ← Trang trước
                 </Link>
               ) : null}
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-slate-600">
                 Trang {list.page}/{list.totalPages}
               </span>
               {list.page < list.totalPages ? (

@@ -34,7 +34,7 @@ export default async function AdminShippingZonesPage() {
           + Thêm khu vực
         </Link>
       </div>
-      <p role="status" className="mt-2 text-sm text-slate-500">
+      <p role="status" className="mt-2 text-sm text-slate-600">
         Tìm thấy {zones.length} khu vực
       </p>
 

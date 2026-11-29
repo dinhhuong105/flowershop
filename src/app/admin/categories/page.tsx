@@ -46,7 +46,7 @@ export default async function AdminCategoriesPage({
           + Thêm danh mục
         </Link>
       </div>
-      <p role="status" className="mt-2 text-sm text-slate-500">
+      <p role="status" className="mt-2 text-sm text-slate-600">
         Tìm thấy {categories.length} danh mục
       </p>
 

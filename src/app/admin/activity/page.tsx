@@ -87,7 +87,7 @@ export default async function AdminActivityPage({
         <ActivityFilterBar area={area} q={q} from={from} to={to} />
       </Suspense>
 
-      <p role="status" className="mt-4 text-sm text-slate-500">
+      <p role="status" className="mt-4 text-sm text-slate-600">
         Tìm thấy {list.total} dòng
         {list.totalPages > 1 ? ` — trang ${list.page} / ${list.totalPages}` : ""}
       </p>
@@ -186,7 +186,7 @@ export default async function AdminActivityPage({
                   ← Trước
                 </Link>
               ) : null}
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-slate-600">
                 Trang {list.page} / {list.totalPages}
               </span>
               {list.page < list.totalPages ? (

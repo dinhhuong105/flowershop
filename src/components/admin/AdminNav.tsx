@@ -278,7 +278,7 @@ export default function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
       {SECTIONS.map((section) => (
         <div key={section.key} className="mt-4 first:mt-0">
           {section.label ? (
-            <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">
+            <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">
               {section.label}
             </p>
           ) : null}
@@ -300,7 +300,7 @@ export default function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
                     <span
                       aria-disabled="true"
                       title={item.label}
-                      className="flex min-h-11 cursor-not-allowed items-center gap-3 rounded-lg px-3 text-sm font-semibold text-slate-500"
+                      className="flex min-h-11 cursor-not-allowed items-center gap-3 rounded-lg px-3 text-sm font-semibold text-slate-400"
                     >
                       <span className="shrink-0" aria-hidden="true">
                         {item.icon}

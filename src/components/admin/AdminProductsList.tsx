@@ -148,7 +148,7 @@ export default function AdminProductsList({ products }: { products: AdminProduct
 
   const statusLabel = (p: AdminProductRow) =>
     p.isActive ? (
-      <span className="font-semibold text-green-600">Đang bán</span>
+      <span className="font-semibold text-green-700">Đang bán</span>
     ) : (
       <span className="font-semibold text-danger">Đã ẩn</span>
     );

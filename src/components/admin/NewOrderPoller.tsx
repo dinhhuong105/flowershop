@@ -378,7 +378,7 @@ export default function NewOrderPoller({
         {pendingCount > 0 ? (
           <span
             data-testid="admin-bell-count"
-            className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white"
+            className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white"
           >
             {pendingCount}
           </span>
@@ -393,7 +393,6 @@ export default function NewOrderPoller({
           data-testid="admin-user-menu-button"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          aria-label={menuOpen ? "Đóng menu người dùng" : "Mở menu người dùng"}
           onClick={() => setMenuOpen((value) => !value)}
           className="flex min-h-11 items-center gap-2 rounded-lg px-1 transition-colors hover:bg-slate-100"
         >
