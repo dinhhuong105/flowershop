@@ -113,7 +113,16 @@ export default function Header({
     const megaW = megaWrapRef.current?.offsetWidth ?? 0;
     const homeW = homeWrapRef.current?.offsetWidth ?? 0;
     // Trừ nút mega + "Trang chủ" + 2 khoảng gap-1 giữa chúng.
-    const available = nav.clientWidth - megaW - homeW - 8;
+    // clientWidth GỒM padding của .shell (padding-inline clamp
+    // 16–45px) nhưng mục menu chỉ xếp trong CONTENT box — dùng
+    // clientWidth sẽ tính thừa ~61px ở 1024 và nút "Xem thêm"
+    // rớt xuống hàng 2 (probe D-A1 20 danh mục @1024: h=104).
+    const style = getComputedStyle(nav);
+    const padX =
+      parseFloat(style.paddingLeft || "0") +
+      parseFloat(style.paddingRight || "0");
+    const contentWidth = nav.clientWidth - padX;
+    const available = contentWidth - megaW - homeW - 8;
     const count = computeVisibleCount(widths, available, moreWidthRef.current);
     setVisibleCount(count);
     setMeasured(true);
@@ -308,10 +317,14 @@ export default function Header({
           ) : null}
           {/* Thước đo ẩn (delta A1): bản sao các mục, visibility
               hidden — vẫn có layout để đo độ rộng thật, không vào
-              thứ tự Tab, không hiện với trình đọc màn hình. */}
+              thứ tự Tab, không hiện với trình đọc màn hình.
+              left-0 + max-w-full + overflow-hidden: thước đo rộng
+              bằng tổng các mục (20 mục dài ≈ 2.500 px) KHÔNG được
+              làm tràn ngang trang — trước đây thiếu khóa này nên
+              document.scrollWidth ≈ 2.648 px ở 1440 (probe D-A1). */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute invisible flex gap-1"
+            className="pointer-events-none absolute left-0 top-0 flex max-w-full gap-1 overflow-hidden invisible"
           >
             {categories.map((c, i) => (
               <span

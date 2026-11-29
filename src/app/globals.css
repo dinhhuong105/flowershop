@@ -173,6 +173,23 @@
       max-width: 130px;
     }
   }
+
+  /* Ngày 25 delta A1 — wrap mặc định (tắt JS): hiện đủ mục, menu
+     được phép xuống 2 hàng. JS bật: menu 1 hàng, cắt ngang (không
+     wrap) — trạng thái SSR (6 mục dự phòng, tên dài) có thể rộng
+     hơn hàng: nếu để wrap, lần vẽ SSR 2 hàng rồi sau hydrate về
+     1 hàng → nội dung dưới nhảy (CLS 0,118 @1024 với 20 mục tên
+     dài, probe D-A1). Class `js` đã có sẵn từ script inline trong
+     layout. overflow-x: clip (không phải hidden) để dropdown
+     "Xem thêm" (absolute, mở xuống dưới) không bị cắt dọc; panel
+     nằm trong bề rộng nav nên không bị cắt ngang. */
+  nav[aria-label="Danh mục chính"] {
+    flex-wrap: wrap;
+  }
+  html.js nav[aria-label="Danh mục chính"] {
+    flex-wrap: nowrap;
+    overflow-x: clip;
+  }
   .nav-underline::after {
     content: "";
     position: absolute;
