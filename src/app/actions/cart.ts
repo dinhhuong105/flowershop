@@ -113,9 +113,9 @@ export async function removeItem(formData: FormData): Promise<CartActionResult> 
   return { ok: true, count: await getCartCount() };
 }
 
-export async function clearUnavailable(
-  _formData: FormData,
-): Promise<{ ok: true; removed: number } | { ok: false; error: string }> {
+export async function clearUnavailable(): Promise<
+  { ok: true; removed: number } | { ok: false; error: string }
+> {
   const cartId = await getValidCartId();
   if (!cartId) return { ok: false, error: "Giỏ hàng đã hết hạn." };
   const removed = await removeUnavailableItems(cartId);

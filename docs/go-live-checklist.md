@@ -49,11 +49,15 @@ không bật sớm hơn.
   trong báo cáo Ngày 14.
 - Kiểm: đối chiếu bảng F3, mục nào còn ✗ thì nhập bổ sung.
 
-## 6. Bật lại thanh toán chuyển khoản — Henry
+## 6. Bật lại thanh toán chuyển khoản — Henry (CHỈ SAU KHI BẬT 2FA)
 - Trong thời gian demo, chuyển khoản đang TẮT để đơn thử không
   hiện QR tài khoản thật. Sau khi dữ liệu thật đã vào (bước 5),
   bật lại công tắc "Bật thanh toán chuyển khoản" trong Cài đặt
   Ngân hàng & QR (`/admin/settings/bank`).
+- **Điều kiện tiên quyết: bật 2FA cho tài khoản admin TRƯỚC**
+  (đặt `AUTH_ENCRYPTION_KEY` khác local, quét mã QR, lưu 10 mã
+  khôi phục) — tài khoản ngân hàng thật chỉ được hiện lại sau khi
+  admin đã có lớp bảo vệ thứ hai. Xem mục S0 trong báo cáo ngày.
 - Kiểm: mở trang thanh toán của một đơn chuyển khoản — thấy đúng
   mã QR tài khoản thật (đúng ngân hàng, đúng số tiền, đúng mã đơn
   làm nội dung chuyển khoản).
@@ -71,8 +75,8 @@ không bật sớm hơn.
   chỉ mục (có thể mất vài ngày).
 
 ## 9. Đặt một đơn COD thật cuối cùng — Henry (+ agent dọn)
-- Đặt một đơn COD thật dưới tên `[TEST]`, kiểm: QR đúng (nếu
-  chuyển khoản); đơn hiện trong admin với đúng thông tin.
+- Đặt một đơn COD `[TEST]` cuối cùng trên tên miền thật, kiểm:
+  đơn hiện trong admin với đúng thông tin.
   (Telegram không dùng — Henry quyết 27/11 — nên không kiểm tin
   báo đơn qua Telegram.)
 - Dọn đơn đó bằng `scripts/clean-production.ts`: chạy dry-run
@@ -80,6 +84,26 @@ không bật sớm hơn.
   script; bắt buộc có snapshot Neon trước khi xóa — xem A3).
 - Kiểm: đơn `[TEST]` không còn trong admin; shop vẫn chạy bình
   thường.
+
+## Bảng sẵn sàng dữ liệu — cập nhật Ngày 23 (29/11/2026, chỉ đọc)
+
+Căn cứ: kiểm live ngày 29/11 (smoke live 21/21, go-live-check live
+6/6, sitemap 30 URL = 20 sản phẩm + 4 danh mục, robots
+`Disallow: /`, meta `noindex, nofollow`, 0 trang đã xuất bản, chưa
+có ảnh OG) + ghi nhận 26–27/11 cho mục ngân hàng (chưa kiểm lại
+live ngày 29/11). Không bịa giá trị.
+
+| Mục | Trạng thái (29/11) | Việc cần làm |
+|---|---|---|
+| Tên shop khác mặc định | ✗ "Hoa Tươi Demo" (mặc định) | Henry nhập tên shop thật ở Cài đặt chung |
+| Hotline/Zalo/địa chỉ không còn giá trị mẫu | ✗ Giá trị mẫu | Henry nhập ở Cài đặt liên hệ |
+| Ngân hàng đã cấu hình + bật | ◐ Đã nhập thật (Henry nhập trên live 26/11), công tắc đang TẮT | Bật lại ở bước 6, CHỈ sau khi bật 2FA |
+| Telegram có token + bật | — Telegram không dùng | Henry quyết 27/11: không cần Telegram; không còn là mục chờ |
+| Khu vực + phí đã thay giá trị mẫu | ✗ 4 khu vực mẫu 25k/35k/50k/70k | Henry nhập khu vực + phí thật |
+| Sản phẩm có ảnh thật (so với "Ảnh mẫu") | ✗ 0/20 — tất cả dùng `/images/placeholder.svg` | Henry nhập sản phẩm + ảnh thật (cần A1 Blob Public trước) |
+| Ba trang chính sách đã xuất bản | ✗ 0/3 trang xuất bản (cả 3 seed đều nháp) | Henry viết nội dung thật + xuất bản (giới thiệu, giao hàng/thanh toán, đổi trả) |
+| Mẫu tiêu đề SEO / mô tả mặc định / ảnh OG | ✗ Mẫu mặc định, mô tả mặc định, chưa có ảnh OG | Henry đặt mô tả mặc định thật + ảnh OG (jpg/png/webp ≤ 1 MB) |
+| Trạng thái lập chỉ mục | ✗ ĐANG TẮT (đúng chủ đích hiện tại) | Henry bật cuối cùng sau khi 1–6 đạt (bước 7 checklist) |
 
 ## Điều kiện tiên quyết (nợ Ngày 13 — xem báo cáo Ngày 14)
 - **A1 Blob:** store `flowershop-blob` phải ở chế độ Public (hoặc

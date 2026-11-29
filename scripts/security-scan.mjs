@@ -103,6 +103,8 @@ const SERVER_ACTION_PUBLIC = new Set([
   "updateQuantity",
   "removeItem",
   "buyNow", // giỏ hàng công khai
+  "clearUnavailable", // giỏ hàng công khai (Ngày 23 C1 — chỉ xóa dòng
+  // hết hàng/ẩn khỏi giỏ của chính khách, theo cookie token)
   "logoutAction", // đăng xuất: phá phiên, không cần phiên
 ]);
 const serverFiles = listFiles(path.join(ROOT, "src/app/actions"), [".ts"]).concat(

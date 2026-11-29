@@ -30,7 +30,7 @@ export default function LatestNews({ news }: { news: HomeNewsItem[] }) {
         {news.map((a, i) => (
           <Reveal key={a.id} index={i} className="h-full">
             <article className="flex h-full flex-col overflow-hidden rounded-[3px] border border-line bg-white">
-              <Link href={`/tin-tuc/${a.slug}`} className="block">
+              <Link href={`/tin-tuc/${a.slug}`} className="block" aria-label={a.title}>
                 <span className="relative block aspect-[16/10] w-full overflow-hidden bg-cream-100">
                   <Image
                     src={a.coverImage || "/images/placeholder.svg"}

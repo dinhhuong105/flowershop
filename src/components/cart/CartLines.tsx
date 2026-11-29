@@ -267,7 +267,7 @@ export default function CartLines({ items }: { items: CartLine[] }) {
     if (clearPending) return;
     setClearPending(true);
     setClearMsg(null);
-    const res = await clearUnavailable(new FormData(event.currentTarget));
+    const res = await clearUnavailable();
     setClearPending(false);
     if (res.ok) {
       setClearMsg(`Đã dọn ${res.removed} sản phẩm không còn bán khỏi giỏ.`);
