@@ -8,7 +8,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import AdminIconButton, { StarIcon } from "@/components/admin/AdminIconButton";
+import AdminIconButton, { StarFilledIcon, StarIcon } from "@/components/admin/AdminIconButton";
 import {
   toggleCategoryFeaturedAction,
   type ToggleCategoryFeaturedState,
@@ -21,9 +21,11 @@ function featuredToastMessage(wasFeatured: boolean): string {
 
 export default function ToggleFeaturedButton({
   categoryId,
+  categoryName,
   isFeatured,
 }: {
   categoryId: number;
+  categoryName: string;
   isFeatured: boolean;
 }) {
   const router = useRouter();
@@ -82,7 +84,11 @@ export default function ToggleFeaturedButton({
     );
   }, [state, isFeatured, categoryId, router]);
 
-  const label = isFeatured ? "Bỏ nổi bật" : "Đặt nổi bật";
+  // Delta A2: nhãn kèm tên danh mục; sao tô đặc khi bật, chỉ viền
+  // khi tắt; aria-pressed; màu vàng đậm khi bật để tương phản AA.
+  const label = isFeatured
+    ? `Bỏ nổi bật ${categoryName}`
+    : `Đánh dấu nổi bật ${categoryName}`;
   return (
     <div>
       <form
@@ -96,10 +102,11 @@ export default function ToggleFeaturedButton({
         <AdminIconButton
           type="submit"
           label={label}
-          icon={StarIcon}
+          icon={isFeatured ? StarFilledIcon : StarIcon}
+          ariaPressed={isFeatured}
           className={
             isFeatured
-              ? "border border-gold-500 bg-gold-500/10 text-gold-500 hover:bg-gold-500/20"
+              ? "border border-gold-500 bg-gold-500/10 text-gold-text hover:bg-gold-500/20"
               : "border border-slate-200 bg-white text-slate-900 hover:border-blue-600 hover:text-blue-600"
           }
         />

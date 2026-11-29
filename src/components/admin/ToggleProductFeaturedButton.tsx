@@ -9,7 +9,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import AdminIconButton, { StarIcon } from "@/components/admin/AdminIconButton";
+import AdminIconButton, { StarFilledIcon, StarIcon } from "@/components/admin/AdminIconButton";
 import {
   toggleProductFeaturedAction,
   type ToggleProductFeaturedState,
@@ -22,9 +22,11 @@ function featuredToastMessage(wasFeatured: boolean): string {
 
 export default function ToggleProductFeaturedButton({
   productId,
+  productName,
   isFeatured,
 }: {
   productId: number;
+  productName: string;
   isFeatured: boolean;
 }) {
   const router = useRouter();
@@ -83,7 +85,11 @@ export default function ToggleProductFeaturedButton({
     );
   }, [state, isFeatured, productId, router]);
 
-  const label = isFeatured ? "Bỏ nổi bật" : "Đặt nổi bật";
+  // Delta A2: nhãn kèm tên sản phẩm; sao tô đặc khi bật, chỉ viền
+  // khi tắt; màu vàng đậm khi bật để tương phản AA (4,85:1).
+  const label = isFeatured
+    ? `Bỏ nổi bật ${productName}`
+    : `Đánh dấu nổi bật ${productName}`;
   return (
     <div>
       <form
@@ -97,11 +103,11 @@ export default function ToggleProductFeaturedButton({
         <AdminIconButton
           type="submit"
           label={label}
-          icon={StarIcon}
+          icon={isFeatured ? StarFilledIcon : StarIcon}
           ariaPressed={isFeatured}
           className={
             isFeatured
-              ? "border border-gold-500 bg-gold-500/10 text-gold-500 hover:bg-gold-500/20"
+              ? "border border-gold-500 bg-gold-500/10 text-gold-text hover:bg-gold-500/20"
               : "border border-slate-200 bg-white text-slate-900 hover:border-blue-600 hover:text-blue-600"
           }
         />

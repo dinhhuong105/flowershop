@@ -99,7 +99,7 @@ export default async function AdminCategoriesPage({
                     <td className="px-4 py-3">{productSourceLabel(c.source)}</td>
                     <td className="px-4 py-3">{c.sortOrder}</td>
                     <td className="px-4 py-3">
-                      <ToggleFeaturedButton categoryId={c.id} isFeatured={c.isFeatured} />
+                      <ToggleFeaturedButton categoryId={c.id} categoryName={c.name} isFeatured={c.isFeatured} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
@@ -147,7 +147,7 @@ export default async function AdminCategoriesPage({
                     icon={PencilIcon}
                     className="border border-blue-600 bg-white text-blue-600 hover:bg-slate-100"
                   />
-                  <ToggleFeaturedButton categoryId={c.id} isFeatured={c.isFeatured} />
+                  <ToggleFeaturedButton categoryId={c.id} categoryName={c.name} isFeatured={c.isFeatured} />
                   <DeleteCategoryButton
                     categoryId={c.id}
                     name={c.name}

@@ -113,6 +113,23 @@ export const StarIcon = (
   </Icon>
 );
 
+// Ngôi sao tô đặc (Ngày 25 delta A2): trạng thái BẬT của công tắc
+// "Nổi bật" — fill đặc để phân biệt rõ với sao chỉ viền khi tắt.
+// Màu chữ khi bật dùng text-gold-text (#8a6414, tương phản 4,85:1
+// trên nền gold-500/10) vì text-gold-500 chỉ đạt 2,93:1 (< 3:1).
+export const StarFilledIcon = (
+  <svg
+    width={18}
+    height={18}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    stroke="none"
+    aria-hidden={true}
+  >
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+  </svg>
+);
+
 // ĐỢT 4 — 25/11 (theo nhận xét của Claude: nút xóa trên mobile
 // nên giữ lớn hơn): prop largeOnMobile cho nút xóa — 44 px dưới
 // breakpoint sm, 30 px từ sm trở lên. Nút icon khác vẫn 30 px mọi

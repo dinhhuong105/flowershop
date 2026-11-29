@@ -479,8 +479,8 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  <Link href={`/admin/products/${p.id}`} className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:text-blue-600 hover:underline">
-                    {p.name}
+                  <Link href={`/admin/products/${p.id}`} title={p.name} className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:text-blue-600 hover:underline">
+                    <span className="line-clamp-2 max-w-80">{p.name}</span>
                   </Link>
                   {p.sku ? <span className="block text-xs text-slate-500">SKU: {p.sku}</span> : null}
                 </td>
@@ -510,7 +510,7 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                 </td>
                 <td className="px-4 py-3">{statusLabel(p)}</td>
                 <td className="px-4 py-3">
-                  <ToggleProductFeaturedButton productId={p.id} isFeatured={p.isFeatured} />
+                  <ToggleProductFeaturedButton productId={p.id} productName={p.name} isFeatured={p.isFeatured} />
                 </td>
                 <td className="px-4 py-3">{p.inStock ? "Còn hàng" : "Hết hàng"}</td>
                 <td className="px-4 py-3">
@@ -555,8 +555,8 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                 />
               </span>
               <div className="min-w-0">
-                <Link href={`/admin/products/${p.id}`} className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:text-blue-600 hover:underline">
-                  {p.name}
+                <Link href={`/admin/products/${p.id}`} title={p.name} className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:text-blue-600 hover:underline">
+                  <span className="line-clamp-2 max-w-80">{p.name}</span>
                 </Link>
                 <p className="mt-1 text-sm text-slate-500">
                   {p.categoryName}
@@ -581,7 +581,7 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                 className="border border-blue-600 bg-white text-blue-600 hover:bg-slate-100"
               />
               <ToggleActiveButton productId={p.id} isActive={p.isActive} />
-              <ToggleProductFeaturedButton productId={p.id} isFeatured={p.isFeatured} />
+              <ToggleProductFeaturedButton productId={p.id} productName={p.name} isFeatured={p.isFeatured} />
             </div>
           </li>
         ))}
