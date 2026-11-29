@@ -89,6 +89,7 @@ Giữ nguyên từ v1, không xây lại: A3 (thẻ readiness mobile), A4 (gợi
 4. **A1 — thêm 1 commit fixup `8ab0153`** ngoài commit A1 gốc: 3 lỗi thật do probe tìm ra (xem §1). Đã sửa + chạy lại đủ 4 mức danh mục.
 5. **B1 — giới hạn >5.000 hàng chưa kiểm live với 5.001 đơn** (chỉ test hằng + đường cắt ngắn). Tạo 5.001 đơn thật quá nặng cho local; chấp nhận rủi ro thấp (đường cắt ngắn đã có test).
 6. **A5 — `/contact` không tính vào mục 14** dù cũng là legacy path: đặc tả chỉ nêu 3 trang `/about`, `/faq`, `/policy`; ghi rõ để Claude xác nhận có thêm `/contact` hay không.
+7. **A1 — thêm 1 commit fixup thứ hai `97649a3`** (xác minh độc lập của Pi Em tìm ra, xem §13): guard focus 500ms ở `MoreMenu.tsx` nuốt mất click chuột đầu tiên — bấm lần 1 không mở menu, bấm lần 2 mới mở. Đã bỏ guard; Enter/Space vẫn đúng vì `preventDefault` chặn click tổng hợp.
 
 ## 10. Bảo mật (mục mới)
 
@@ -113,13 +114,30 @@ Không có Critical/High mở. Không route/code test nào trong production (A6 
 | `35f6085` | C1+C2: hoàn thiện docs giới hạn đã biết + hướng dẫn quản trị/vận hành/go-live |
 | `a0cce21` | A6: detector nhận diện UnrecognizedActionError (E715) |
 | `8ab0153` | A1 fixup: thước đo không tràn ngang, đo theo content width, menu 1 hàng khi JS bật (CLS 0) |
+| `97649a3` | A1 fix: bỏ guard focus 500ms ở MoreMenu (click chuột lần 1 bị nuốt — xác minh độc lập tìm ra, xem §13) |
 
-Diff từ v1 (`2216a93`): 28 file, +786/−186, không chứa `ci.yml`, không đổi dependency. Bằng chứng CDP + script probe: `~/workspace/day25-delta-shots/` (`probe-delta-a1.mjs`, `probe-delta-a2b1.mjs`, `probe-a6-skew.mjs`, `probe-delta-d.mjs`, ảnh `d-*.png`/`a6-*.png`). Script tạm trong repo đã xóa (`a1-cats.tmp.mts`, `a2-product.tmp.mts`, `mint-probe.tmp.mts`, `mint-a6.tmp.mts`); cây làm việc sạch.
+Diff từ v1 (`2216a93`): 28 file, +785/−186, không chứa `ci.yml`, không đổi dependency. Bằng chứng CDP + script probe: `~/workspace/day25-delta-shots/` (`probe-delta-a1.mjs`, `probe-delta-a2b1.mjs`, `probe-a6-skew.mjs`, `probe-delta-d.mjs`, ảnh `d-*.png`/`a6-*.png`; probe độc lập của Pi Em: `probe-pi-a1.mjs`, `probe-pi-a2b1.mjs`, `probe-pi-a2clamp.mjs`, ảnh `pi-*.png`). Script tạm trong repo đã xóa (`a1-cats.tmp.mts`, `a2-product.tmp.mts`, `mint-probe.tmp.mts`, `mint-a6.tmp.mts`, `.pi-tmp/`); cây làm việc sạch.
 
 ## 12. Trạng thái cuối + chờ
 
-- DB local sạch: **21|3|3|0|4|25|0|0|0|0|0**, `seo.allowIndexing=false`, `bank.enabled=false`. Mọi dữ liệu tạm đã xóa (16 danh mục `a1tmp-*`, SP tên dài, TEST-001 khôi phục `isFeatured=false`, phiên admin tạm, server :3001 + mật khẩu tạm + file CSV tải về).
-- Server standalone local đang chạy trên :3000 (build cuối cùng). Live vẫn ở v1 (`d555627`, readiness 3/12) cho tới khi delta được đẩy.
-- **Chờ Pi Em (sau xác minh độc lập):** kiểm live (smoke 22/22, go-live-check 6/6, TTFB, security-scan-live), rồi D4/D5 đẩy + tag v1.0-rc1.
+- DB local sạch: **21 SP / 3 đơn / 4 danh mục**, `seo.allowIndexing=false`, `bank.enabled=false`. Mọi dữ liệu tạm đã xóa (16 danh mục `a1tmp-*`, SP tên dài, TEST-001 khôi phục `isFeatured=false`, phiên admin tạm, server :3001 + mật khẩu tạm + file CSV tải về).
+- Server standalone local đang chạy trên :3000 (build cuối cùng, gồm bản sửa `97649a3`). Live vẫn ở v1 (`d555627`, readiness 3/12) cho tới khi delta được đẩy.
+- **Xác minh độc lập của Pi Em xong 29/11 (xem §13):** 1 lỗi thật đã sửa (`97649a3`), battery PASS, probe A1 24/24, A2/A5/A6/B1 đạt. Sẵn sàng đẩy + kiểm live + tag v1.0-rc1.
 - **Chờ Claude:** verdict delta + quyết §9 mục 2 (B3 `?q=`) và mục 6 (`/contact` có vào mục 14 không).
 - **Chờ Henry:** không có gì mới — các mục cũ vẫn giữ (token GitHub thiếu scope `workflow` → S0 ci.yml; 2FA trước khi bật lại chuyển khoản; dữ liệu thật khi có).
+
+## 13. Xác minh độc lập của Pi Em (29/11, sau bản sửa click chuột)
+
+Pi Em tự chạy lại battery + tự viết probe CDP riêng (không dùng lại kết quả của đội; chỉ chạy lại probe A6 của đội trên build hiện tại). Script + log + ảnh: `~/workspace/day25-delta-shots/` (`probe-pi-a1.mjs`, `probe-pi-a2b1.mjs`, `probe-pi-a2clamp.mjs`, `verify-pi.log`, `verify-pi2.log`, `unit-pi.log`, `testdb-pi-2.log`, `testdb-pi-3.log`, `probes-pi.log`, `probes-pi3.log`, ảnh `pi-*.png`).
+
+- **Battery (chạy 2 lần, lần 2 sau bản sửa `97649a3`): TẤT CẢ PASS** — typecheck, lint, unit **643/643**, test:db **209/209 ×3** (1 lần trong battery + 2 lần riêng), build, test-security.
+- **A1 — 24/24 PASS (probe riêng):** 16 danh mục (4 thật + 12 tạm) ở 1024/1280/1440: đủ link trong DOM, menu 1 hàng (56px), không tràn ngang, có nút "Xem thêm" khi tràn, CLS 0–0,0006, axe 0 critical/serious, tắt JS đủ link + không nút "Xem thêm". **Click chuột lần 1 MỞ, lần 2 ĐÓNG; Enter/Space sau 800ms MỞ và GIỮ; Esc đóng + trả focus; ArrowDown chuyển focus vào link tràn.**
+- **A1 — 1 lỗi thật do probe riêng tìm ra (đã sửa, commit `97649a3`):** guard `lastFocusAt` 500ms trong `MoreMenu.tsx` chặn luôn click chuột đầu tiên (mousedown focus rơi vào <500ms trước click) — bấm lần 1 không mở, bấm lần 2 mới mở. Probe của đội không bắt được vì chỉ kiểm bàn phím + click vào nút burger mobile, chưa từng click chuột vào nút "Xem thêm". Sửa: bỏ guard (Enter/Space đã `preventDefault` nên không sinh click tổng hợp). Chạy lại battery + probe A1 24/24 sau sửa.
+- **A2 — ĐẠT:** sao TEST-001 tắt → bấm → bật (`aria-pressed=true`, nhãn "Bỏ nổi bật …", class vàng đậm `text-gold-text`), lọc `featured=yes` → 1, `no` → 21, trả về tắt. Tên 169 ký tự: kẹp đúng 2 dòng ở cả desktop 1440 và mobile 390 (đo `line-clamp: 2`, cao 40px = 2×20px; xem ảnh `pi-a2clamp-*.png`). Lưu ý: chuỗi test có 141 ký tự `x` liền nhau không khoảng trắng nên tràn ngang trong khung là đúng tính chất chuỗi test, tên thật có khoảng trắng ngắt bình thường.
+- **A5 — ĐẠT (soát code + diff):** câu trung tính "Thời gian giao cụ thể: liên hệ shop để được tư vấn." có thật ở `/faq`, `/about`, `/policy` + `product-copy.ts` (USP "Giao hoa tận nơi", strapline đã bỏ "trong ngày"); mục 14 `fixed-pages` có trong `readiness.ts` + unit test.
+- **A6 — ĐẠT (chạy lại probe của đội trên build hiện tại):** cả 2 biến thể `fetch404` và `mpa500` đều tải lại đúng 1 lần, không lặp.
+- **B1 — ĐẠT:** hộp thoại ghi "tối đa 90 ngày"; khoảng 91 ngày → lỗi "Khoảng ngày tối đa 90 ngày…"; sai mật khẩu → "Mật khẩu không đúng."; đúng mật khẩu → tải CSV có BOM UTF-8, 8 cột mặc định (không SĐT/địa chỉ), 10 cột khi tick liên hệ (gồm SĐT/Địa chỉ).
+- **B3 — ĐÃ KIỂM (soát code):** no-store cho khu vực admin + tra cứu đơn (`next.config.ts`, route export); mục Low `?q=` vẫn MỞ chờ Claude (§6).
+- **Lỗi probe của chính Pi Em (đã sửa, không phải lỗi app):** lần 1 đếm tổng danh mục sai (12 thay vì 16 = 4 thật + 12 tạm); bắt nhầm link `<a>` mang `title` thay vì `span.line-clamp-2`; đọc nhầm `[role="status"]` của trang ("Tìm thấy 3 đơn") thay vì trạng thái "Đã tải…" của hộp thoại. Cả 3 đã kiểm lại đúng và PASS.
+- **Sự cố hạ tầng giữa chừng:** VM bị thay lúc probe lần 2 — PostgreSQL + Chrome mất hẳn, probe dừng ở bước mint session. Đã cài lại postgresql-16 + Chrome 158, dựng lại DB (23 migration + seed 4 danh mục/20 SP + TEST-001/3 đơn + `allowIndexing=false`), đếm lại đúng baseline rồi chạy lại toàn bộ probe (lần 3). Code không đổi trong sự cố này.
+- **DB cuối sạch:** 21 SP / 3 đơn / 4 danh mục, `pitmp-*` = 0, TEST-001 `isFeatured=false`, `allowIndexing=false`; rate/audit do probe tạo đã xóa (lần 3: 4 rate + 5 audit); phiên admin tạm + server :3001 + mật khẩu tạm + CSV tải về đã xóa.
