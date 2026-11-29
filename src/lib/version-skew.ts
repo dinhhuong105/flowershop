@@ -9,8 +9,17 @@
 //   ở verdict Ngày 21).
 // - ChunkLoadError / "Loading chunk ... failed" (chunk JS cũ đã
 //   bị thay bằng build mới).
-// Chỉ nhận diện theo message/name — không đọc stack (có thể chứa
-// đường dẫn nội bộ).
+// - UnrecognizedActionError / "was not found on the server" /
+//   "failed-to-find-server-action" (Ngày 25 delta A6 — đường
+//   fetch action THẬT: server trả 404 + header
+//   x-nextjs-action-not-found, client ném UnrecognizedActionError
+//   E715 với message 'Server Action "<id>" was not found on the
+//   server. ... failed-to-find-server-action'. Các mẫu cũ KHÔNG
+//   khớp lỗi này (chuỗi có gạch nối, không có khoảng trắng; tên
+//   khác ChunkLoadError) nên trước delta A6, bấm nút admin sau
+//   deploy mới chỉ hiện trang lỗi chung, không tự tải lại — probe
+//   CDP fetch404 chứng minh. Chỉ nhận diện theo message/name —
+//   không đọc stack (có thể chứa đường dẫn nội bộ).
 
 export function isVersionSkewError(error: unknown): boolean {
   if (error === null || error === undefined) return false;
@@ -27,7 +36,10 @@ export function isVersionSkewError(error: unknown): boolean {
           ? error
           : "";
   if (/^ChunkLoadError$/.test(name)) return true;
+  if (/^UnrecognizedActionError$/.test(name)) return true;
   if (/Failed to find Server Action/i.test(message)) return true;
+  if (/was not found on the server/i.test(message)) return true;
+  if (/failed-to-find-server-action/i.test(message)) return true;
   if (/Loading chunk [\w.-]+ failed/i.test(message)) return true;
   if (/ChunkLoadError/i.test(message)) return true;
   return false;

@@ -26,6 +26,26 @@ describe("isVersionSkewError (Ngày 24 A4)", () => {
     );
     assert.equal(isVersionSkewError(new Error("ChunkLoadError: Loading chunk 7 failed")), true);
   });
+  it("nhận diện UnrecognizedActionError — đường fetch action thật (Ngày 25 delta A6)", () => {
+    const e715 = new Error(
+      'Server Action "abc123" was not found on the server. \nRead more: https://nextjs.org/docs/messages/failed-to-find-server-action',
+    );
+    e715.name = "UnrecognizedActionError";
+    assert.equal(isVersionSkewError(e715), true);
+    // Chỉ message (không có name) cũng nhận diện được.
+    assert.equal(
+      isVersionSkewError(
+        new Error('Server Action "x" was not found on the server.'),
+      ),
+      true,
+    );
+    assert.equal(
+      isVersionSkewError(
+        new Error("xem https://nextjs.org/docs/messages/failed-to-find-server-action"),
+      ),
+      true,
+    );
+  });
   it("không nhận diện lỗi thường", () => {
     assert.equal(isVersionSkewError(new Error("Network Error")), false);
     assert.equal(isVersionSkewError(new Error("Không tìm thấy sản phẩm.")), false);
