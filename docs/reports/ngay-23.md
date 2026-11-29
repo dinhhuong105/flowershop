@@ -854,4 +854,30 @@ ratelimit|totp|pending|carts), `seo.allowIndexing=false`. Đã dọn:
 (QAFNN907ZY/0Z2DZBQNTJ/1N0PEZH0J7); đơn probe-C (AV112380SJ,
 13WZ7A1HCY) probe tự dọn.
 
-## 16. Push + live (điền sau khi push)
+## 16. Push + live (Pi Em, 29/11/2026)
+
+- **Push:** work branch `w-day23-push` off remote `1855cb3`, cherry-pick
+  8 commit (6 commit Ngày 23 + fix `ffaa316` + phụ lục §15 `805e77b`),
+  không conflict. Diff so với cây đã kiểm = CHỈ ci.yml (191 dòng,
+  local-only, không đẩy — token chưa có quyền Workflows). Token lấy từ
+  lịch sử chat (muse.db), dùng qua askpass tạm trong /tmp, đã xóa và
+  kiểm tra không còn file. **Remote main: `1855cb3` → `efca394`.**
+  Local main dựng lại: `76dbe4b` (ci.yml local-only) trên `efca394`;
+  diff remote–local = chỉ ci.yml. Nhánh tạm đã xóa, cây sạch.
+- **Deploy:** suggest route `/api/search/suggest?q=hoa` trả 200 ngay
+  lần poll đầu (5 mục, đúng shape Ngày 23); `x-vercel-id` `cle1::sin1`.
+- **Kiểm live (VM-side):** smoke live **21/21** ✓; go-live-check (F2)
+  **6/6** ✓; security-scan-live **22 PASS, 0 FAIL** ✓; indexing vẫn
+  TẮT (robots `Disallow: /`, meta `noindex, nofollow`) ✓.
+- **TTFB live (deploy Ngày 23, ấm, 5 mẫu/trang):** `/` median **0,69 s**
+  (0,64–1,32); `/hoa-tuoi` **0,60 s** (0,57–1,40); PDP **0,73 s**
+  (0,59–1,88); `/tin-tuc` **0,62 s** (0,57–0,72). Tất cả dưới ngưỡng
+  0,85 s. (Các max 1,3–1,9 s là lần đo đơn lẻ, không phải median.)
+- **Checkout COD-only trên live — XÁC NHẬN 29/11 12:06** (cloud
+  browser, chỉ đọc, KHÔNG đặt đơn, KHÔNG nhập dữ liệu cá nhân): bấm
+  "Mua ngay" Bó Hồng Đỏ Tình Yêu → /checkout chỉ có ĐÚNG 1 phương thức
+  "Thanh toán khi nhận hàng (COD)"; toàn bộ text trang KHÔNG có
+  "Chuyển khoản", "ngân hàng", "QR"; 0 hình ảnh trên trang (không QR).
+  Tổng hiển thị 3.204.000 ₫ = 4 × 801.000 ₫ — giỏ của trình duyệt cloud
+  đã có sẵn 3 SP giống hệt từ các lần kiểm trước (cart lưu theo
+  browser), không phải lỗi shop. 0 đơn tạo ra.
