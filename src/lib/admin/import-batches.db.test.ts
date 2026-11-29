@@ -174,6 +174,47 @@ describe("import sản phẩm (Ngày 20 C5/C6)", () => {
     assert.equal(found.total, 0, "SP chờ duyệt phải ẩn khỏi tìm kiếm");
   });
 
+  it("Ngày 25 E2: lô 25 dòng chạy nhiều khối (10 dòng/khối) tới DONE", async () => {
+    // Vòng chạy của wizard gọi runImportChunk lặp lại cho tới done;
+    // lô 25 dòng cần 3 khối. Test này khóa vòng lặp ở tầng lib
+    // (action runImportChunkAction không gọi được trong test DB vì
+    // requireAdmin cần request scope — xem settings.db.test.ts:10;
+    // việc khối chạy không đếm vào giới hạn import 30/10 phút được
+    // kiểm chứng bằng chạy thật 500 dòng qua trình duyệt, xem báo cáo).
+    const lines = ["sku,name,price,category,stock"];
+    for (let i = 1; i <= 25; i++) {
+      lines.push(`IMP-MULTI-${String(i).padStart(3, "0")},Bó Hoa Nhập Nhiều Khối ${i},${200000 + i * 1000},Hoa tươi,5`);
+    }
+    const batchId = await createAndMap(lines.join("\n") + "\n");
+    // Không tính vào ngân sách 5 lô/giờ của các test sau (B9/B3/B11
+    // đếm lô tạo trong 1 giờ qua): lùi createdAt của lô này ra ngoài
+    // cửa sổ 1 giờ, theo mẫu các test A3 dùng updateMany.
+    await db.importBatch.update({
+      where: { id: batchId },
+      data: { createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+    });
+    const rights = await confirmImportRights(batchId, true, SRC);
+    assert.equal(rights.ok, true, rights.ok ? "" : rights.error);
+    let done = false;
+    let chunks = 0;
+    let last: Awaited<ReturnType<typeof runImportChunk>> | null = null;
+    while (!done && chunks < 10) {
+      last = await runImportChunk(batchId);
+      assert.equal(last.ok, true, last.ok ? "" : last.error);
+      if (!last.ok) throw new Error("khối chạy lỗi");
+      chunks += 1;
+      done = last.done;
+    }
+    assert.equal(done, true, "lô 25 dòng phải DONE sau tối đa 10 khối");
+    assert.equal(chunks, 3, "25 dòng / 10 dòng mỗi khối = 3 khối");
+    assert.equal(last?.created, 25);
+    assert.equal(last?.processed, 25);
+    assert.equal(
+      await db.product.count({ where: { sourceName: SRC, sku: { startsWith: "IMP-MULTI-" } } }),
+      25,
+    );
+  });
+
   it("duyệt 1 SP (đồng thời hiện) → hiện ra tìm kiếm; updatedAt giữ nguyên", async () => {
     const before = await db.product.findUniqueOrThrow({ where: { id: prod1 } });
     const res = await approveImportedProducts([prod1], true);

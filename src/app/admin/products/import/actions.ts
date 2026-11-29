@@ -234,9 +234,16 @@ export async function runImportChunkAction(
   | { ok: false; error: string }
 > {
   await requireAdmin();
-  const ipHash = await importIpHash();
-  const limitError = await checkImportLimit(ipHash);
-  if (limitError) return { ok: false, error: limitError };
+  // Ngày 25 E2: khối chạy KHÔNG đếm vào giới hạn thao tác nhập
+  // (30 lần/10 phút) — vòng chạy của wizard tự gọi ~10 dòng/lần nên
+  // lô 500 hàng cần ~50 lần gọi; đếm chung làm lô lớn không bao giờ
+  // chạy xong trong một lần (đo thật: dừng ở 270/500 với lỗi "thao tác
+  // nhập quá nhiều lần", phải đợi cửa sổ 10 phút trượt qua rồi bấm
+  // "Tiếp tục chạy" mới xong). Mỗi khối đã bị giới hạn bởi
+  // IMPORT_CHUNK_MAX_MS (8s) + khóa một-lô-chạy + tự hủy sau 20 phút,
+  // và lô DONE thì gọi tiếp trả lỗi ngay — không thể dùng để làm việc
+  // không giới hạn. Giới hạn 30/10 phút vẫn áp dụng cho các thao tác
+  // tạo mới: tạo lô, lưu ánh xạ, xác nhận quyền, hủy, hoàn tác.
   return runImportChunk(batchId);
 }
 
