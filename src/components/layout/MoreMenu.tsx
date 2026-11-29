@@ -16,7 +16,6 @@ export default function MoreMenu({ items }: { items: NavCategory[] }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const linkRefs = useRef<Array<HTMLAnchorElement | null>>([]);
-  const lastFocusAt = useRef(0);
   // Đưa focus vào link đầu khi mở bằng bàn phím (như MegaMenu:
   // focus sau commit, khi panel đã hết `invisible`).
   const focusFirstOnOpen = useRef(false);
@@ -37,11 +36,12 @@ export default function MoreMenu({ items }: { items: NavCategory[] }) {
     return linkRefs.current.findIndex((el) => el === active);
   };
 
-  const onButtonFocus = () => {
-    lastFocusAt.current = Date.now();
-  };
+  // KHÔNG chặn click theo thời gian focus: Enter/Space đã preventDefault
+  // ở onButtonKeyDown nên không sinh click tổng hợp sau đó; còn click
+  // chuột thật thì focus rơi vào <500ms trước click — guard theo thời
+  // gian sẽ nuốt mất click đầu tiên (lỗi Pi Em tìm ra 29/11: bấm lần 1
+  // không mở, bấm lần 2 mới mở). Click chuột cứ toggle thẳng.
   const onButtonClick = () => {
-    if (Date.now() - lastFocusAt.current < 500) return;
     setOpen((v) => !v);
   };
   const onButtonKeyDown = (event: React.KeyboardEvent) => {
@@ -122,7 +122,6 @@ export default function MoreMenu({ items }: { items: NavCategory[] }) {
         aria-haspopup="true"
         aria-controls="more-menu-panel"
         onClick={onButtonClick}
-        onFocus={onButtonFocus}
         onKeyDown={onButtonKeyDown}
         className="nav-bar-link nav-underline flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap px-3 text-[15px] font-medium text-ink transition-colors duration-150 hover:text-green-800"
       >
