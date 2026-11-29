@@ -3,7 +3,7 @@
 > BẢN NHÁP — Cốt Đơ viết sau khi xong code + cổng chất lượng.
 > Base: remote HEAD `2733174` (Ngày 24 live); code local trên main.
 > **KHÔNG push** (theo quy tắc — parent kiểm chứng độc lập rồi mới đẩy).
-> Live trong báo cáo này = bản deploy Ngày 24 (chưa đẩy Ngày 25).
+> Live: bản deploy Ngày 25 (đã đẩy 29/11 ~18:43, remote `98ba844`) — kiểm chứng live xem §16.
 
 ## 0. Tóm tắt từng mục
 
@@ -178,7 +178,7 @@ Log đầy đủ: `~/workspace/day25-shots/e2-admin.txt`.
 
 ## 12. Mục để lại / chưa làm
 
-- B3 live: innerText `/checkout` trên live (cần phiên giỏ trên trình duyệt) — local đã xác nhận câu ghi chú có render.
+- B3 live: **ĐÃ KIỂM 29/11 18:48 (xem §16.3)** — innerText `/checkout` live có ghi chú email nguyên văn; COD chọn sẵn; không nhắc chuyển khoản/QR.
 - Nhánh TOTP của nhập-lại mật khẩu xuất CSV: chưa kiểm CDP (2FA local TẮT) — chỉ có test db.
 - Kiểm tra đầu trang SP khi chuyển khoản bật/tắt trên live: chỉ mới kiểm local (live bank OFF nên câu COD-only là đúng hiện tại).
 - `ci.yml` vẫn local-only (chờ Henry — xem §13).
@@ -191,7 +191,7 @@ Log đầy đủ: `~/workspace/day25-shots/e2-admin.txt`.
 - **Duyệt 2 lệch trong §5** (đường dẫn export `/api/...` + khối chạy nhập không đếm vào giới hạn 30/10 phút) — cả hai đều đã triển khai + kiểm chứng; Claude/Henry có thể yêu cầu hoàn lại.
 - **B3 live** (§12) cần trình duyệt của Henry mở nếu muốn kiểm chứng câu ghi chú email trên live.
 
-## 14. Commit (local only — CHƯA PUSH)
+## 14. Commit (đã đẩy 29/11 ~18:43 — code Ngày 25 = remote `98ba844`, xem §16)
 
 | Commit | Nội dung |
 |---|---|
@@ -203,7 +203,7 @@ Log đầy đủ: `~/workspace/day25-shots/e2-admin.txt`.
 | `58e702a` | F: ghi chú kỹ thuật nonce (chỉ nghiên cứu) |
 | `e71c62d` | C (sửa G): chuyển endpoint xuất CSV đơn sang `/api/admin/orders/export` |
 
-Link Vercel (deploy Ngày 24, chưa đổi): https://flowershop-steel.vercel.app/
+Link Vercel (deploy Ngày 25): https://flowershop-steel.vercel.app/
 
 ## 15. Xác minh độc lập của Pi Em (trước khi đẩy, 29/11/2026 ~18:3x–18:5x)
 
@@ -314,3 +314,46 @@ Ghi nhận là flake chưa rõ nguyên nhân, không sửa code theo nó.
 - Chưa kiểm chứng: B3 live innerText (cần phiên giỏ trên trình duyệt),
   nhánh TOTP của nhập-lại xuất CSV qua CDP (2FA local TẮT — chỉ có test db),
   chữ thanh toán trên live (bank OFF nên câu COD-only là đúng hiện tại).
+
+## 16. Đẩy live + kiểm chứng live sau đẩy (29/11/2026 ~18:43–18:49)
+
+### 16.1. Đẩy
+
+- Đẩy 29/11 ~18:43 VN: 8 commit code Ngày 25 (`c561746`…`e71c62d`) + báo
+  cáo (§15, `07ddb20`) lên remote main, remote HEAD `98ba844` (commit
+  18:43:06 +07). `ci.yml` vẫn local-only (token không có quyền workflow) —
+  diff nhánh đẩy so với local main chỉ có `ci.yml`.
+- Vercel deploy tự động từ `98ba844` (deploy Ngày 25).
+
+### 16.2. Kiểm chứng live trên deploy Ngày 25 (của Pi Em)
+
+| Kiểm | Kết quả |
+|---|---|
+| Smoke live | **22/22 PASS** |
+| F2 live | **6/6 PASS** |
+| Quét bảo mật live | **24 PASS** (chạy 2 lần, cả 2 đều PASS) |
+| TTFB live (đã làm ấm, trung vị) | `/` ~0,68s; `/hoa-tuoi` ~0,60s; SP ~0,63s; `/tin-tuc` ~0,62s (ngưỡng 0,85s) |
+| Route xuất CSV mới, GET chưa đăng nhập | **401** (lần đầu 404 do cold-start deploy, kiểm lại 401) |
+
+### 16.3. Kiểm trình duyệt live (cloud browser, chỉ đọc, 29/11 18:48–18:49)
+
+- `/checkout` (giỏ sẵn 5 SP, 5.589.000 ₫): **chỉ có COD, đã chọn sẵn** —
+  nguyên văn "Thanh toán khi nhận hàng (COD) / Thanh toán bằng tiền mặt
+  khi nhận hoa."; ghi chú email **có nguyên văn** "Để shop liên hệ về đơn
+  hàng khi cần; không dùng để gửi quảng cáo."; toàn trang **không có**
+  "chuyển khoản"/"bank"/"QR". → B3 live (§12) **ĐÃ KIỂM, ĐẠT**; chữ
+  COD-only trên live là đúng vì bank OFF.
+- `/admin/products`: **"Tìm thấy 20 sản phẩm"**, đủ 20 SKU HT/GT/HP/LH
+  (HT-001…HT-012), **không có** `[TEST]`/`MAU-`/`CDP`/`kiểm thử` trong
+  tên/SKU/lô.
+- `/admin/products/import`: cả 2 lô thử đều **"Đã hoàn tác"** —
+  `[TEST] smoke` 3/0/0/3, 22:50:12 28/11/2026; `[TEST] ssrf` 3/0/0/3,
+  22:51:37 28/11/2026.
+- Không đặt hàng, không gửi form, không đổi gì trên live.
+
+### 16.4. Còn chưa kiểm (giữ từ §12)
+
+- Nhánh TOTP của nhập-lại mật khẩu xuất CSV qua CDP (2FA local TẮT — chỉ
+  có test db).
+- Chữ thanh toán khi chuyển khoản BẬT trên live (bank OFF nên chưa áp
+  dụng; câu COD-only hiện tại là đúng).
