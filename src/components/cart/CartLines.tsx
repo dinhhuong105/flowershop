@@ -260,20 +260,36 @@ function Line({ item }: { item: CartLine }) {
 export default function CartLines({ items }: { items: CartLine[] }) {
   const unavailableCount = items.filter((i) => i.unavailable).length;
   const [clearPending, setClearPending] = useState(false);
-  const [clearMsg, setClearMsg] = useState<string | null>(null);
 
   async function onClear(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (clearPending) return;
     setClearPending(true);
-    setClearMsg(null);
     const res = await clearUnavailable();
     setClearPending(false);
-    if (res.ok) {
-      setClearMsg(`Đã dọn ${res.removed} sản phẩm không còn bán khỏi giỏ.`);
-    } else {
-      setClearMsg(res.error);
+    if (!res.ok) {
+      // Lỗi không có chỗ hiển thị riêng sau khi banner biến mất — dùng
+      // toast chung (giống luồng xóa dòng) để người dùng thấy được.
+      window.dispatchEvent(
+        new CustomEvent("shop:toast", {
+          detail: { message: res.error, tone: "error", durationMs: 5000 },
+        }),
+      );
+      return;
     }
+    // Xác nhận PHẢI qua toast chung (shop:toast, Toast ở layout):
+    // không được giữ trong state cục bộ của CartLines — sau khi dọn,
+    // revalidatePath làm giỏ rỗng thì trang giỏ render <CartEmpty>
+    // thay cho <CartLines>, component unmount nên mọi state cục bộ
+    // (kể cả thông báo đặt trong/ngoài banner) đều mất theo.
+    window.dispatchEvent(
+      new CustomEvent("shop:toast", {
+        detail: {
+          message: `Đã dọn ${res.removed} sản phẩm không còn bán khỏi giỏ.`,
+          durationMs: 5000,
+        },
+      }),
+    );
   }
 
   return (
@@ -297,11 +313,6 @@ export default function CartLines({ items }: { items: CartLine[] }) {
               Dọn các sản phẩm không còn bán
             </button>
           </form>
-          {clearMsg ? (
-            <p role="status" className="mt-2 text-sm text-ink">
-              {clearMsg}
-            </p>
-          ) : null}
         </div>
       ) : null}
       <ul aria-label="Các sản phẩm trong giỏ" className="border-t border-line">
