@@ -16,6 +16,8 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+# Log test:db lưu làm artifact CI (Ngày 24 A2) — không commit.
+test-db.log
 
 # local env files
 .env*.local
