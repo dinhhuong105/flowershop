@@ -204,3 +204,113 @@ Log đầy đủ: `~/workspace/day25-shots/e2-admin.txt`.
 | `e71c62d` | C (sửa G): chuyển endpoint xuất CSV đơn sang `/api/admin/orders/export` |
 
 Link Vercel (deploy Ngày 24, chưa đổi): https://flowershop-steel.vercel.app/
+
+## 15. Xác minh độc lập của Pi Em (trước khi đẩy, 29/11/2026 ~18:3x–18:5x)
+
+Quy tắc §0 đặc tả: chỉ đẩy sau khi kiểm chứng độc lập xong — đã tuân thủ
+(khác Ngày 24: lần này coordinator KHÔNG tự đẩy; toàn bộ 8 commit local
+được kiểm chứng trước khi đẩy).
+
+### 15.1. Bộ kiểm tra (tự chạy, log đầy đủ)
+
+| Bước | Kết quả (của Pi Em) |
+|---|---|
+| `npm run verify` | **ALL PASS, exit 0 (~364s)**: typecheck 23s, lint 26s, unit 23s, test:db 54s, build 181s, test:security 54s — log `~/workspace/day25-shots/verify-pi.log` |
+| Unit | **635/635, 0 fail** (`unit-pi.log`: `# tests 635, # pass 635, # fail 0`) |
+| test:db | **209/209, 0 fail, ×3 liên tiếp** (`testdb-pi-1/2/3.log`) — gồm 1 lần trong verify |
+| Smoke local | **21/22** — 1 FAIL duy nhất là sitemap còn localhost (đúng với base local, không phải lỗi) |
+| F2 local | **3 PASS / 3 FAIL** — cả 3 FAIL đều là artifact localhost (base-https, sitemap-loc localhost, http-to-https); F2 chỉ có nghĩa trên domain thật |
+| `test:head` | **TẤT CẢ ĐẠT** (6 PASS + 2 SKIP trang volatile, theo thiết kế) |
+
+Flake `/faq` mất meta trong verify lần 2 của coordinator (§8.2b): **không tái
+hiện** trong lần verify của Pi Em (test:security PASS gồm cả so `<head>`).
+Ghi nhận là flake chưa rõ nguyên nhân, không sửa code theo nó.
+
+### 15.2. Soát code (đọc trực tiếp)
+
+- A: `src/lib/nav-bar.ts` — `splitNavBarCategories` đúng (6 hiện + mục 7 chỉ
+  ≥1440px + `restCount`); `Header.tsx:213` nav `aria-label="Danh mục chính"`,
+  link có `title` đầy đủ; `MegaMenu` panel `invisible` khi đóng.
+- B: `PRIORITY_ORDER` đúng thứ tự đặc tả (storage → site-name → contact →
+  logo-favicon → zones → products → policy-pages → seo → domain → totp →
+  bank → test-data); thẻ mobile `md:hidden`, bảng `hidden md:block`.
+- B3: ghi chú email ở `src/components/checkout/PersonFields.tsx:91-93`
+  (báo cáo Ngày 24 ghi nhầm `src/components/ui/…` — lệch §5.3 đúng).
+- C: route `POST /api/admin/orders/export` (`authorizeExportDownload` +
+  `verifyExportReauth`, bộ đếm TOTP riêng `totp:export:ip:<hash>`); dialog
+  fetch đúng `/api/...`.
+- D: `src/lib/payment-copy.ts` (3 hàm thuần) nối vào PDP (`product-copy.ts`),
+  `/faq`, `/policy`; UspStrip/Footer đã có cổng H-5 từ trước.
+- E: `runImportChunkAction` (`actions.ts:230-249`) **không gọi**
+  `checkImportLimit` (8 điểm gọi còn lại: tạo/ánh xạ/xác nhận/hủy/hoàn tác/
+  duyệt/từ chối); giới hạn tạo lô 5/giờ + 20/ngày không đổi.
+- F: đã đọc `docs/ghi-chu-nonce-shop.md` (140 dòng) — kết luận giữ nguyên có
+  bằng chứng nhánh thử (route vẫn ƒ, TTFB 0,056 so với 0,059, script `js`
+  của layout bị CSP chặn khi mất nonce).
+
+### 15.3. Probe CDP (tự viết, tự chạy — script trong `~/workspace/day25-shots/`)
+
+| Probe | Kết quả |
+|---|---|
+| A menu (14 danh mục, dữ liệu stress) | **20/20 PASS** (`probe-day25-a.mjs`): thanh 56px một hàng; 8 link @1440 / 7 @1280 / 6 @1024; tên dài cắt … + title đầy đủ (3/2/1 mục); mega menu mở bằng chuột (panel visible, 24 link) + bàn phím (Enter); drawer mobile cuộn được (1458>775), khóa nền, 0 target <44px, không tràn ngang |
+| B readiness + B3 | **8/8 PASS** (`probe-day25-b.mjs`): 390px 13 thẻ + bảng ẩn + không tràn; 1440px bảng hiện + 0 thẻ; thứ tự ưu tiên đúng (12 vị trí tăng dần); `/checkout` innerText **có** ghi chú email, `#hint-senderEmail` hiển thị 862×16 |
+| D chữ thanh toán | **OFF 3/3 + ON 3/3 PASS** (`probe-day25-d.mjs`): TẮT — PDP/FAQ/Policy chỉ COD; BẬT (ngân hàng mẫu tạm, đã khôi phục về tắt + restart server) — cả 3 nhắc chuyển khoản + QR như câu cũ |
+| C xuất CSV | **9/9 PASS** (`probe-day25-c.mjs`): hộp thoại mở; sai mật khẩu → lỗi "Mật khẩu không đúng.", không tải file; đúng mật khẩu → `don-hang-20261129-1840.csv`, **63 hàng, BOM, 8 cột** (Mã đơn…Khu vực, không SĐT/địa chỉ); tick liên hệ → **10 cột** gồm SĐT/Địa chỉ; khoảng 32 ngày → lỗi 31 ngày, không tải file |
+
+Ảnh chụp của Pi Em: `pi-a-header-*.png`, `pi-a-mega-1440.png`,
+`pi-a-drawer-390.png`, `pi-b-readiness-390/1440.png`,
+`pi-b3-checkout-1440.png`, `pi-c-dialog-1440.png`, `pi-d-pdp-off/on-1440.png`.
+
+### 15.4. Ba lỗi do chính probe/wrapper của Pi Em gây ra (không phải lỗi app)
+
+1. **Probe A lần 1 (5 FAIL giả):** đo chiều cao toàn `<header>` thay vì
+   thanh nav (56px); đếm link cả panel mega (ẩn bằng `invisible` nhưng
+   `offsetParent` vẫn khác null); so sánh tên hiển thị với `title` trong
+   khi DOM giữ tên đầy đủ (chỉ CSS cắt); nút mega so khớp hoa/thường sai.
+   Đã sửa selector (link con trực tiếp của nav, `checkVisibility`, khớp
+   không phân biệt hoa thường) → **20/20 PASS**.
+2. **Wrapper server tạm C lần 1–2 (401 giả):** (a) `String.replace` với
+   chuỗi hash chứa `$1..$9` bị hiểu thành tham chiếu nhóm capture → hash
+   hỏng; (b) `--env-file` không ghi đè biến đã có trong env cha → server
+   3001 vẫn dùng hash thật. Đã sửa (hàm thay thế + loại
+   `ADMIN_PASSWORD_HASH` khỏi env con) → mật khẩu tạm được chấp nhận.
+3. **Tự khóa giới hạn đăng nhập:** 5 lần thử sai do chính các lần chạy
+   probe lỗi trên (chung IP localhost) → 429 "Quá nhiều lần thử sai…".
+   Đây là hành vi bảo mật đúng (5 sai/15 phút, cả khi nhập đúng sau đó);
+   đã xóa 5 hàng `adminLoginAttempt` do probe tạo ra rồi chạy lại → **9/9 PASS**.
+
+### 15.5. Phần E — mức kiểm chứng
+
+- Nhập 500 hàng: **không chạy lại CDP** (bằng chứng coordinator đủ mạnh,
+  đã xem ảnh `e-import-step6-1440.png`: Tạo mới **500**, Cập nhật 0, lỗi 0,
+  "Trạng thái: Xong", lô "Stress CSV 500 hàng … Xong 500/0/0/0"). Pi Em
+  kiểm chứng ở tầng code (§15.2: khối chạy không đếm vào giới hạn) + tầng
+  test db (test "lô 25 dòng chạy 3 khối tới DONE" PASS trong cả 3 lần
+  test:db 209/209) + số liệu E2 trong báo cáo (§6).
+- Ghi chú: E2 có 2 cửa sổ đo nhiễm 1 truy vấn lạ từ tiến trình khác
+  (`TRUNCATE`, `INSERT INTO users`) — coordinator đã trừ khi tính, TTFB
+  trung vị không bị ảnh hưởng; Pi Em không chạy lại đo E2.
+
+### 15.6. Hai lệch §5 — đánh giá của Pi Em
+
+1. **C chuyển sang `/api/...`:** chấp nhận được — cùng handler/hành vi,
+   chỉ đổi tiền tố để qua quét tĩnh C7 (quét này cấm fetch ngoài `/api`).
+   Đã kiểm chứng bằng CDP + test:security PASS.
+2. **E khối chạy không đếm vào giới hạn 30/10 phút:** chấp nhận được với
+   điều kiện đã ghi trong commit — khối chạy là phần tiếp theo của lô đã
+   tạo + xác nhận quyền, vẫn bị giới hạn bởi `IMPORT_CHUNK_MAX_MS` (8s) +
+   khóa một-lô-chạy + tự hủy 20 phút; giới hạn 30/10 phút vẫn áp dụng cho
+   tạo/ánh xạ/xác nhận/hủy/hoàn tác; giới hạn tạo lô 5/giờ + 20/ngày
+   không đổi. Cần Claude duyệt chính thức (đã ghi §13).
+
+### 15.7. Trạng thái sau xác minh (trước khi đẩy)
+
+- DB local sạch: **21|3|3|0|4|25|0|0|0|0|0|0** (`seo.allowIndexing=false`,
+  `bank.enabled=false`, `bank.bankCode` rỗng — đã khôi phục sau probe D ON);
+  dữ liệu stress đã dọn bằng `--clean` (+ 9 audit + 12 ratelimit + 1 cart
+  + 1 login-attempt do probe tạo ra đã xóa tay).
+- Script tạm trong repo (`verify-run-pi/c-pi`, `bank-temp-pi`,
+  `clean-*-pi`, `diag-hash-pi`) đã **xóa hết**; working tree sạch.
+- Chưa kiểm chứng: B3 live innerText (cần phiên giỏ trên trình duyệt),
+  nhánh TOTP của nhập-lại xuất CSV qua CDP (2FA local TẮT — chỉ có test db),
+  chữ thanh toán trên live (bank OFF nên câu COD-only là đúng hiện tại).
