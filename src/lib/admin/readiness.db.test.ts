@@ -45,7 +45,10 @@ describe("getReadinessData trên DB local sạch (Ngày 24 v2-C)", () => {
     assert.equal(statusOf("domain"), "warn");
     assert.equal(statusOf("indexing"), "info");
     assert.equal(statusOf("test-data"), "pass");
-    assert.equal(report.totalCount, 12);
+    // Delta A5 mục 14: chưa trang cố định nào có trang thay thế →
+    // warn; tổng tăng 12 → 13, số đạt vẫn 1.
+    assert.equal(statusOf("fixed-pages"), "warn");
+    assert.equal(report.totalCount, 13);
     assert.equal(report.readyCount, 1);
   });
 

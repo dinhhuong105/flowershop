@@ -13,7 +13,7 @@ export const productAdvice = {
   // Một câu riêng cho từng danh mục, dùng trong đoạn dẫn nhập.
   byCategory: {
     "hoa-tuoi":
-      "Hoa tươi được cắm trong ngày, nên bạn cứ chọn theo màu hoa và lời nhắn muốn gửi.",
+      "Hoa tươi được cắm theo đơn của bạn, nên bạn cứ chọn theo màu hoa và lời nhắn muốn gửi.",
     "gio-trai-cay":
       "Giỏ trái cây vừa làm quà thăm hỏi vừa làm quà chúc mừng, chọn theo người nhận là đủ.",
     "hop-trai-cay":
@@ -53,7 +53,7 @@ export const productFaq: Array<{ q: string; a: string }> = [
   },
   {
     q: "Tôi chọn ngày giờ giao như thế nào?",
-    a: "Ở bước thanh toán, bạn chọn ngày giao và khung giờ giao mong muốn. Shop giao hoa trong ngày theo khung giờ bạn chọn.",
+    a: "Ở bước thanh toán, bạn chọn ngày giao và khung giờ giao mong muốn. Thời gian giao cụ thể: liên hệ shop để được tư vấn.",
   },
   {
     q: "Tôi muốn điều chỉnh mẫu hoa thì làm sao?",

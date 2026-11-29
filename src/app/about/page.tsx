@@ -59,9 +59,9 @@ export default async function AboutPage({ searchParams }: Props) {
         <section aria-label="Giao hàng">
           <h2 className="font-display text-2xl font-semibold text-ink">Giao hàng</h2>
           <p className="mt-3">
-            Shop giao nhanh trong 2 giờ, giao trong ngày, hoặc hẹn ngày
-            giờ theo lựa chọn của bạn ở bước thanh toán. Khu vực giao
-            hàng, phí giao và giờ mở cửa: Đang cập nhật.
+            Bạn chọn phương thức giao ở bước thanh toán. Khu vực giao
+            hàng, phí giao và giờ mở cửa: Đang cập nhật. Thời gian giao
+            cụ thể: liên hệ shop để được tư vấn.
           </p>
         </section>
 

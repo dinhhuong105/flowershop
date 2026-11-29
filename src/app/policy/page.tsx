@@ -39,9 +39,9 @@ export default async function PolicyPage({ searchParams }: Props) {
         <section aria-label="Giao hàng">
           <h2 className="font-display text-2xl font-semibold text-ink">Giao hàng</h2>
           <p className="mt-3">
-            Bạn chọn phương thức giao ở bước thanh toán: giao nhanh trong
-            2 giờ, giao trong ngày, hoặc hẹn ngày giờ. Khu vực giao
-            hàng, phí giao và khung giờ cụ thể: Đang cập nhật.
+            Bạn chọn phương thức giao ở bước thanh toán. Khu vực giao
+            hàng, phí giao và khung giờ cụ thể: Đang cập nhật. Thời gian
+            giao cụ thể: liên hệ shop để được tư vấn.
           </p>
         </section>
 

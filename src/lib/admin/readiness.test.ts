@@ -39,6 +39,7 @@ function baseInput(overrides: Partial<ReadinessInput> = {}): ReadinessInput {
       { slug: "chinh-sach-doi-tra", isPublished: false },
       { slug: "gioi-thieu", isPublished: false },
     ],
+    legacyReplacedPaths: [],
     defaultDescription: "Hoa tươi, lan hồ điệp và giỏ quà trái cây giao tận nơi.",
     defaultOgImage: "",
     titleTemplate: "%s | {siteName}",
@@ -77,6 +78,7 @@ function readyInput(overrides: Partial<ReadinessInput> = {}): ReadinessInput {
       { slug: "chinh-sach-doi-tra", isPublished: true },
       { slug: "gioi-thieu", isPublished: true },
     ],
+    legacyReplacedPaths: ["/about", "/faq", "/policy"],
     defaultDescription: "Shop hoa tươi giao tận nơi trong ngày.",
     defaultOgImage: "/uploads/og.jpg",
     titleTemplate: "%s – Hoa Tươi Thật",
@@ -94,17 +96,18 @@ const detailOf = (input: ReadinessInput, id: string) =>
   evaluateReadiness(input).checks.find((c) => c.id === id)?.detail;
 
 describe("evaluateReadiness (Ngày 24 v2-C)", () => {
-  it("đầu vào sẵn sàng hết → 12/12 (mục lập chỉ mục trung tính, không tính)", () => {
+  it("đầu vào sẵn sàng hết → 13/13 (mục lập chỉ mục trung tính, không tính)", () => {
     const r = evaluateReadiness(readyInput());
-    assert.equal(r.totalCount, 12);
-    assert.equal(r.readyCount, 12);
+    assert.equal(r.totalCount, 13);
+    assert.equal(r.readyCount, 13);
     assert.deepEqual(r.priorities, []);
     assert.equal(statusOf(readyInput(), "indexing"), "info");
+    assert.equal(statusOf(readyInput(), "fixed-pages"), "pass");
   });
 
-  it("đầu vào mặc định → chỉ dữ liệu thử đạt (1/12), ưu tiên liệt kê mục Chưa trước", () => {
+  it("đầu vào mặc định → chỉ dữ liệu thử đạt (1/13), ưu tiên liệt kê mục Chưa trước", () => {
     const r = evaluateReadiness(baseInput());
-    assert.equal(r.totalCount, 12);
+    assert.equal(r.totalCount, 13);
     assert.equal(r.readyCount, 1);
     assert.equal(statusOf(baseInput(), "test-data"), "pass");
     assert.equal(statusOf(baseInput(), "site-name"), "fail");
@@ -129,6 +132,7 @@ describe("evaluateReadiness (Ngày 24 v2-C)", () => {
       "Nhập khu vực và phí giao hàng thật",
       "Nhập sản phẩm thật (kèm ảnh thật)",
       "Xuất bản 3 trang chính sách",
+      "Xuất bản trang tĩnh thay thế",
       "Nhập mô tả, ảnh OG và mẫu tiêu đề thật",
       "Cấu hình tên miền riêng trên Vercel",
       "Bật 2FA cho tài khoản quản trị",
@@ -314,5 +318,39 @@ describe("thứ tự ưu tiên theo phụ thuộc (Ngày 25 B2)", () => {
   it("mục đã đạt và mục trung tính không lọt vào ưu tiên", () => {
     const r = evaluateReadiness(readyInput());
     assert.deepEqual(r.priorities, []);
+  });
+});
+
+describe("mục 14 trang cố định (Ngày 25 delta A5)", () => {
+  it("chưa thay thế trang nào → warn và nêu đủ 3 đường cũ", () => {
+    assert.equal(statusOf(baseInput(), "fixed-pages"), "warn");
+    const detail = detailOf(baseInput(), "fixed-pages") ?? "";
+    assert.ok(detail.includes("/about"));
+    assert.ok(detail.includes("/faq"));
+    assert.ok(detail.includes("/policy"));
+  });
+
+  it("thay thế 2/3 → warn và chỉ nêu đường còn thiếu", () => {
+    const two = baseInput({ legacyReplacedPaths: ["/about", "/faq"] });
+    assert.equal(statusOf(two, "fixed-pages"), "warn");
+    const detail = detailOf(two, "fixed-pages") ?? "";
+    assert.ok(detail.includes("/policy"));
+    assert.ok(!detail.includes("/about"), "đường đã thay không được nêu là thiếu");
+  });
+
+  it("thay thế đủ 3 → pass; /contact không nằm trong 3 trang của đặc tả", () => {
+    const all = baseInput({ legacyReplacedPaths: ["/about", "/faq", "/policy"] });
+    assert.equal(statusOf(all, "fixed-pages"), "pass");
+    const contactOnly = baseInput({ legacyReplacedPaths: ["/contact"] });
+    assert.equal(statusOf(contactOnly, "fixed-pages"), "warn");
+  });
+
+  it("mục 14 được tính vào tổng (13 mục) và đứng sau trang chính sách trong ưu tiên", () => {
+    const r = evaluateReadiness(baseInput());
+    assert.equal(r.totalCount, 13);
+    assert.ok(
+      r.priorities.indexOf("Xuất bản trang tĩnh thay thế") >
+        r.priorities.indexOf("Xuất bản 3 trang chính sách"),
+    );
   });
 });

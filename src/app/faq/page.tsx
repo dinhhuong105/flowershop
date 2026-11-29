@@ -33,12 +33,15 @@ const ITEMS = [
   {
     title: "Shop giao hàng như thế nào?",
     content:
-      "Bạn chọn phương thức giao ở bước thanh toán: giao nhanh trong 2 giờ, giao trong ngày, hoặc hẹn ngày giờ. Khu vực giao hàng và phí giao: Đang cập nhật.",
+      "Bạn chọn phương thức giao ở bước thanh toán. Khu vực giao hàng và phí giao: Đang cập nhật. Thời gian giao cụ thể: liên hệ shop để được tư vấn.",
   },
   {
     title: "Tôi có thể thanh toán bằng cách nào?",
-    content:
-      "Thanh toán khi nhận hàng (COD) hoặc chuyển khoản ngân hàng. Khi chọn chuyển khoản, trang đơn hàng hiển thị mã QR và nội dung chuyển khoản để bạn đối chiếu.",
+    // Delta A5: chuỗi tĩnh dưới đây là dự phòng an toàn (chỉ COD) —
+    // nội dung hiển thị thật do faqPaymentAnswer() dựng theo cài đặt
+    // ngân hàng (xem FaqPage bên dưới); chuỗi cũ nhắc chuyển khoản
+    // kể cả khi chuyển khoản đang tắt nên không được giữ làm dự phòng.
+    content: "Thanh toán khi nhận hàng (COD).",
   },
   {
     title: "Làm sao để theo dõi đơn hàng của tôi?",

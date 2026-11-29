@@ -15,6 +15,7 @@ import { getSettings } from "@/lib/settings-cache";
 import { mergeSettings, readSettingsFromDb } from "@/lib/settings";
 import { getStorageStatus } from "@/lib/storage";
 import { getTotpStatus } from "@/lib/admin/totp-store";
+import { getLegacyReplacements } from "@/lib/admin/pages";
 import { isTotpEscapeHatchOn } from "@/lib/admin/totp-crypto";
 import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
@@ -57,12 +58,19 @@ export const PRIORITY_ORDER = [
   "zones",
   "products",
   "policy-pages",
+  "fixed-pages",
   "seo",
   "domain",
   "totp",
   "bank",
   "test-data",
 ] as const;
+
+// Ngày 25 delta A5 — ba trang cố định cũ cần chủ shop xác nhận nội
+// dung (giới thiệu /about, FAQ /faq, chính sách /policy): chỉ "đạt"
+// khi cả ba đã có trang tĩnh thay thế đã xuất bản (qua legacyPath).
+// /contact cũng là đường cố định cũ nhưng đặc tả chỉ nêu 3 trang này.
+export const FIXED_PAGE_LEGACY_PATHS = ["/about", "/faq", "/policy"] as const;
 
 export const POLICY_PAGE_SLUGS = [
   "chinh-sach-giao-hang-thanh-toan",
@@ -106,6 +114,9 @@ export type ReadinessInput = {
   productNoDescription: number;
   productPending: number;
   policyPages: Array<{ slug: string; isPublished: boolean }>;
+  // Ngày 25 delta A5 — các đường cố định cũ đã có trang tĩnh thay
+  // thế đã xuất bản (qua legacyPath), vd ["/about", "/faq"].
+  legacyReplacedPaths: string[];
   defaultDescription: string;
   defaultOgImage: string;
   titleTemplate: string;
@@ -327,6 +338,27 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
   }
   checks.push(pagesCheck);
 
+  // 14. Nội dung trang cố định cần chủ shop xác nhận (delta A5):
+  // ⚠ cho tới khi cả 3 trang cũ (/about, /faq, /policy) đã có trang
+  // tĩnh thay thế đã xuất bản (qua legacyPath). Trang mới thay thế
+  // mới là nội dung chính thức do chủ shop xác nhận; trang cũ vẫn
+  // dùng chữ cứng do agent viết (xem bảng A5 trong báo cáo Ngày 25).
+  const missingFixed = FIXED_PAGE_LEGACY_PATHS.filter(
+    (p) => !input.legacyReplacedPaths.includes(p),
+  );
+  checks.push({
+    id: "fixed-pages",
+    title:
+      "Nội dung trang cố định (giới thiệu, câu hỏi thường gặp, chính sách) cần chủ shop xác nhận",
+    status: missingFixed.length === 0 ? "pass" : "warn",
+    detail:
+      missingFixed.length === 0
+        ? "Cả 3 trang cố định đã có trang tĩnh thay thế đã xuất bản."
+        : `Chưa thay thế: ${missingFixed.join(", ")} — nội dung hiện tại là chữ cứng do agent viết, cần chủ shop xác nhận.`,
+    fixHref: "/admin/pages",
+    fixLabel: "Xuất bản trang tĩnh thay thế",
+  });
+
   // 10. SEO: mô tả mặc định đã khác mặc định, ảnh OG đã đặt, tiêu đề mẫu.
   const seoDone = [
     has(input.defaultDescription) && input.defaultDescription.trim() !== DEFAULT_DESCRIPTION,
@@ -439,7 +471,7 @@ async function readSettingsSafe() {
 }
 
 export async function getReadinessData(): Promise<ReadinessInput> {
-  const [settings, totp, productStats, policyPages, zones, testData] = await Promise.all([
+  const [settings, totp, productStats, policyPages, zones, testData, legacyReplacements] = await Promise.all([
     readSettingsSafe(),
     getTotpStatus(),
     db.$queryRaw<
@@ -478,6 +510,7 @@ export async function getReadinessData(): Promise<ReadinessInput> {
         (SELECT COUNT(*)::int FROM "orders" WHERE "senderName" ILIKE '%[TEST]%' OR "senderName" ILIKE '%kiểm thử%') AS "orders",
         (SELECT COALESCE(ARRAY_AGG("name"), '{}') FROM (SELECT "name" FROM "products" WHERE ${Prisma.raw(TEST_LIKE_SQL(`"name"`))} OR "sku" ILIKE '%MAU-%' LIMIT 3) s) AS "examples"
     `,
+    getLegacyReplacements(),
   ]);
   const storage = getStorageStatus();
   let siteHost = "";
@@ -510,6 +543,7 @@ export async function getReadinessData(): Promise<ReadinessInput> {
     productNoDescription: stats.noDescription,
     productPending: stats.pending,
     policyPages: policyPages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })),
+    legacyReplacedPaths: [...legacyReplacements.keys()],
     defaultDescription: settings.defaultDescription,
     defaultOgImage: settings.defaultOgImage,
     titleTemplate: settings.titleTemplate,

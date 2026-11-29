@@ -19,7 +19,7 @@ export const siteConfig = {
   name: process.env.SHOP_NAME ?? "Hoa Tươi Demo",
   url: process.env.SITE_URL ?? "http://localhost:3000",
   description: "Hoa tươi, lan hồ điệp và giỏ quà trái cây giao tận nơi.",
-  strapline: "Giao hoa trong ngày · Cắm hoa theo yêu cầu",
+  strapline: "Giao hoa tận nơi · Cắm hoa theo yêu cầu",
   // Dòng nhỏ dưới tên shop ở header (mục 4.2 phụ lục).
   tagline: "HOA TƯƠI & QUÀ TẶNG CAO CẤP",
   // Chỉ có giá trị thật mới khác rỗng: số 0900000000 và địa chỉ
@@ -32,8 +32,8 @@ export const siteConfig = {
   // (không hứa con số 24/7, 2–4h hay miễn phí giao hàng).
   usp: [
     {
-      title: "Giao hoa nhanh trong ngày",
-      text: "Đặt hoa và nhận hoa tận nơi trong ngày.",
+      title: "Giao hoa tận nơi",
+      text: "Đặt hoa và nhận hoa tận nơi theo ngày giờ bạn chọn.",
       icon: "truck",
     },
     {
