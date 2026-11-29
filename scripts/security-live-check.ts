@@ -177,7 +177,7 @@ async function main() {
     for (let i = 0; i < 6; i++) {
       const r = await fetch(`${BASE}/api/admin/login`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", origin: BASE },
         body: JSON.stringify({ username: "admin", password: `sai-${i}` }),
       });
       last = r.status;
@@ -189,7 +189,7 @@ async function main() {
     await db.adminLoginAttempt.deleteMany({});
     const r = await fetch(`${BASE}/api/admin/login`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: BASE },
       body: JSON.stringify({ username: "khong-ton-tai", password: "x" }),
     });
     assertEq(r.status, 401);
@@ -200,7 +200,7 @@ async function main() {
   await check("không có open redirect: Location sau POST login không chứa evil.com", async () => {
     const r = await fetchNoRedirect(`${BASE}/api/admin/login?next=https://evil.com`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: BASE },
       body: "username=admin&password=sai",
     });
     const loc = r.headers.get("location") ?? "";
@@ -211,6 +211,33 @@ async function main() {
     assertEq(u.origin, new URL(BASE).origin);
     assert(u.pathname.startsWith("/login"), `Location phải về /login: ${loc}`);
     await db.adminLoginAttempt.deleteMany({});
+  });
+
+  // Ngày 24 E-F3: đăng nhập kiểm Origin trùng Host (chống CSRF).
+  await check("Origin lạ/thiếu → 403 (JSON + form), không ghi lần sai", async () => {
+    const rJson = await fetch(`${BASE}/api/admin/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify({ username: "admin", password: "sai" }),
+    });
+    assertEq(rJson.status, 403);
+    const rForm = await fetchNoRedirect(`${BASE}/api/admin/login`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "username=admin&password=sai",
+    });
+    assertEq(rForm.status, 303);
+    assert((rForm.headers.get("location") ?? "").includes("/login?error=1"), "form Origin lạ phải về /login?error=1");
+    const attempts = await db.adminLoginAttempt.count();
+    assertEq(attempts, 0);
+  });
+
+  // Ngày 24 D1/E-F1: /api/health trả 200 {"ok":true} + no-store.
+  await check("health: /api/health → 200 {\"ok\":true} + no-store", async () => {
+    const r = await fetchNoRedirect(`${BASE}/api/health`);
+    assertEq(r.status, 200);
+    assertEq(await r.text(), '{"ok":true}');
+    assert((r.headers.get("cache-control") ?? "").includes("no-store"), "health thiếu no-store");
   });
 
   console.log("S7/S9 — tra cứu đơn + giới hạn (Ngày 19 A4):");

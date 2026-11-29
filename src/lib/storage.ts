@@ -156,7 +156,8 @@ export function diskFileNameFromUrl(url: string): string | null {
     if (parsed.host !== shopHost) return null;
     pathname = parsed.pathname;
   }
-  const m = /^\/uploads\/([a-f0-9]{12}\.(?:jpg|png|webp|svg))$/.exec(pathname);
+  // Ngày 24 E-F7: không nhận .svg (không có đường ghi nào tạo SVG).
+  const m = /^\/uploads\/([a-f0-9]{12}\.(?:jpg|png|webp))$/.exec(pathname);
   return m ? m[1] : null;
 }
 

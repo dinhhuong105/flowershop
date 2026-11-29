@@ -15,6 +15,7 @@ import { getSettings } from "@/lib/settings-cache";
 import { mergeSettings, readSettingsFromDb } from "@/lib/settings";
 import { getStorageStatus } from "@/lib/storage";
 import { getTotpStatus } from "@/lib/admin/totp-store";
+import { isTotpEscapeHatchOn } from "@/lib/admin/totp-crypto";
 import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
 
@@ -70,6 +71,10 @@ export type ReadinessInput = {
   bankEnabled: boolean;
   totpEnabled: boolean;
   totpKeyAvailable: boolean;
+  // Cửa thoát hiểm 2FA (Ngày 24 E-F2): ADMIN_TOTP_DISABLE=1 đang BẬT
+  // thì 2FA xem như tắt dù đã bật — phải hiện cảnh báo, không được
+  // báo "đạt" cho mục 2FA hay "2FA đã bật" cho mục ngân hàng.
+  totpEscapeHatchOn: boolean;
   storageKind: "blob" | "disk" | "unconfigured";
   zones: Array<{ fee: number; isActive: boolean }>;
   productOnSale: number;
@@ -166,6 +171,11 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
     bankCheck.status = "warn";
     bankCheck.detail =
       "Chuyển khoản đang BẬT nhưng 2FA chưa bật — nên bật 2FA trước khi nhận tiền thật.";
+  } else if (input.totpEscapeHatchOn) {
+    // Ngày 24 E-F2: cửa thoát hiểm đang BẬT thì 2FA xem như tắt.
+    bankCheck.status = "warn";
+    bankCheck.detail =
+      "Chuyển khoản đang BẬT nhưng cửa thoát hiểm 2FA (ADMIN_TOTP_DISABLE=1) đang BẬT — 2FA xem như tắt.";
   } else {
     bankCheck.status = "pass";
     bankCheck.detail = "Ngân hàng đã cấu hình và chuyển khoản đang BẬT (2FA đã bật).";
@@ -181,7 +191,13 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
     fixHref: "/admin/security",
     fixLabel: "Bật 2FA cho tài khoản quản trị",
   };
-  if (input.totpEnabled && input.totpKeyAvailable) {
+  if (input.totpEnabled && input.totpKeyAvailable && input.totpEscapeHatchOn) {
+    // Ngày 24 E-F2: 2FA đã bật nhưng cửa thoát hiểm đang BẬT → 2FA
+    // xem như tắt; báo "cần xem", không báo "đạt".
+    totpCheck.status = "warn";
+    totpCheck.detail =
+      "2FA đã bật nhưng cửa thoát hiểm (ADMIN_TOTP_DISABLE=1) đang BẬT — 2FA xem như tắt. Tắt biến này rồi redeploy.";
+  } else if (input.totpEnabled && input.totpKeyAvailable) {
     totpCheck.status = "pass";
     totpCheck.detail = "2FA đã bật, khóa mã hóa dùng được.";
   } else if (input.totpEnabled) {
@@ -459,6 +475,7 @@ export async function getReadinessData(): Promise<ReadinessInput> {
     bankEnabled: settings.bankEnabled,
     totpEnabled: totp.enabled,
     totpKeyAvailable: totp.keyAvailable,
+    totpEscapeHatchOn: isTotpEscapeHatchOn(),
     storageKind:
       storage.kind === "blob" ? "blob" : storage.kind === "disk" ? "disk" : "unconfigured",
     zones: zones.map((z) => ({ fee: z.fee, isActive: z.isActive })),

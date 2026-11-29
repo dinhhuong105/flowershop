@@ -22,6 +22,7 @@ function baseInput(overrides: Partial<ReadinessInput> = {}): ReadinessInput {
     bankEnabled: false,
     totpEnabled: false,
     totpKeyAvailable: false,
+    totpEscapeHatchOn: false,
     storageKind: "unconfigured",
     zones: [
       { fee: 25000, isActive: true },
@@ -89,6 +90,9 @@ function readyInput(overrides: Partial<ReadinessInput> = {}): ReadinessInput {
 const statusOf = (input: ReadinessInput, id: string) =>
   evaluateReadiness(input).checks.find((c) => c.id === id)?.status;
 
+const detailOf = (input: ReadinessInput, id: string) =>
+  evaluateReadiness(input).checks.find((c) => c.id === id)?.detail;
+
 describe("evaluateReadiness (Ngày 24 v2-C)", () => {
   it("đầu vào sẵn sàng hết → 12/12 (mục lập chỉ mục trung tính, không tính)", () => {
     const r = evaluateReadiness(readyInput());
@@ -143,6 +147,16 @@ describe("evaluateReadiness (Ngày 24 v2-C)", () => {
     assert.equal(
       statusOf(baseInput({ totpEnabled: true, totpKeyAvailable: true }), "totp"),
       "pass",
+    );
+  });
+
+  it("2FA: cửa thoát hiểm đang BẬT → warn cho cả mục 2FA lẫn ngân hàng (Ngày 24 E-F2)", () => {
+    const input = readyInput({ totpEscapeHatchOn: true });
+    assert.equal(statusOf(input, "totp"), "warn");
+    assert.equal(statusOf(input, "bank"), "warn");
+    assert.equal(
+      detailOf(input, "totp"),
+      "2FA đã bật nhưng cửa thoát hiểm (ADMIN_TOTP_DISABLE=1) đang BẬT — 2FA xem như tắt. Tắt biến này rồi redeploy.",
     );
   });
 

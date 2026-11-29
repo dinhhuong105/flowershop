@@ -47,9 +47,40 @@ function redirectUrl(request: Request, path: string): URL {
   return url;
 }
 
+// Origin phải trùng Host (chống CSRF) — thiếu hoặc lạ → 403.
+// (Mẫu như route upload/totp-verify: không dùng new URL(request.url).host vì
+// máy chủ standalone dựng request.url từ địa chỉ listen.)
+function originMatches(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("host");
+  if (!origin || !host) return false;
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    return false;
+  }
+  return originHost === host;
+}
+
 export async function POST(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type") ?? "";
   const isJson = contentType.includes("application/json");
+
+  // Ngày 24 E-F3: Origin phải trùng Host (chống CSRF) — thiếu hoặc
+  // lạ → 403. Mẫu như totp-verify/upload. Trình duyệt luôn gửi
+  // Origin khi POST nên form đăng nhập thật không bị ảnh hưởng.
+  if (!originMatches(request)) {
+    if (isJson) {
+      return NextResponse.json(
+        { ok: false, error: "Yêu cầu không hợp lệ." },
+        { status: 403 },
+      );
+    }
+    return NextResponse.redirect(redirectUrl(request, "/login?error=1"), {
+      status: 303,
+    });
+  }
 
   let username = "";
   let password = "";
