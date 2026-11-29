@@ -123,4 +123,26 @@ describe("Ngày 23 B5: getHomeData", () => {
       await db.newsArticle.deleteMany({ where: { id: { in: [past.id, future.id, draft.id] } } });
     }
   });
+
+  it("SP nổi bật: SP ẩn hoặc chờ duyệt có cờ cũng KHÔNG lọt khối nổi bật (Ngày 24 A2)", async () => {
+    const hidden = await db.product.create({
+      data: { categoryId: 1, name: "B5 Ẩn Nổi Bật", slug: "b5-an-noi-bat", price: 100000, sku: "B5-HIDDEN", isFeatured: true, isActive: false },
+    });
+    const pending = await db.product.create({
+      data: { categoryId: 1, name: "B5 Chờ Duyệt Nổi Bật", slug: "b5-cho-duyet-noi-bat", price: 100000, sku: "B5-PENDING", isFeatured: true, needsReview: true },
+    });
+    const visible = await db.product.create({
+      data: { categoryId: 1, name: "B5 Hiện Nổi Bật", slug: "b5-hien-noi-bat", price: 100000, sku: "B5-VISIBLE", isFeatured: true },
+    });
+    try {
+      const home = await getHomeData();
+      const ids = home.featuredProducts.map((p) => p.id);
+      assert.ok(!ids.includes(hidden.id), "SP ẩn có cờ không được lọt");
+      assert.ok(!ids.includes(pending.id), "SP chờ duyệt có cờ không được lọt");
+      assert.ok(ids.includes(visible.id), "SP đang bán có cờ phải hiện");
+      assert.equal(home.featuredProducts.length, 1, "chỉ SP hiện có cờ được lấy khi đã có cờ");
+    } finally {
+      await db.product.deleteMany({ where: { id: { in: [hidden.id, pending.id, visible.id] } } });
+    }
+  });
 });

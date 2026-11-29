@@ -45,6 +45,9 @@ export type AdminProductRow = {
   isActive: boolean;
   inStock: boolean;
   sortOrder: number;
+  // Nổi bật (Ngày 24 A2): cờ đã có từ Ngày 23 B5; danh sách admin
+  // hiện công tắc nhanh + lọc theo cờ.
+  isFeatured: boolean;
   // Nguồn dữ liệu (Ngày 17 P1): seed mẫu / nhập tay / nhập file.
   // Giữ chuỗi thô (giá trị lạ trong DB hiện "Không rõ" qua
   // productSourceLabel, không tự nhận là seed).
@@ -71,6 +74,10 @@ export type ListAdminProductsOpts = {
   // lọc riêng needsReview (hàng chờ duyệt).
   source?: ProductSource | "system" | null;
   needsReview?: boolean;
+  // Lọc "Nổi bật" (Ngày 24 A2): true = chỉ SP gắn cờ, false = chỉ
+  // SP không gắn cờ; undefined = tất cả. Giá trị lạ ở tầng page đã
+  // loại trước khi vào đây.
+  featured?: boolean;
   page?: number;
 };
 
@@ -104,6 +111,11 @@ export async function listAdminProducts(
   if (opts.needsReview === true) {
     conditions.push(Prisma.sql`p."needsReview" = true`);
   }
+  if (opts.featured === true) {
+    conditions.push(Prisma.sql`p."isFeatured" = true`);
+  } else if (opts.featured === false) {
+    conditions.push(Prisma.sql`p."isFeatured" = false`);
+  }
   const where =
     conditions.length > 0
       ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`
@@ -122,6 +134,7 @@ export async function listAdminProducts(
       isActive: boolean;
       inStock: boolean;
       sortOrder: number;
+      isFeatured: boolean;
       source: string;
       needsReview: boolean;
       importBatchId: number | null;
@@ -131,7 +144,7 @@ export async function listAdminProducts(
   >(Prisma.sql`
     SELECT p."id", p."name", p."slug", p."sku", p."categoryId",
       c."name" AS "categoryName", p."price", p."salePrice", p."images",
-      p."isActive", p."inStock", p."sortOrder", p."source",
+      p."isActive", p."inStock", p."sortOrder", p."isFeatured", p."source",
       p."needsReview", p."importBatchId", p."sourceName", COUNT(*) OVER() AS "total"
     FROM "products" AS p
     JOIN "categories" AS c ON c."id" = p."categoryId"
@@ -155,6 +168,7 @@ export async function listAdminProducts(
       isActive: r.isActive,
       inStock: r.inStock,
       sortOrder: r.sortOrder,
+      isFeatured: r.isFeatured,
       source: r.source,
       needsReview: r.needsReview,
       importBatchId: r.importBatchId,
@@ -182,6 +196,8 @@ export type AdminProductDetail = {
   isActive: boolean;
   inStock: boolean;
   isFastDelivery: boolean;
+  // Nổi bật (Ngày 24 A2): popup sửa hiện nhãn + checkbox.
+  isFeatured: boolean;
   seoTitle: string;
   seoDescription: string;
   // Nguồn dữ liệu (B6, bản sau Retry): chỉ có nghĩa khi SP nhập
@@ -218,6 +234,7 @@ export async function getAdminProduct(id: number): Promise<AdminProductDetail | 
     isActive: p.isActive,
     inStock: p.inStock,
     isFastDelivery: p.isFastDelivery,
+    isFeatured: p.isFeatured,
     seoTitle: p.seoTitle,
     seoDescription: p.seoDescription,
     sourceName: p.sourceName,
@@ -314,6 +331,7 @@ export async function createAdminProduct(
         isActive: values.isActive,
         inStock: values.inStock,
         isFastDelivery: values.isFastDelivery,
+        isFeatured: values.isFeatured,
         seoTitle: values.seoTitle,
         seoDescription: values.seoDescription,
         source: "manual",
@@ -400,6 +418,11 @@ export async function updateAdminProduct(
       oldValue: existing.isFastDelivery ? "Bật giao nhanh" : "Tắt giao nhanh",
       newValue: values.isFastDelivery ? "Bật giao nhanh" : "Tắt giao nhanh",
     },
+    {
+      field: "isFeatured",
+      oldValue: existing.isFeatured ? "Nổi bật" : "Không nổi bật",
+      newValue: values.isFeatured ? "Nổi bật" : "Không nổi bật",
+    },
     { field: "seoTitle", oldValue: existing.seoTitle, newValue: values.seoTitle },
     { field: "seoDescription", oldValue: existing.seoDescription, newValue: values.seoDescription },
   ]);
@@ -426,6 +449,7 @@ export async function updateAdminProduct(
         isActive: values.isActive,
         inStock: values.inStock,
         isFastDelivery: values.isFastDelivery,
+        isFeatured: values.isFeatured,
         seoTitle: values.seoTitle,
         seoDescription: values.seoDescription,
       },
@@ -501,6 +525,76 @@ export async function setProductsActiveBulk(
             field: "isActive",
             oldValue: r.isActive ? "Đang bán" : "Đã ẩn",
             newValue: isActive ? "Đang bán" : "Đã ẩn",
+          },
+        ]),
+      );
+      await writeCatalogAudits(tx, auditRows);
+    }
+    return { updated: toChange.length, missing };
+  });
+}
+
+// Đặt/bỏ "Nổi bật" cho một sản phẩm (Ngày 24 A2) — mẫu
+// setProductActive: ghi nhật ký product:<sku>.isFeatured
+// ("Nổi bật" ↔ "Không nổi bật") trong cùng transaction (P5); bấm
+// lại cùng trạng thái thì không ghi dòng thừa. Trang chủ chỉ lấy
+// SP đang bán + không chờ duyệt (getHomeData) nên SP ẩn/chờ duyệt
+// có cờ cũng không lọt khối nổi bật.
+export async function setProductFeatured(id: number, isFeatured: boolean): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    const existing = await tx.product.findUnique({
+      where: { id },
+      select: { id: true, sku: true, name: true, isFeatured: true },
+    });
+    if (!existing) return false;
+    if (existing.isFeatured === isFeatured) return true;
+    await tx.product.update({ where: { id }, data: { isFeatured } });
+    await writeCatalogAudits(
+      tx,
+      changedFieldAudits(productAuditPrefix(existing), [
+        {
+          field: "isFeatured",
+          oldValue: existing.isFeatured ? "Nổi bật" : "Không nổi bật",
+          newValue: isFeatured ? "Nổi bật" : "Không nổi bật",
+        },
+      ]),
+    );
+    return true;
+  });
+}
+
+// Đặt/bỏ "Nổi bật" HÀNG LOẠT (Ngày 24 A2) — mẫu
+// setProductsActiveBulk: tối đa 50 id/lần (BULK_PRODUCTS_MAX);
+// id không tồn tại báo lại (missing); mỗi sản phẩm đổi thật có một
+// dòng nhật ký product:<sku>.isFeatured. Toàn bộ trong một
+// transaction.
+export async function setProductsFeaturedBulk(
+  ids: number[],
+  isFeatured: boolean,
+): Promise<BulkProductsResult> {
+  const uniqueIds = [...new Set(ids.filter((n) => Number.isInteger(n) && n > 0))].slice(
+    0,
+    BULK_PRODUCTS_MAX,
+  );
+  return db.$transaction(async (tx) => {
+    const rows = await tx.product.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, sku: true, name: true, isFeatured: true },
+    });
+    const found = new Set(rows.map((r) => r.id));
+    const missing = uniqueIds.filter((id) => !found.has(id));
+    const toChange = rows.filter((r) => r.isFeatured !== isFeatured);
+    if (toChange.length > 0) {
+      await tx.product.updateMany({
+        where: { id: { in: toChange.map((r) => r.id) } },
+        data: { isFeatured },
+      });
+      const auditRows = toChange.flatMap((r) =>
+        changedFieldAudits(productAuditPrefix(r), [
+          {
+            field: "isFeatured",
+            oldValue: r.isFeatured ? "Nổi bật" : "Không nổi bật",
+            newValue: isFeatured ? "Nổi bật" : "Không nổi bật",
           },
         ]),
       );

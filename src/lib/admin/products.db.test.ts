@@ -25,7 +25,12 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 }
 
 import { db } from "../db";
-import { setProductActive } from "./products";
+import {
+  listAdminProducts,
+  setProductActive,
+  setProductFeatured,
+  setProductsFeaturedBulk,
+} from "./products";
 
 // Tìm SP test theo SKU (Ngày 14: bỏ id cứng 21 — id tự tăng thay
 // đổi mỗi lần DB được dựng lại, SKU TEST-001 mới là định danh ổn
@@ -85,6 +90,97 @@ describe("admin toggle product active (DB)", () => {
 
   it("đổi sản phẩm không tồn tại thì báo không đổi được", async () => {
     const changed = await setProductActive(999999, false);
+    assert.equal(changed, false);
+  });
+});
+
+describe("admin toggle product featured (DB, Ngày 24 A2)", () => {
+  let initialFeatured: boolean | null = null;
+  let testProductId = 0;
+
+  before(async () => {
+    const found = await findTestProductId();
+    assert.notEqual(
+      found,
+      null,
+      "SP TEST-001 phải tồn tại — chạy scripts/recreate-test-data.ts trước",
+    );
+    testProductId = found as number;
+    const row = await db.product.findUnique({
+      where: { id: testProductId },
+      select: { isFeatured: true },
+    });
+    initialFeatured = row?.isFeatured ?? null;
+    assert.notEqual(initialFeatured, null);
+  });
+
+  async function readFeatured(id: number): Promise<boolean | null> {
+    const row = await db.product.findUnique({
+      where: { id },
+      select: { isFeatured: true },
+    });
+    return row ? row.isFeatured : null;
+  }
+
+  it("Đặt rồi Bỏ nổi bật: vòng đi-về + ghi nhật ký product:<sku>.isFeatured", async () => {
+    try {
+      const set = await setProductFeatured(testProductId, true);
+      assert.equal(set, true);
+      assert.equal(await readFeatured(testProductId), true);
+      const audit = await db.settingsAudit.findMany({
+        where: { key: "product:TEST-001.isFeatured" },
+        orderBy: { id: "desc" },
+        take: 1,
+      });
+      assert.equal(audit.length, 1, "phải có dòng nhật ký isFeatured");
+      assert.equal(audit[0].newValue, "Nổi bật");
+
+      const unset = await setProductFeatured(testProductId, false);
+      assert.equal(unset, true);
+      assert.equal(await readFeatured(testProductId), false);
+    } finally {
+      if (initialFeatured !== null) {
+        await setProductFeatured(testProductId, initialFeatured);
+      }
+      await db.settingsAudit.deleteMany({
+        where: { key: "product:TEST-001.isFeatured" },
+      });
+    }
+    assert.equal(await readFeatured(testProductId), initialFeatured);
+  });
+
+  it("hàng loạt: đổi thật + missing + giới hạn 50; lọc featured đúng", async () => {
+    try {
+      const bulk = await setProductsFeaturedBulk([testProductId, 999999], true);
+      assert.equal(bulk.updated, 1);
+      assert.deepEqual(bulk.missing, [999999]);
+      assert.equal(await readFeatured(testProductId), true);
+
+      const onlyFeatured = await listAdminProducts({ featured: true, page: 1 });
+      assert.ok(
+        onlyFeatured.products.some((p) => p.id === testProductId),
+        "lọc featured=true phải chứa TEST-001",
+      );
+      assert.ok(onlyFeatured.products.every((p) => p.isFeatured === true));
+      const notFeatured = await listAdminProducts({ featured: false, page: 1 });
+      assert.ok(!notFeatured.products.some((p) => p.id === testProductId));
+      assert.ok(notFeatured.products.every((p) => p.isFeatured === false));
+
+      const back = await setProductsFeaturedBulk([testProductId], false);
+      assert.equal(back.updated, 1);
+      assert.equal(await readFeatured(testProductId), false);
+    } finally {
+      if (initialFeatured !== null) {
+        await setProductFeatured(testProductId, initialFeatured);
+      }
+      await db.settingsAudit.deleteMany({
+        where: { key: "product:TEST-001.isFeatured" },
+      });
+    }
+  });
+
+  it("đổi sản phẩm không tồn tại thì báo không đổi được", async () => {
+    const changed = await setProductFeatured(999999, true);
     assert.equal(changed, false);
   });
 });

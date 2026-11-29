@@ -47,6 +47,8 @@ export type ProductFormInitial = {
   isActive: boolean;
   inStock: boolean;
   isFastDelivery: boolean;
+  // Nổi bật (Ngày 24 A2): popup sửa hiện nhãn + checkbox "Nổi bật".
+  isFeatured: boolean;
   images: string[];
   seoTitle: string;
   seoDescription: string;
@@ -431,6 +433,9 @@ export default function ProductForm({
             defaultChecked={saved?.isFastDelivery ?? initial.isFastDelivery}
           >
             Giao nhanh
+          </StyledCheckbox>
+          <StyledCheckbox name="isFeatured" defaultChecked={saved?.isFeatured ?? initial.isFeatured}>
+            Nổi bật (hiện ở khối Sản phẩm nổi bật trang chủ)
           </StyledCheckbox>
         </fieldset>
       </section>

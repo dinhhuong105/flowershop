@@ -41,6 +41,7 @@ export default async function AdminNewProductPage() {
             isActive: true,
             inStock: true,
             isFastDelivery: false,
+            isFeatured: false,
             images: [],
             seoTitle: "",
             seoDescription: "",

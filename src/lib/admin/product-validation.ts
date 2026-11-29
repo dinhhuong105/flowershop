@@ -71,6 +71,9 @@ export type ProductFormInput = {
   isActive: boolean;
   inStock: boolean;
   isFastDelivery: boolean;
+  // Nổi bật (Ngày 24 A2): checkbox ở popup sửa; không ảnh hưởng
+  // validate (boolean thuần).
+  isFeatured: boolean;
   images: string[];
   // SEO riêng (Ngày 14 D1): rỗng = dùng tên/mô tả như hiện nay.
   seoTitle: string;
@@ -90,6 +93,7 @@ export type ProductFormValues = {
   isActive: boolean;
   inStock: boolean;
   isFastDelivery: boolean;
+  isFeatured: boolean;
   images: string[];
   seoTitle: string;
   seoDescription: string;
@@ -331,6 +335,7 @@ export function validateProductForm(
       isActive: input.isActive,
       inStock: input.inStock,
       isFastDelivery: input.isFastDelivery,
+      isFeatured: input.isFeatured,
       images,
       seoTitle,
       seoDescription,

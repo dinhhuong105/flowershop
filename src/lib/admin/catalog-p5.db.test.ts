@@ -60,6 +60,7 @@ function productValues(over: Record<string, unknown> = {}) {
     isActive: true,
     inStock: true,
     isFastDelivery: false,
+    isFeatured: false,
     images: [],
     seoTitle: "",
     seoDescription: "",

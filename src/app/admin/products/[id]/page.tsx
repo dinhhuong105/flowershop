@@ -62,6 +62,7 @@ export default async function AdminEditProductPage({
             isActive: product.isActive,
             inStock: product.inStock,
             isFastDelivery: product.isFastDelivery,
+            isFeatured: product.isFeatured,
             images: product.images,
             seoTitle: product.seoTitle,
             seoDescription: product.seoDescription,

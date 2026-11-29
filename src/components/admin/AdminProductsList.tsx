@@ -19,6 +19,7 @@ import { formatVND } from "@/lib/format";
 import { productSourceLabel } from "@/lib/admin/product-source";
 import type { AdminProductRow } from "@/lib/admin/products";
 import {
+  bulkToggleFeaturedProductsAction,
   bulkToggleProductsAction,
   type BulkToggleProductsState,
 } from "@/app/actions/admin";
@@ -28,6 +29,7 @@ import {
   type ImportActionState,
 } from "@/app/admin/products/import/actions";
 import ToggleActiveButton from "@/components/admin/ToggleActiveButton";
+import ToggleProductFeaturedButton from "@/components/admin/ToggleProductFeaturedButton";
 import AdminIconButton, { PencilIcon } from "@/components/admin/AdminIconButton";
 
 const checkboxClass = "h-5 w-5 accent-blue-600";
@@ -65,6 +67,16 @@ export default function AdminProductsList({ products }: { products: AdminProduct
   );
   const lastRejectHandled = useRef<ImportActionState | null>(null);
 
+  // Đặt/bỏ "Nổi bật" hàng loạt (Ngày 24 A2): tối đa 50/lần, hộp
+  // xác nhận riêng ghi rõ số lượng (mẫu hộp Ẩn/Hiện).
+  const [featuredPending, setFeaturedPending] = useState<"feature" | "unfeature" | null>(null);
+  const featuredDialogRef = useRef<HTMLDialogElement | null>(null);
+  const [featuredState, featuredDispatch] = useActionState<BulkToggleProductsState, FormData>(
+    bulkToggleFeaturedProductsAction,
+    { ok: false, error: null, updated: 0, missing: [] },
+  );
+  const lastFeaturedHandled = useRef<BulkToggleProductsState | null>(null);
+
   useEffect(() => {
     if (!state.ok || state === lastHandled.current) return;
     lastHandled.current = state;
@@ -99,6 +111,20 @@ export default function AdminProductsList({ products }: { products: AdminProduct
     router.refresh();
   }, [rejectState, router]);
 
+  useEffect(() => {
+    if (!featuredState.ok || featuredState === lastFeaturedHandled.current) return;
+    lastFeaturedHandled.current = featuredState;
+    featuredDialogRef.current?.close();
+    setFeaturedPending(null);
+    setSelected([]);
+    setDoneMessage(
+      featuredState.updated > 0
+        ? `Đã đổi nổi bật ${featuredState.updated} sản phẩm.${featuredState.error ? ` ${featuredState.error}` : ""}`
+        : (featuredState.error ?? "Không đổi được sản phẩm nào."),
+    );
+    router.refresh();
+  }, [featuredState, router]);
+
   const allSelected = products.length > 0 && selected.length === products.length;
   const toggleOne = (id: number, checked: boolean) => {
     setSelected((prev) =>
@@ -112,6 +138,12 @@ export default function AdminProductsList({ products }: { products: AdminProduct
     setPendingAction(action);
     setDoneMessage(null);
     dialogRef.current?.showModal();
+  };
+
+  const openFeaturedConfirm = (action: "feature" | "unfeature") => {
+    setFeaturedPending(action);
+    setDoneMessage(null);
+    featuredDialogRef.current?.showModal();
   };
 
   const statusLabel = (p: AdminProductRow) =>
@@ -131,6 +163,11 @@ export default function AdminProductsList({ products }: { products: AdminProduct
       {state.error && !state.ok ? (
         <p role="alert" className="mt-4 rounded-lg border border-danger/40 bg-danger/5 px-4 py-3 text-sm font-medium text-danger">
           {state.error}
+        </p>
+      ) : null}
+      {featuredState.error && !featuredState.ok ? (
+        <p role="alert" className="mt-4 rounded-lg border border-danger/40 bg-danger/5 px-4 py-3 text-sm font-medium text-danger">
+          {featuredState.error}
         </p>
       ) : null}
 
@@ -155,6 +192,20 @@ export default function AdminProductsList({ products }: { products: AdminProduct
             className="flex min-h-11 items-center justify-center rounded-lg bg-green-800 px-5 text-sm font-bold text-white transition-opacity hover:opacity-90"
           >
             Hiện {selected.length} sản phẩm
+          </button>
+          <button
+            type="button"
+            onClick={() => openFeaturedConfirm("feature")}
+            className="flex min-h-11 items-center justify-center rounded-lg bg-gold-500 px-5 text-sm font-bold text-white transition-opacity hover:opacity-90"
+          >
+            Đặt nổi bật {selected.length} sản phẩm
+          </button>
+          <button
+            type="button"
+            onClick={() => openFeaturedConfirm("unfeature")}
+            className="flex min-h-11 items-center justify-center rounded-lg border border-gold-500 bg-white px-5 text-sm font-bold text-gold-500 transition-colors hover:bg-gold-500/5"
+          >
+            Bỏ nổi bật {selected.length} sản phẩm
           </button>
           <button
             type="button"
@@ -283,6 +334,52 @@ export default function AdminProductsList({ products }: { products: AdminProduct
         ) : null}
       </dialog>
 
+      {/* Hộp xác nhận đặt/bỏ nổi bật hàng loạt (Ngày 24 A2). */}
+      <dialog
+        ref={featuredDialogRef}
+        aria-label="Xác nhận thao tác nổi bật hàng loạt"
+        className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-[0_24px_64px_rgba(15,30,51,0.35)] backdrop:bg-black/40"
+      >
+        {featuredPending ? (
+          <form action={featuredDispatch}>
+            <p className="text-base font-bold text-slate-900">
+              {featuredPending === "feature"
+                ? `Đặt nổi bật ${selected.length} sản phẩm?`
+                : `Bỏ nổi bật ${selected.length} sản phẩm?`}
+            </p>
+            <p className="mt-2 text-sm text-slate-500">
+              {featuredPending === "feature"
+                ? "Các sản phẩm sẽ có thể hiện ở khối Sản phẩm nổi bật trên trang chủ (chỉ sản phẩm đang bán, không chờ duyệt mới hiện). "
+                : "Các sản phẩm sẽ không còn ở khối Sản phẩm nổi bật trên trang chủ. "}
+              Mỗi sản phẩm đổi thật đều được ghi vào nhật ký hoạt động.
+            </p>
+            {selected.map((id) => (
+              <input key={id} type="hidden" name="productIds" value={id} />
+            ))}
+            <input
+              type="hidden"
+              name="isFeatured"
+              value={featuredPending === "feature" ? "true" : "false"}
+            />
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button
+                type="submit"
+                className="flex min-h-11 items-center justify-center rounded-lg bg-gold-500 px-6 text-sm font-bold text-white transition-opacity hover:opacity-90"
+              >
+                {featuredPending === "feature" ? "Đặt nổi bật" : "Bỏ nổi bật"}
+              </button>
+              <button
+                type="button"
+                onClick={() => featuredDialogRef.current?.close()}
+                className="flex min-h-11 items-center justify-center rounded-lg border border-slate-200 bg-white px-5 text-sm font-bold text-slate-900 transition-colors hover:bg-slate-100"
+              >
+                Hủy
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </dialog>
+
       {/* Hộp xác nhận thao tác hàng loạt (theo mẫu DeleteCategoryButton). */}
       <dialog
         ref={dialogRef}
@@ -349,6 +446,7 @@ export default function AdminProductsList({ products }: { products: AdminProduct
               <th scope="col" className="px-4 py-3 font-semibold">Nguồn</th>
               <th scope="col" className="px-4 py-3 font-semibold">Giá</th>
               <th scope="col" className="px-4 py-3 font-semibold">Trạng thái</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Nổi bật</th>
               <th scope="col" className="px-4 py-3 font-semibold">Kho</th>
               <th scope="col" className="px-4 py-3 font-semibold">
                 <span className="sr-only">Thao tác</span>
@@ -411,6 +509,9 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                   ) : null}
                 </td>
                 <td className="px-4 py-3">{statusLabel(p)}</td>
+                <td className="px-4 py-3">
+                  <ToggleProductFeaturedButton productId={p.id} isFeatured={p.isFeatured} />
+                </td>
                 <td className="px-4 py-3">{p.inStock ? "Còn hàng" : "Hết hàng"}</td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap items-center gap-2">
@@ -480,6 +581,7 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                 className="border border-blue-600 bg-white text-blue-600 hover:bg-slate-100"
               />
               <ToggleActiveButton productId={p.id} isActive={p.isActive} />
+              <ToggleProductFeaturedButton productId={p.id} isFeatured={p.isFeatured} />
             </div>
           </li>
         ))}

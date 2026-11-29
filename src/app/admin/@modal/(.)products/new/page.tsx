@@ -38,6 +38,7 @@ export default async function AdminNewProductModal() {
           isActive: true,
           inStock: true,
           isFastDelivery: false,
+          isFeatured: false,
           images: [],
           seoTitle: "",
           seoDescription: "",

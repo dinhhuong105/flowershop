@@ -128,6 +128,9 @@ export default function AdminIconButton({
   onClick,
   tooltipAlign = "center",
   largeOnMobile = false,
+  // Trạng thái bật/tắt của công tắc (Ngày 24 A2): chỉ dùng khi nút
+  // là một toggle (vd: "Nổi bật"); không truyền thì không render.
+  ariaPressed,
 }: {
   label: string;
   icon: ReactNode;
@@ -138,6 +141,7 @@ export default function AdminIconButton({
   onClick?: () => void;
   tooltipAlign?: "center" | "right";
   largeOnMobile?: boolean;
+  ariaPressed?: boolean;
 }) {
   const tooltipPosition =
     tooltipAlign === "right" ? "right-0" : "left-1/2 -translate-x-1/2";
@@ -181,6 +185,7 @@ export default function AdminIconButton({
         disabled={disabled}
         onClick={onClick}
         aria-label={label}
+        aria-pressed={ariaPressed}
         className={innerClass}
       >
         {icon}

@@ -24,6 +24,7 @@ function baseInput(overrides: Partial<ProductFormInput> = {}): ProductFormInput 
     isActive: true,
     inStock: true,
     isFastDelivery: false,
+    isFeatured: false,
     images: [],
     seoTitle: "",
     seoDescription: "",

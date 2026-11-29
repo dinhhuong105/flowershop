@@ -22,10 +22,12 @@ import {
   createAdminProduct,
   getAdminProduct,
   setProductActive,
+  setProductFeatured,
   setProductsActiveBulk,
+  setProductsFeaturedBulk,
   updateAdminProduct,
 } from "@/lib/admin/products";
-import { parseBulkToggleInput } from "@/lib/admin/bulk-products";
+import { parseBulkFeaturedInput, parseBulkToggleInput } from "@/lib/admin/bulk-products";
 import {
   validateCategoryForm,
   type CategoryFormErrors,
@@ -98,6 +100,8 @@ function formDataToInput(formData: FormData): ProductFormInput {
     isActive: formData.get("isActive") === "on",
     inStock: formData.get("inStock") === "on",
     isFastDelivery: formData.get("isFastDelivery") === "on",
+    // Nổi bật (Ngày 24 A2): checkbox ở popup sửa; chỉ gửi khi chọn.
+    isFeatured: formData.get("isFeatured") === "on",
     images: formData
       .getAll("images")
       .filter((v): v is string => typeof v === "string"),
@@ -186,6 +190,30 @@ export async function toggleProductAction(
   return { ok: true, error: null };
 }
 
+export type ToggleProductFeaturedState = { ok: boolean; error: string | null };
+
+// Công tắc nhanh "Nổi bật" cho sản phẩm (Ngày 24 A2): đổi
+// isFeatured + ghi nhật ký product:<sku>.isFeatured; Hoàn tác =
+// gọi lại action này với giá trị cũ (mẫu ToggleActiveButton).
+// Không có hộp xác nhận — đổi xong hiện toast có nút Hoàn tác 5
+// giây (xem ToggleProductFeaturedButton).
+export async function toggleProductFeaturedAction(
+  prevState: ToggleProductFeaturedState,
+  formData: FormData,
+): Promise<ToggleProductFeaturedState> {
+  await requireAdmin();
+  const id = Number(formData.get("productId"));
+  const nextFeatured = formData.get("isFeatured") === "true";
+  if (!Number.isInteger(id) || id <= 0) {
+    return { ok: false, error: "Không tìm thấy sản phẩm." };
+  }
+  const changed = await setProductFeatured(id, nextFeatured);
+  if (!changed) return { ok: false, error: "Không tìm thấy sản phẩm." };
+  revalidatePath("/", "layout");
+  revalidatePath("/admin/products");
+  return { ok: true, error: null };
+}
+
 export type BulkToggleProductsState = {
   ok: boolean;
   error: string | null;
@@ -206,6 +234,32 @@ export async function bulkToggleProductsAction(
     return { ok: false, error: parsed.error, updated: 0, missing: [] };
   }
   const result = await setProductsActiveBulk(parsed.ids, parsed.isActive);
+  revalidatePath("/", "layout");
+  revalidatePath("/admin/products");
+  return {
+    ok: true,
+    error:
+      result.missing.length > 0
+        ? `Không tìm thấy ${result.missing.length} sản phẩm.`
+        : null,
+    updated: result.updated,
+    missing: result.missing,
+  };
+}
+
+// Đặt/bỏ "Nổi bật" HÀNG LOẠT (Ngày 24 A2): mẫu
+// bulkToggleProductsAction — có hộp xác nhận ở giao diện, máy chủ
+// kiểm lại id + giới hạn 50, ghi nhật ký từng sản phẩm đổi thật.
+export async function bulkToggleFeaturedProductsAction(
+  prevState: BulkToggleProductsState,
+  formData: FormData,
+): Promise<BulkToggleProductsState> {
+  await requireAdmin();
+  const parsed = parseBulkFeaturedInput(formData.getAll("productIds"), formData.get("isFeatured"));
+  if (parsed.error) {
+    return { ok: false, error: parsed.error, updated: 0, missing: [] };
+  }
+  const result = await setProductsFeaturedBulk(parsed.ids, parsed.isFeatured);
   revalidatePath("/", "layout");
   revalidatePath("/admin/products");
   return {

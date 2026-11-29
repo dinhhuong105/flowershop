@@ -14,6 +14,7 @@ export default function ProductsFilterBar({
   category,
   status,
   source,
+  featured,
   categories,
 }: {
   q: string;
@@ -21,6 +22,9 @@ export default function ProductsFilterBar({
   status: string;
   // Nguồn (Ngày 17 P2): "" = tất cả, còn lại đúng 3 giá trị.
   source: string;
+  // Nổi bật (Ngày 24 A2): "" = tất cả, "yes" = chỉ nổi bật,
+  // "no" = chỉ không nổi bật.
+  featured: string;
   categories: Array<{ id: number; name: string }>;
 }) {
   const { updateFilter } = useFilterNavigation();
@@ -68,6 +72,18 @@ export default function ProductsFilterBar({
         ]}
         value={source}
         onChange={(value) => updateFilter("source", value)}
+      />
+      <FilterSelect
+        id="admin-featured"
+        label="Nổi bật"
+        name="featured"
+        options={[
+          { value: "", label: "Tất cả" },
+          { value: "yes", label: "Nổi bật" },
+          { value: "no", label: "Không nổi bật" },
+        ]}
+        value={featured}
+        onChange={(value) => updateFilter("featured", value)}
       />
     </div>
   );

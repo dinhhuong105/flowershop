@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 // trong AdminProductsList.
 
 function pageHref(
-  base: { q: string; category: string; status: string; source: string },
+  base: { q: string; category: string; status: string; source: string; featured: string },
   page: number,
 ): string {
   const parts: string[] = [];
@@ -29,6 +29,7 @@ function pageHref(
   if (base.category !== "") parts.push(`category=${encodeURIComponent(base.category)}`);
   if (base.status !== "all") parts.push(`status=${encodeURIComponent(base.status)}`);
   if (base.source !== "") parts.push(`source=${encodeURIComponent(base.source)}`);
+  if (base.featured !== "") parts.push(`featured=${encodeURIComponent(base.featured)}`);
   if (page > 1) parts.push(`page=${page}`);
   return parts.length > 0 ? `/admin/products?${parts.join("&")}` : "/admin/products";
 }
@@ -36,7 +37,7 @@ function pageHref(
 export default async function AdminProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string; status?: string; source?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; category?: string; status?: string; source?: string; featured?: string; page?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
@@ -51,6 +52,11 @@ export default async function AdminProductsPage({
   const needsReview = sourceRaw === "review";
   const source =
     isProductSource(sourceRaw) || sourceRaw === "system" ? sourceRaw : "";
+  // Nổi bật (Ngày 24 A2): "yes" = chỉ SP gắn cờ, "no" = chỉ SP
+  // không gắn cờ; giá trị lạ → tất cả.
+  const featuredRaw = params.featured ?? "";
+  const featured =
+    featuredRaw === "yes" ? true : featuredRaw === "no" ? false : undefined;
   const page = Math.max(1, Number(params.page) || 1);
   const [list, categories] = await Promise.all([
     listAdminProducts({
@@ -59,6 +65,7 @@ export default async function AdminProductsPage({
       status,
       source: source === "" ? null : source,
       needsReview: needsReview ? true : undefined,
+      featured,
       page,
     }),
     listAdminCategories(),
@@ -68,6 +75,7 @@ export default async function AdminProductsPage({
     category: categoryRaw,
     status,
     source: isProductSource(sourceRaw) || sourceRaw === "system" || needsReview ? sourceRaw : "",
+    featured: featuredRaw === "yes" || featuredRaw === "no" ? featuredRaw : "",
   };
 
   return (
@@ -95,7 +103,7 @@ export default async function AdminProductsPage({
       {/* Thanh lọc tự động (25/11, theo góp ý của Henry: chọn
           là lọc ngay, không còn nút "Lọc"). */}
       <Suspense>
-        <ProductsFilterBar q={q} category={categoryRaw} status={status} source={source} categories={categories} />
+        <ProductsFilterBar q={q} category={categoryRaw} status={status} source={source} featured={base.featured} categories={categories} />
       </Suspense>
 
       {list.products.length === 0 ? (
