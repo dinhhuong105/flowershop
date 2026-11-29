@@ -88,6 +88,9 @@ export default function PersonFields({
             <label htmlFor="field-senderEmail" className="block text-sm font-semibold text-ink">
               Email (không bắt buộc)
             </label>
+            <p id="hint-senderEmail" className="mt-1 text-xs text-muted">
+              Để shop liên hệ về đơn hàng khi cần; không dùng để gửi quảng cáo.
+            </p>
             <input
               id="field-senderEmail"
               name="senderEmail"
@@ -96,7 +99,9 @@ export default function PersonFields({
               value={values.senderEmail}
               onChange={(e) => onChange("senderEmail", e.target.value)}
               aria-invalid={!!errors.senderEmail}
-              aria-describedby={errors.senderEmail ? "error-senderEmail" : undefined}
+              aria-describedby={
+                errors.senderEmail ? "hint-senderEmail error-senderEmail" : "hint-senderEmail"
+              }
               className={inputClass(!!errors.senderEmail)}
             />
             <FieldError id="error-senderEmail" message={errors.senderEmail} />
