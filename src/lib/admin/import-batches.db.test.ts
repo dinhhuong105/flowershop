@@ -42,6 +42,7 @@ import {
   saveImportMapping,
   undoImportBatch,
   cleanupStaleImportRowPayloads,
+  vnDayStart,
   DEFAULT_PRICE_OPTIONS,
   type PriceOptions,
 } from "./import-batches";
@@ -653,14 +654,17 @@ IMP-P4,"Bó Hoa SQLi Test ""'; DROP TABLE products; --","'; DROP TABLE products;
         `phải nói 5 lô trong 1 giờ: ${sixth.error}`,
       );
     }
-    // Đẩy 5 lô kiểm tra ra khỏi cửa sổ giờ (3 giờ trước) + chèn
-    // 15 lô cùng ngày → đủ 20 lô trong ngày, 0 lô trong giờ → lô
-    // mới bị chặn theo ngày (không phải theo giờ).
-    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000);
-    await db.importBatch.updateMany({
-      where: { sourceName: SRC },
-      data: { createdAt: threeHoursAgo },
-    });
+    // Ngày 23 A3: mốc "3 giờ trước" tính bằng giờ thật sẽ rơi sang
+    // ngày VN hôm qua khi chạy test lúc 00:00–03:00 VN → 20 lô
+    // không bao giờ đủ trong ngày → flake. Dùng đồng hồ tiêm vào
+    // (tham số now) + mốc VN cố định từ vnDayStart, kiểm ở 3 mốc:
+    const H = 60 * 60 * 1000;
+    const dayStart = vnDayStart(new Date());
+    // (1) 12:00 VN: 20 lô cùng ngày VN (mốc 09:00), 0 lô trong giờ
+    // → lô mới bị chặn theo ngày (không phải theo giờ).
+    const noon = new Date(dayStart.getTime() + 12 * H);
+    const anchorNoon = new Date(noon.getTime() - 3 * H);
+    await db.importBatch.updateMany({ data: { createdAt: anchorNoon } });
     for (let i = 0; i < 15; i++) {
       await db.importBatch.create({
         data: {
@@ -668,7 +672,7 @@ IMP-P4,"Bó Hoa SQLi Test ""'; DROP TABLE products; --","'; DROP TABLE products;
           kind: "file",
           sourceKind: "CSV",
           createdBy: "test",
-          createdAt: threeHoursAgo,
+          createdAt: anchorNoon,
         },
       });
     }
@@ -678,12 +682,54 @@ IMP-P4,"Bó Hoa SQLi Test ""'; DROP TABLE products; --","'; DROP TABLE products;
       fileName: "nhap-test-7.csv",
       fileContent: CSV_3,
       createdBy: "test",
+      now: noon,
     });
     assert.equal(daily.ok, false);
     if (!daily.ok) {
       assert.ok(
         daily.error.includes("20 lô trong ngày"),
         `phải nói 20 lô trong ngày: ${daily.error}`,
+      );
+    }
+    // (2) 00:10 VN: 20 lô đều ở 21:10 ngày VN hôm qua → KHÔNG
+    // được chặn (0 lô hôm nay, 0 lô trong giờ). Đây chính là mốc
+    // làm flake trước đây: mốc thật "3 giờ trước" lúc 00:10 cũng
+    // là 21:10 hôm qua, nhưng test cũ đếm bằng giờ thật nên kết
+    // quả phụ thuộc giờ chạy test.
+    const early = new Date(dayStart.getTime() + 10 * 60 * 1000);
+    const anchorEarly = new Date(early.getTime() - 3 * H);
+    await db.importBatch.updateMany({ data: { createdAt: anchorEarly } });
+    const earlyOk = await createImportBatch({
+      sourceName: SRC,
+      kind: "file",
+      fileName: "nhap-test-8.csv",
+      fileContent: CSV_3,
+      createdBy: "test",
+      now: early,
+    });
+    assert.equal(
+      earlyOk.ok,
+      true,
+      `00:10 VN không được chặn theo ngày: ${JSON.stringify(earlyOk)}`,
+    );
+    // (3) 23:50 VN: 21 lô cùng ngày VN (mốc 20:50 — gồm lô vừa
+    // tạo ở (2)) → lô mới bị chặn theo ngày.
+    const late = new Date(dayStart.getTime() + (23 * 60 + 50) * 60 * 1000);
+    const anchorLate = new Date(late.getTime() - 3 * H);
+    await db.importBatch.updateMany({ data: { createdAt: anchorLate } });
+    const lateBlocked = await createImportBatch({
+      sourceName: SRC,
+      kind: "file",
+      fileName: "nhap-test-9.csv",
+      fileContent: CSV_3,
+      createdBy: "test",
+      now: late,
+    });
+    assert.equal(lateBlocked.ok, false);
+    if (!lateBlocked.ok) {
+      assert.ok(
+        lateBlocked.error.includes("20 lô trong ngày"),
+        `phải nói 20 lô trong ngày: ${lateBlocked.error}`,
       );
     }
   });

@@ -171,18 +171,22 @@
     transform: scaleX(1);
   }
 
-  /* Reveal khi cuộn: chỉ ẩn khi JS đã gắn class `js` vào <html>
-     (tắt JS thì toàn bộ nội dung hiển thị). */
+  /* Reveal khi cuộn — Ngày 23 A1: MẶC ĐỊNH hiện. Chỉ phần tử nào JS
+     đã gắn lớp `reveal-hidden` (sau khi chắc chắn nó nằm ngoài khung
+     nhìn) mới ẩn; `is-visible` hiện lại. Tắt JS → không có class
+     `js` trên <html> → không ẩn gì cả. */
   .reveal {
     opacity: 1;
     transform: none;
   }
   .js .reveal {
-    opacity: 0;
-    transform: translateY(16px);
     transition:
       opacity 500ms var(--ease-out),
       transform 500ms var(--ease-out);
+  }
+  .js .reveal.reveal-hidden {
+    opacity: 0;
+    transform: translateY(16px);
   }
   .js .reveal.is-visible {
     opacity: 1;
@@ -500,7 +504,8 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .js .reveal {
+  .js .reveal,
+  .js .reveal.reveal-hidden {
     opacity: 1 !important;
     transform: none !important;
   }

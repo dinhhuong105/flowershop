@@ -177,8 +177,8 @@ model Product {
   description    String     @default("")
   price          Int        // giá gốc, VND
   salePrice      Int?       // giá bán khi giảm, null = không giảm
-  images         String[]
-  tags           String[]   // slug dịp: sinh-nhat, khai-truong, ...
+  images         String[]   @default([]) // Ngày 23 A2: mặc định [] để $queryRaw không trả null
+  tags           String[]   @default([]) // slug dịp: sinh-nhat, khai-truong, ...
   isFastDelivery Boolean    @default(false)
   isActive       Boolean    @default(true)
   sku            String?    @unique // mã sản phẩm hiển thị, ví dụ HT-001

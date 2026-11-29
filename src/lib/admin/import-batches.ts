@@ -476,7 +476,8 @@ export async function listImportBatches(limit = 10): Promise<ImportBatchView[]> 
 }
 
 // Đầu ngày theo giờ VN (UTC+7 cố định, không DST) — giới hạn 20 lô/ngày (B9).
-function vnDayStart(now: Date): Date {
+// Export để test dùng cùng mốc (Ngày 23 A3).
+export function vnDayStart(now: Date): Date {
   const vn = new Date(now.getTime() + 7 * 60 * 60 * 1000);
   vn.setUTCHours(0, 0, 0, 0);
   return new Date(vn.getTime() - 7 * 60 * 60 * 1000);
@@ -637,10 +638,14 @@ export async function createImportBatch(input: {
   fileContent?: string | null;
   sourceUrl?: string | null;
   createdBy: string;
+  // Ngày 23 A3: đồng hồ tiêm vào để test (mốc "3 giờ trước" an toàn
+  // qua nửa đêm VN). Production không truyền → dùng giờ thật.
+  now?: Date;
 }): Promise<CreateImportBatchResult> {
   const nameError = validateSourceName(input.sourceName);
   if (nameError) return { ok: false, error: nameError };
   const sourceName = input.sourceName.trim();
+  const now = input.now ?? new Date();
 
   const running = await getRunningBatch();
   if (running) {
@@ -654,10 +659,10 @@ export async function createImportBatch(input: {
   let hourCount: number;
   let dayCount: number;
   try {
-    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
     [hourCount, dayCount] = await Promise.all([
       db.importBatch.count({ where: { createdAt: { gte: hourAgo } } }),
-      countBatchesToday(),
+      countBatchesToday(now),
     ]);
   } catch {
     return {
