@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { listPublishedNews } from "@/lib/admin/news";
 import {
@@ -161,11 +162,15 @@ export function flattenNavCategories(categories: NavCategory[]): NavCategory[] {
 // kết (tĩnh) + danh mục nổi bật + sản phẩm nổi bật + khuyến mãi +
 // tin tức mới nhất. Khối nào không có dữ liệu thì page.tsx ẩn gọn.
 //
-// Ba lần đọc độc lập chạy song song: danh mục (đã cache, ấm = 0
-// truy vấn) + toàn bộ SP đang bán + 3 bài tin mới nhất. Chỉ +1 truy
-// vấn so với nền (tin tức); danh mục nổi bật/SP nổi bật/khuyến mãi
-// đều suy ra từ cùng 2 lần đọc cũ (không thêm truy vấn đếm: số SP
-// mỗi danh mục đếm từ mảng SP trong JS, gồm cả danh mục con).
+// B2 Ngày 24: mọi lần đọc đều GIỚI HẠN (take) — trước đây đọc toàn
+// bộ SP đang bán rồi lọc ở bộ nhớ (85 dòng ở quy mô diễn tập, tăng
+// theo số SP). Nay:
+//  - SP nổi bật: 8 SP gắn cờ mới nhất; chưa có cờ → 8 SP mới nhất.
+//  - Khuyến mãi: 4 SP có giá KM mới nhất.
+//  - Danh mục nổi bật: 1 truy vấn GROUP BY (số SP + ảnh đầu tiên
+//    của từng danh mục) thay vì đếm trên mảng SP đã tải hết.
+// Tổng trang chủ: 6 truy vấn khi đã có SP gắn cờ (7 khi phải chạy
+// thêm fallback), tất cả đều giới hạn dòng.
 export type HomeFeaturedCategory = {
   id: number;
   name: string;
@@ -185,41 +190,80 @@ export type HomeNewsItem = {
   createdAt: Date;
 };
 
+type HomeCategoryStat = {
+  categoryId: number;
+  categorySortOrder: number;
+  productCount: number;
+  firstImage: string | null;
+};
+
+const homeProductSelect = {
+  id: true,
+  name: true,
+  slug: true,
+  price: true,
+  salePrice: true,
+  images: true,
+  isFastDelivery: true,
+  inStock: true,
+  sku: true,
+  isFeatured: true,
+  categoryId: true,
+  createdAt: true,
+} as const;
+
 export async function getHomeData(): Promise<{
   featuredCategories: HomeFeaturedCategory[];
   featuredProducts: ProductSummary[];
   promotions: ProductSummary[];
   latestNews: HomeNewsItem[];
 }> {
-  const [categories, products, news] = await Promise.all([
+  const [categories, flagged, promotions, stats, news] = await Promise.all([
     getNavCategories(),
     db.product.findMany({
-      where: { isActive: true, needsReview: false },
-      orderBy: [{ category: { sortOrder: "asc" } }, { sortOrder: "asc" }],
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        price: true,
-        salePrice: true,
-        images: true,
-        isFastDelivery: true,
-        inStock: true,
-        sku: true,
-        isFeatured: true,
-        categoryId: true,
-        createdAt: true,
-      },
+      where: { isActive: true, needsReview: false, isFeatured: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: homeProductSelect,
+      take: 8,
     }),
+    db.product.findMany({
+      where: { isActive: true, needsReview: false, salePrice: { not: null } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: homeProductSelect,
+      take: 4,
+    }),
+    // Số SP đang bán + ảnh đầu tiên của từng danh mục (ảnh của SP đầu
+    // tiên theo sortOrder — giữ đúng ngữ nghĩa cũ: SP đầu không có ảnh
+    // thì ảnh là null → dùng ảnh mặc định, không lấy ảnh SP sau).
+    db.$queryRaw<Array<HomeCategoryStat>>(Prisma.sql`
+      SELECT p."categoryId" AS "categoryId", c."sortOrder" AS "categorySortOrder",
+        COUNT(*)::int AS "productCount",
+        (ARRAY_AGG(p."images"[1] ORDER BY p."sortOrder" ASC, p."id" ASC))[1] AS "firstImage"
+      FROM "products" AS p
+      JOIN "categories" AS c ON c."id" = p."categoryId"
+      WHERE p."isActive" = true AND p."needsReview" = false
+      GROUP BY p."categoryId", c."sortOrder"
+    `),
     listPublishedNews(1, 3),
   ]);
+
+  // Chưa đánh dấu SP nào → 8 SP đang bán mới nhất (fallback B5.4).
+  const featuredPool =
+    flagged.length > 0
+      ? flagged
+      : await db.product.findMany({
+          where: { isActive: true, needsReview: false },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: homeProductSelect,
+          take: 8,
+        });
 
   // Tra tên/slug danh mục của SP từ cây nav (không select quan hệ).
   const byId = new Map<number, { slug: string; name: string }>();
   for (const c of flattenNavCategories(categories)) {
     byId.set(c.id, { slug: c.slug, name: c.name });
   }
-  const summaries: ProductSummary[] = products.map((p) => {
+  const toSummary = (p: (typeof flagged)[number]): ProductSummary => {
     const cat = byId.get(p.categoryId) ?? { slug: "", name: "" };
     return {
       id: p.id,
@@ -236,24 +280,44 @@ export async function getHomeData(): Promise<{
       isFeatured: p.isFeatured,
       createdAt: p.createdAt,
     };
-  });
+  };
+  // Gộp 2 nhóm đã giới hạn (bỏ trùng khi SP vừa nổi bật vừa KM) rồi
+  // cho qua đúng luật chọn thuần B5.4/B5.5 (đã sắp mới nhất, cắt đúng
+  // giới hạn — giữ hàm chọn để luật hiển thị vẫn kiểm được bằng test
+  // thuần).
+  const seen = new Set<number>();
+  const summaries: ProductSummary[] = [...featuredPool, ...promotions]
+    .filter((p) => {
+      if (seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    })
+    .map(toSummary);
 
   // Danh mục nổi bật (B5.3): cấp 1 đã đánh dấu, tối đa 6 theo
   // sortOrder. Số SP gồm cả danh mục con; ảnh = coverImage, rồi ảnh
   // SP đầu tiên trong cây danh mục (theo thứ tự sortOrder), rồi mặc
   // định. Chưa đánh dấu danh mục nào → mảng rỗng, khối ẩn gọn.
+  const statByCategory = new Map(stats.map((s) => [s.categoryId, s]));
   const featuredCategories: HomeFeaturedCategory[] = categories
     .filter((c) => c.isFeatured)
     .slice(0, 6)
     .map((c) => {
-      const subtreeIds = new Set([c.id, ...c.children.map((ch) => ch.id)]);
-      const inSubtree = products.filter((p) => subtreeIds.has(p.categoryId));
+      const subtreeIds = [c.id, ...c.children.map((ch) => ch.id)];
+      const rows = subtreeIds.flatMap((id) => {
+        const row = statByCategory.get(id);
+        return row ? [row] : [];
+      });
+      const productCount = rows.reduce((n, r) => n + r.productCount, 0);
+      const firstRow = [...rows].sort(
+        (a, b) => a.categorySortOrder - b.categorySortOrder,
+      )[0];
       return {
         id: c.id,
         name: c.name,
         slug: c.slug,
-        productCount: inSubtree.length,
-        image: resolveCategoryImage(c.coverImage, inSubtree[0]?.images[0]),
+        productCount,
+        image: resolveCategoryImage(c.coverImage, firstRow?.firstImage ?? null),
       };
     });
 

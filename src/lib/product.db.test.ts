@@ -128,7 +128,7 @@ describe("Trang sản phẩm — getProduct ẩn/chờ duyệt → 404 (Ngày 22
   });
 });
 
-describe("Sản phẩm liên quan — 1 truy vấn, cùng danh mục rồi cùng cha (Ngày 22 C3)", () => {
+describe("Sản phẩm liên quan — truy vấn giới hạn 4/nhóm, cùng danh mục rồi cùng cha (Ngày 22 C3, Ngày 24 B2)", () => {
   it("seed hoa-tuoi: SP 1 liên quan đúng 2,3,4,5 (sortOrder rồi id)", async () => {
     const p = await getProduct("hoa-tuoi", "bo-hong-do-tinh-yeu");
     assert.ok(p);

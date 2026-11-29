@@ -93,11 +93,29 @@ export const getProduct = cache(
 );
 
 // 4 sản phẩm liên quan (Ngày 22 C3): cùng danh mục, rồi lấy bù từ
-// các danh mục con cùng cha; sortOrder rồi id; tối đa 4. MỘT truy vấn
-// duy nhất vào bảng product (lọc theo categoryId IN [...], loại
-// chính nó, chỉ isActive + không chờ duyệt); xếp hạng bằng JS thuần
-// (selectRelated) trên kết quả đó — không lấy toàn bộ SP đang bán
-// như trước nữa.
+// các danh mục con cùng cha; sortOrder rồi id; tối đa 4. B2 Ngày 24:
+// mỗi nhóm lấy tối đa 4 (take) thay vì tải toàn bộ SP trong danh mục
+// rồi xếp hạng ở JS — kết quả giống hệt (chỉ tối đa 4 SP mỗi nhóm
+// mới lọt được vào top 4 chung), nhưng số dòng không tăng theo số SP
+// trong danh mục. Hai lần đọc chạy song song.
+const relatedSelect = {
+  id: true,
+  name: true,
+  slug: true,
+  price: true,
+  salePrice: true,
+  images: true,
+  tags: true,
+  isFastDelivery: true,
+  isActive: true,
+  inStock: true,
+  sku: true,
+  sortOrder: true,
+  categoryId: true,
+  isFeatured: true,
+  createdAt: true,
+} as const;
+
 export async function getRelated(product: ProductDetail): Promise<ProductSummary[]> {
   // Không select quan hệ category (Ngày 19 B2): Prisma tốn thêm 1
   // truy vấn nạp quan hệ; slug/tên danh mục tra từ menu (đã cache).
@@ -110,33 +128,33 @@ export async function getRelated(product: ProductDetail): Promise<ProductSummary
   const siblingIds = parent
     ? parent.children.filter((ch) => ch.id !== product.categoryId).map((ch) => ch.id)
     : [];
-  const categoryIds = [product.categoryId, ...siblingIds];
-  const candidates = await db.product.findMany({
-    where: {
-      isActive: true,
-      needsReview: false,
-      id: { not: product.id },
-      categoryId: { in: categoryIds },
-    },
-    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      price: true,
-      salePrice: true,
-      images: true,
-      tags: true,
-      isFastDelivery: true,
-      isActive: true,
-      inStock: true,
-      sku: true,
-      sortOrder: true,
-      categoryId: true,
-      isFeatured: true,
-      createdAt: true,
-    },
-  });
+  const [same, siblings] = await Promise.all([
+    db.product.findMany({
+      where: {
+        isActive: true,
+        needsReview: false,
+        id: { not: product.id },
+        categoryId: product.categoryId,
+      },
+      orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+      select: relatedSelect,
+      take: 4,
+    }),
+    siblingIds.length > 0
+      ? db.product.findMany({
+          where: {
+            isActive: true,
+            needsReview: false,
+            id: { not: product.id },
+            categoryId: { in: siblingIds },
+          },
+          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+          select: relatedSelect,
+          take: 4,
+        })
+      : Promise.resolve([]),
+  ]);
+  const candidates = [...same, ...siblings];
   const byId = new Map(flat.map((c) => [c.id, c]));
   const ranked = selectRelated(product, candidates, siblingIds);
   return ranked.map((p) => ({

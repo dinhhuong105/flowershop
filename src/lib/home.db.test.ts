@@ -145,4 +145,33 @@ describe("Ngày 23 B5: getHomeData", () => {
       await db.product.deleteMany({ where: { id: { in: [hidden.id, pending.id, visible.id] } } });
     }
   });
+
+  it("SP nổi bật: gắn cờ 10 SP → khối chỉ lấy 8 mới nhất (Ngày 24 B2, truy vấn giới hạn)", async () => {
+    const created: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      const p = await db.product.create({
+        data: {
+          categoryId: 1,
+          name: `B5 Nhiều Cờ ${i}`,
+          slug: `b5-nhieu-co-${i}`,
+          price: 100000,
+          sku: `B5-FLAG-${i}`,
+          isFeatured: true,
+          createdAt: new Date(Date.now() + i * 1000),
+        },
+      });
+      created.push(p.id);
+    }
+    try {
+      const home = await getHomeData();
+      assert.equal(home.featuredProducts.length, 8, "tối đa 8 dù gắn cờ 10");
+      assert.deepEqual(
+        home.featuredProducts.map((p) => p.id),
+        [...created].reverse().slice(0, 8),
+        "8 mới nhất trước",
+      );
+    } finally {
+      await db.product.deleteMany({ where: { id: { in: created } } });
+    }
+  });
 });
