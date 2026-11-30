@@ -23,6 +23,10 @@ import { hashIp } from "@/lib/admin/rate-limit";
 
 export const dynamic = "force-dynamic";
 
+// Ngày 28 A3: tạo bản sao lưu tươi có thể chạy lâu (đọc toàn bộ
+// DB) — Vercel cho phép tối đa 60s trên gói Hobby.
+export const maxDuration = 60;
+
 const NO_STORE = { "Cache-Control": "no-store" };
 
 // Origin phải trùng Host (chống CSRF) — mẫu như route xuất CSV

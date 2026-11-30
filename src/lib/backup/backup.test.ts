@@ -14,6 +14,7 @@ import {
   encryptBackupPayload,
   getBackupKey,
   serializeValue,
+  wakeDatabase,
 } from "./index";
 
 const BACKUP_KEY = randomBytes(32).toString("base64");
@@ -216,5 +217,33 @@ describe("DMMF coverage", () => {
     ]);
     assert.ok(exported.has("AdminTwoFactor"), "AdminTwoFactor phải được gồm (khôi phục không tắt 2FA lặng)");
     assert.equal(exported.size + excluded.size, dmmfModels.length);
+  });
+});
+
+// Ngày 28 A4 — đánh thức DB (truy vấn nhẹ có thử lại, tối đa 3 lần).
+describe("wakeDatabase", () => {
+  it("lỗi 2 lần rồi thành công → không ném, đã thử đúng 3 lần", async () => {
+    let calls = 0;
+    const stub = {
+      $queryRaw: async () => {
+        calls += 1;
+        if (calls < 3) throw new Error("mock DB đang ngủ");
+        return [{ x: 1 }];
+      },
+    };
+    await wakeDatabase(stub as never);
+    assert.equal(calls, 3);
+  });
+
+  it("lỗi cả 3 lần → ném lỗi rõ ràng sau đúng 3 lần thử", async () => {
+    let calls = 0;
+    const stub = {
+      $queryRaw: async () => {
+        calls += 1;
+        throw new Error("mock DB chết hẳn");
+      },
+    };
+    await assert.rejects(wakeDatabase(stub as never), /không đánh thức được DB sau 3 lần thử/);
+    assert.equal(calls, 3);
   });
 });

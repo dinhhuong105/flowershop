@@ -31,6 +31,25 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 
 import { db } from "../db";
 import { createBackup, decryptBackup, EXPORTED_MODELS, EXCLUDED_MODELS } from "./index";
+import type { PrismaClient } from "@prisma/client";
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Client giả lập DB chậm: mỗi truy vấn model chờ thêm `ms`.
+// Dùng cho test A1 (Ngày 28): transaction sao lưu/khôi phục phải
+// chịu được độ trễ, không chết ở timeout mặc định 5 s của Prisma.
+function delayedClient(client: PrismaClient, ms: number): PrismaClient {
+  return client.$extends({
+    query: {
+      $allModels: {
+        async $allOperations({ args, query }) {
+          await sleep(ms);
+          return query(args);
+        },
+      },
+    },
+  }) as unknown as PrismaClient;
+}
 
 let savedBackupKey: string | undefined;
 
@@ -106,5 +125,38 @@ describe("createBackup trên DB local", () => {
     for (const order of orders) {
       assert.equal(buffer.includes(Buffer.from(order.code, "utf8")), false);
     }
+  });
+});
+
+describe("Ngày 28 A1 — giới hạn thời gian transaction (sao lưu)", () => {
+  it("sao lưu vẫn xong khi mỗi truy vấn chậm 400ms (tổng > 5s mặc định Prisma)", async () => {
+    // 17 findMany nối tiếp × 400ms ≈ 6,8s — vượt timeout mặc định
+    // 5s. Chưa sửa thì test này đỏ với P2028.
+    const { header } = await createBackup(delayedClient(db, 400));
+    assert.equal(header.rowCounts.Product, 21);
+    assert.equal(header.rowCounts.Order, 3);
+  });
+
+  it("transaction đặt timeout 60s chịu được pg_sleep(6); mặc định 5s thì lỗi P2028", async () => {
+    // Chứng minh cơ chế: cùng một truy vấn ngủ 6s, chỉ khác timeout.
+    await assert.rejects(
+      db.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT 1 AS x FROM pg_sleep(6)`;
+        },
+        { isolationLevel: "RepeatableRead" },
+      ),
+      (err: unknown) => {
+        const e = err as { code?: string };
+        assert.equal(e.code, "P2028");
+        return true;
+      },
+    );
+    await db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 AS x FROM pg_sleep(6)`;
+      },
+      { maxWait: 15_000, timeout: 60_000, isolationLevel: "RepeatableRead" },
+    );
   });
 });

@@ -64,6 +64,42 @@ import { db } from "../db";
 
 export const BACKUP_FORMAT_VERSION = "1" as const;
 
+// Ngày 28 A2: giới hạn transaction sao lưu. Mặc định Prisma
+// (maxWait 2s, timeout 5s) không đủ khi DB chậm hoặc dữ liệu lớn
+// — khôi phục chạy 40–50 truy vấn nối tiếp trong một transaction.
+export const BACKUP_TRANSACTION_OPTIONS = {
+  maxWait: 15_000,
+  timeout: 60_000,
+  isolationLevel: "RepeatableRead",
+} as const;
+
+// Ngày 28 A4: đánh thức DB bằng truy vấn nhẹ có thử lại (tối đa
+// 3 lần) trước khi sao lưu — DB có thể đang ngủ lúc cron 02:00
+// chạy. Ném lỗi rõ ràng nếu cả 3 lần đều thất bại.
+export const BACKUP_WAKE_MAX_ATTEMPTS = 3;
+export async function wakeDatabase(
+  client: Pick<PrismaClient, "$queryRaw">,
+  attempts: number = BACKUP_WAKE_MAX_ATTEMPTS,
+): Promise<void> {
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      await client.$queryRaw`SELECT 1 AS x`;
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) {
+        await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+      }
+    }
+  }
+  throw new Error(
+    `backup: không đánh thức được DB sau ${attempts} lần thử: ${
+      lastError instanceof Error ? lastError.message : String(lastError)
+    }`,
+  );
+}
+
 // Thứ tự cha-trước-con-sau (để phần B khôi phục đúng thứ tự khóa
 // ngoại, kể cả danh mục cha–con và ImportRow → Product/Batch).
 export const EXPORTED_MODELS = [
@@ -344,6 +380,8 @@ type Delegate = {
 export async function createBackup(client: PrismaClient = db): Promise<BackupResult> {
   // Validate khóa TRƯỚC khi chạm DB: khóa sai thì không làm gì cả.
   getBackupKey();
+  // Ngày 28 A4: đánh thức DB trước khi sao lưu (thử lại tối đa 3 lần).
+  await wakeDatabase(client);
   const { tables, migration } = await client.$transaction(
     async (tx) => {
       const mig = await tx.$queryRaw<{ migration_name: string }[]>(
@@ -363,7 +401,7 @@ export async function createBackup(client: PrismaClient = db): Promise<BackupRes
       }
       return { tables, migration: mig[0].migration_name };
     },
-    { isolationLevel: "RepeatableRead" },
+    BACKUP_TRANSACTION_OPTIONS,
   );
   return encryptBackupPayload(tables, migration);
 }

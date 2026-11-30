@@ -34,6 +34,23 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 
 import { PrismaClient } from "@prisma/client";
 import { db } from "../db";
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Client giả lập DB chậm (Ngày 28 A1): mỗi truy vấn model chờ
+// thêm `ms` — xem giải thích ở backup.db.test.ts.
+function delayedClient(client: PrismaClient, ms: number): PrismaClient {
+  return client.$extends({
+    query: {
+      $allModels: {
+        async $allOperations({ args, query }) {
+          await sleep(ms);
+          return query(args);
+        },
+      },
+    },
+  }) as unknown as PrismaClient;
+}
 import {
   createBackup,
   decryptBackup,
@@ -320,5 +337,64 @@ describe("khôi phục --confirm trên DB phụ trống", () => {
       const delegate = model.charAt(0).toLowerCase() + model.slice(1);
       assert.equal(await counters[delegate].count(), 0, `bảng ${model} phải trống sau rollback`);
     }
+  });
+});
+
+describe("Ngày 28 A1 — giới hạn thời gian transaction (khôi phục)", () => {
+  it("khôi phục vẫn xong khi mỗi truy vấn chậm 250ms (tổng > 5s mặc định Prisma)", async () => {
+    // DB phụ mới hoàn toàn (test trước đã dùng tên DB phụ cũ).
+    await dropTestDbIfExists();
+    const client = await createEmptyTestDb();
+    await client.page.deleteMany(); // hàng do migration chèn sẵn
+    // Trong transaction khôi phục có ~26 truy vấn model bị delay
+    // (createMany + đếm lại) × 250ms ≈ 6,5s — vượt timeout mặc
+    // định 5s. Chưa sửa thì test này đỏ với P2028.
+    const result = await restoreBackup(delayedClient(client, 250), backupBuffer, {
+      dryRun: false,
+    });
+    assert.equal(result.dryRun, false);
+    assert.equal(result.verifiedCounts?.Product, 21);
+    assert.equal(result.verifiedCounts?.Order, 3);
+    // Ngắt kết nối để test sau drop được DB phụ này.
+    await client.$disconnect();
+  });
+});
+
+describe("Ngày 28 A5 — khôi phục chèn theo lô 500 hàng", () => {
+  it("1.200 sản phẩm được chèn thành 3 lần createMany (500 + 500 + 200)", async () => {
+    // Bản sao lưu giả lập: 1 danh mục + 1.200 SP (chỉ dùng dữ liệu
+    // giả, không chạm DB chính). Chưa sửa thì createMany chỉ gọi
+    // 1 lần với cả 1.200 hàng → test đỏ.
+    const tables: Record<string, Record<string, unknown>[]> = {
+      Category: [{ id: 1, name: "Lô", slug: "lo", description: null, sortOrder: 0, seoTitle: "", seoDescription: "", source: "seed", parentId: null, coverImage: null }],
+      Product: Array.from({ length: 1200 }, (_, i) => ({
+        id: i + 1,
+        categoryId: 1,
+        name: `SP lô ${i + 1}`,
+        slug: `sp-lo-${i + 1}`,
+        price: 100000,
+      })),
+    };
+    const big = encryptBackupPayload(tables, "20261130170000_day26_d_policy_drafts");
+    await dropTestDbIfExists();
+    const client = await createEmptyTestDb();
+    await client.page.deleteMany(); // hàng do migration chèn sẵn
+    let productCreateManyCalls = 0;
+    const counting = client.$extends({
+      query: {
+        $allModels: {
+          async $allOperations({ model, operation, args, query }) {
+            if (model === "Product" && operation === "createMany") productCreateManyCalls += 1;
+            return query(args);
+          },
+        },
+      },
+    }) as unknown as PrismaClient;
+    const result = await restoreBackup(counting, big.buffer, { dryRun: false });
+    assert.equal(result.verifiedCounts?.Product, 1200);
+    assert.equal(await client.product.count(), 1200);
+    assert.equal(productCreateManyCalls, 3, "1.200 hàng phải chèn thành 3 lô 500");
+    // Ngắt kết nối để after() drop được DB phụ này.
+    await client.$disconnect();
   });
 });

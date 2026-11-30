@@ -143,6 +143,19 @@ export type RestoreResult = {
   nonEmptyTables?: Array<{ model: string; count: number }>;
 };
 
+// Ngày 28 A2: giới hạn transaction khôi phục — chạy 40–50 truy
+// vấn nối tiếp (chèn + đặt lại sequence + đếm lại) nên cần timeout
+// dài hơn sao lưu nhiều. Mặc định Prisma (maxWait 2s, timeout 5s)
+// làm khôi phục chết giữa chừng khi DB chậm.
+export const RESTORE_TRANSACTION_OPTIONS = {
+  maxWait: 30_000,
+  timeout: 300_000,
+} as const;
+
+// Ngày 28 A5: chèn theo lô để transaction khôi phục không giữ
+// một câu lệnh chèn quá lớn khi bảng có hàng nghìn hàng.
+export const RESTORE_BATCH_SIZE = 500;
+
 // Giải mã + kiểm tra điều kiện khôi phục. Khi dryRun=true thì chỉ
 // đọc (giải mã, migration, đếm bảng), KHÔNG ghi gì vào DB.
 // Khi dryRun=false thì ghi trong MỘT transaction: lỗi bất kỳ →
@@ -201,9 +214,12 @@ export async function restoreBackup(
       if (rows.length === 0) continue;
       const data = rows.map((row) => deserializeRow(model, row));
       const ordered = model === "Category" ? topoSortCategories(data) : data;
-      await delegates[model.charAt(0).toLowerCase() + model.slice(1)].createMany({
-        data: ordered,
-      });
+      // Ngày 28 A5: chèn theo lô 500 hàng (giữ đúng thứ tự đã sắp).
+      for (let offset = 0; offset < ordered.length; offset += RESTORE_BATCH_SIZE) {
+        await delegates[model.charAt(0).toLowerCase() + model.slice(1)].createMany({
+          data: ordered.slice(offset, offset + RESTORE_BATCH_SIZE),
+        });
+      }
     }
     // Đặt lại sequence Postgres của mọi bảng có id autoincrement
     // về max(id) sau khi chèn (rỗng → 1, chưa gọi → hàng mới lấy 1).
@@ -237,7 +253,7 @@ export async function restoreBackup(
       }
     }
     return after;
-  });
+  }, RESTORE_TRANSACTION_OPTIONS);
 
   return { header, dryRun: false, counts: { ...header.rowCounts }, verifiedCounts };
 }

@@ -19,6 +19,10 @@ import { runDailyJobs } from "@/lib/backup/cron";
 
 export const dynamic = "force-dynamic";
 
+// Ngày 28 A3: cron có thể chạy lâu (sao lưu + dọn dẹp) — Vercel
+// cho phép tối đa 60s trên gói Hobby.
+export const maxDuration = 60;
+
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function GET(request: Request): Promise<NextResponse> {
