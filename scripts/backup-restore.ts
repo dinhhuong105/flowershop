@@ -2,10 +2,13 @@
 // KHÔNG chạy trong build.
 //   npx tsx scripts/backup-restore.ts <tệp.bin>            # dry-run: giải mã + in header, KHÔNG ghi gì
 //   npx tsx scripts/backup-restore.ts <tệp.bin> --confirm  # ghi thật vào DB ĐÃ MIGRATE và TRỐNG
+//   npx tsx scripts/backup-restore.ts <tệp.bin> --confirm --clear-migration-rows  # như trên, dọn đúng hàng do
+//     migration chèn (hiện 1 trang chinh-sach-bao-mat) trong cùng transaction; còn hàng nào khác thì vẫn từ chối
 // Đích không phải localhost yêu cầu thêm --i-know-this-is-production.
 // --confirm TỪ CHỐI khi DB đích có dữ liệu ở bất kỳ bảng nào trong
-// EXPORTED_MODELS (kể cả hàng do migration/seed chèn sẵn), khi
-// migration không khớp, sai khóa, tệp bị sửa/cụt, phiên bản lạ.
+// EXPORTED_MODELS (trừ hàng migration đã biết khi có
+// --clear-migration-rows), khi migration không khớp, sai khóa, tệp
+// bị sửa/cụt, phiên bản lạ.
 // Mọi lần ghi trong MỘT transaction: lỗi thì rollback toàn bộ.
 // Khóa từ BACKUP_ENCRYPTION_KEY trong .env (xem getBackupKey) —
 // KHÔNG BAO GIỜ in giá trị khóa ra log.
@@ -44,6 +47,7 @@ async function main(): Promise<void> {
   const filePath = process.argv.slice(2).find((a) => !a.startsWith("-"));
   const confirm = process.argv.includes("--confirm");
   const confirmProd = process.argv.includes("--i-know-this-is-production");
+  const clearMigrationRows = process.argv.includes("--clear-migration-rows");
   if (!filePath) {
     console.error(
       "[backup:restore] Thiếu đường dẫn tệp sao lưu. Dùng: npm run backup:restore -- <tệp.bin> [--confirm]",
@@ -75,7 +79,10 @@ async function main(): Promise<void> {
   console.log(`[backup:restore] tệp: ${filePath} (${buffer.length} byte)`);
 
   try {
-    const result = await restoreBackup(db, buffer, { dryRun: !confirm });
+    const result = await restoreBackup(db, buffer, {
+      dryRun: !confirm,
+      clearMigrationRows,
+    });
     printHeader(result.header);
     if (result.dryRun) {
       if ((result.nonEmptyTables ?? []).length > 0) {
@@ -87,8 +94,24 @@ async function main(): Promise<void> {
       } else {
         console.log("[kiểm tra] DB đích đang trống — sẵn sàng khôi phục với --confirm.");
       }
+      if ((result.clearedMigrationRows ?? []).length > 0) {
+        const cleared = result.clearedMigrationRows ?? [];
+        console.log(
+          `[kiểm tra] --confirm --clear-migration-rows sẽ dọn: ${cleared
+            .map((r) => `${r.label} (id=${r.id})`)
+            .join(", ")} — còn hàng nào khác thì vẫn từ chối.`,
+        );
+      }
       console.log("[DRY-RUN] Chưa ghi gì vào DB. Thêm --confirm để ghi thật.");
     } else {
+      if ((result.clearedMigrationRows ?? []).length > 0) {
+        const cleared = result.clearedMigrationRows ?? [];
+        console.log(
+          `[khôi phục] Đã dọn hàng do migration chèn: ${cleared
+            .map((r) => `${r.label} (id=${r.id})`)
+            .join(", ")}.`,
+        );
+      }
       console.log("[khôi phục] Đã ghi xong. Đếm lại từng bảng đối chiếu header:");
       let total = 0;
       for (const model of EXPORTED_MODELS) {

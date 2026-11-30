@@ -5,10 +5,12 @@
 // Quy tắc an toàn:
 //   - Mặc định DRY-RUN: chỉ giải mã + đọc số liệu, KHÔNG ghi gì.
 //   - --confirm: chỉ ghi khi MỌI bảng trong EXPORTED_MODELS đều
-//     trống (kể cả hàng do migration/seed chèn sẵn — ví dụ Ngày 26
-//     migration chèn sẵn 1 trang). Bảng nào có dữ liệu thì TỪ CHỐI
-//     toàn bộ, liệt kê rõ từng bảng + số hàng, không trộn lặng,
-//     không xóa dữ liệu có sẵn. Không có cờ --force.
+//     trống. Bảng nào có dữ liệu thì TỪ CHỐI toàn bộ, liệt kê rõ
+//     từng bảng + số hàng, không trộn lặng, không xóa dữ liệu có
+//     sẵn. Ngoại lệ duy nhất (Ngày 28 D1): --clear-migration-rows
+//     dọn trong cùng transaction ĐÚNG các hàng do migration chèn
+//     (xem MIGRATION_INSERTED_ROWS), in ra trước khi xóa; còn hàng
+//     nào khác thì vẫn từ chối. Không có cờ --force.
 //   - Giữ nguyên ID và thời gian (createdAt/updatedAt...), đặt lại
 //     sequence Postgres của mọi bảng có id autoincrement về max(id)
 //     sau khi chèn, đúng thứ tự khóa ngoại theo EXPORTED_MODELS,
@@ -141,7 +143,78 @@ export type RestoreResult = {
   // Số hàng đếm lại sau khi ghi (chỉ khi --confirm).
   verifiedCounts?: Record<string, number>;
   nonEmptyTables?: Array<{ model: string; count: number }>;
+  // Ngày 28 D1: các hàng do migration chèn đã dọn (confirm) hoặc
+  // sẽ dọn (dry-run) khi dùng --clear-migration-rows.
+  clearedMigrationRows?: ClearedMigrationRow[];
 };
+
+// Ngày 28 D1 — các hàng do migration chèn sẵn trên DB vừa
+// `migrate deploy` (chưa seed). Danh sách này PHẢI khớp test canh
+// D2 (DB mới migrate chỉ có đúng các hàng này) — migration nào
+// chèn thêm hàng thì cập nhật CẢ HAI chỗ, không sửa một nơi.
+// Hiện chỉ có 1 trang `chinh-sach-bao-mat` (migration
+// 20261130170000_day26_d_policy_drafts).
+export type MigrationInsertedRow = {
+  model: ExportedModelName;
+  /** Khóa duy nhất để nhận diện hàng (vd slug của Page). */
+  where: Record<string, unknown>;
+  label: string;
+};
+export const MIGRATION_INSERTED_ROWS: MigrationInsertedRow[] = [
+  { model: "Page", where: { slug: "chinh-sach-bao-mat" }, label: "Page slug=chinh-sach-bao-mat" },
+];
+
+export type ClearedMigrationRow = { model: string; id: number; label: string };
+
+// Tìm các hàng migration đã biết đang có trong DB đích (theo
+// khóa duy nhất trong MIGRATION_INSERTED_ROWS).
+export async function findMigrationRows(
+  client: PrismaClient,
+): Promise<ClearedMigrationRow[]> {
+  const found: ClearedMigrationRow[] = [];
+  const delegates = client as unknown as Record<
+    string,
+    { findMany: (args: { where: Record<string, unknown>; select: { id: true } }) => Promise<{ id: number }[]> }
+  >;
+  for (const known of MIGRATION_INSERTED_ROWS) {
+    const delegate = known.model.charAt(0).toLowerCase() + known.model.slice(1);
+    const rows = await delegates[delegate].findMany({
+      where: known.where,
+      select: { id: true },
+    });
+    for (const row of rows) {
+      found.push({ model: known.model, id: row.id, label: known.label });
+    }
+  }
+  return found;
+}
+
+// Kiểm tra DB đích chỉ chứa đúng các hàng migration đã biết (không
+// có hàng nào khác). Trả về các hàng sẽ dọn; có hàng lạ thì throw
+// với thông báo từ chối như cũ (không xóa gì).
+function assertOnlyMigrationRows(
+  nonEmpty: Array<{ model: string; count: number }>,
+  found: ClearedMigrationRow[],
+): void {
+  const foundByModel = new Map<string, number>();
+  for (const row of found) {
+    foundByModel.set(row.model, (foundByModel.get(row.model) ?? 0) + 1);
+  }
+  const extra = nonEmpty.filter(
+    (t) => (foundByModel.get(t.model) ?? 0) !== t.count,
+  );
+  if (extra.length > 0) {
+    const detail = extra
+      .map(
+        (t) =>
+          `${t.model} (${t.count} hàng, chỉ ${foundByModel.get(t.model) ?? 0} hàng do migration chèn)`,
+      )
+      .join(", ");
+    throw new Error(
+      `backup: từ chối khôi phục — DB đích không trống, đã có dữ liệu ở: ${detail}. Khôi phục chỉ ghi vào DB trống; không trộn dữ liệu và không xóa dữ liệu có sẵn (dùng --clear-migration-rows chỉ dọn đúng hàng do migration chèn).`,
+    );
+  }
+}
 
 // Ngày 28 A2: giới hạn transaction khôi phục — chạy 40–50 truy
 // vấn nối tiếp (chèn + đặt lại sequence + đếm lại) nên cần timeout
@@ -160,12 +233,18 @@ export const RESTORE_BATCH_SIZE = 500;
 // đọc (giải mã, migration, đếm bảng), KHÔNG ghi gì vào DB.
 // Khi dryRun=false thì ghi trong MỘT transaction: lỗi bất kỳ →
 // rollback toàn bộ, DB giữ nguyên.
+// clearMigrationRows (Ngày 28 D1): khi --confirm, dọn TRONG CÙNG
+// transaction đúng các hàng do migration chèn (xem
+// MIGRATION_INSERTED_ROWS), in ra trước khi xóa; còn bất kỳ hàng
+// nào khác thì vẫn từ chối như cũ. Dry-run + cờ: chỉ báo hàng sẽ
+// dọn, không xóa, không từ chối.
 export async function restoreBackup(
   client: PrismaClient,
   buffer: Buffer,
-  opts: { dryRun?: boolean } = {},
+  opts: { dryRun?: boolean; clearMigrationRows?: boolean } = {},
 ): Promise<RestoreResult> {
   const dryRun = opts.dryRun ?? true;
+  const clearMigrationRows = opts.clearMigrationRows ?? false;
   const { header, tables }: DecryptedBackup = decryptBackup(buffer);
 
   // 1. Migration phải khớp migration mới nhất đã áp dụng ở DB đích.
@@ -189,26 +268,56 @@ export async function restoreBackup(
   }));
 
   if (dryRun) {
-    return { header, dryRun: true, counts: { ...header.rowCounts }, nonEmptyTables: nonEmpty };
+    const clearedMigrationRows = clearMigrationRows
+      ? await findMigrationRows(client)
+      : undefined;
+    return {
+      header,
+      dryRun: true,
+      counts: { ...header.rowCounts },
+      nonEmptyTables: nonEmpty,
+      ...(clearedMigrationRows !== undefined ? { clearedMigrationRows } : {}),
+    };
   }
 
   // 3. --confirm: DB đích phải TRỐNG hoàn toàn (kể cả hàng do
   // migration/seed chèn sẵn). Có dữ liệu thì từ chối toàn bộ.
+  // Ngày 28 D1: với --clear-migration-rows, chỉ dọn đúng các hàng
+  // do migration chèn; còn hàng nào khác thì vẫn từ chối.
+  let toClear: ClearedMigrationRow[] = [];
   if (nonEmpty.length > 0) {
-    const detail = nonEmpty.map((t) => `${t.model} (${t.count} hàng)`).join(", ");
-    throw new Error(
-      `backup: từ chối khôi phục — DB đích không trống, đã có dữ liệu ở: ${detail}. Khôi phục chỉ ghi vào DB trống; không trộn dữ liệu và không xóa dữ liệu có sẵn.`,
+    if (!clearMigrationRows) {
+      const detail = nonEmpty.map((t) => `${t.model} (${t.count} hàng)`).join(", ");
+      throw new Error(
+        `backup: từ chối khôi phục — DB đích không trống, đã có dữ liệu ở: ${detail}. Khôi phục chỉ ghi vào DB trống; không trộn dữ liệu và không xóa dữ liệu có sẵn.`,
+      );
+    }
+    toClear = await findMigrationRows(client);
+    assertOnlyMigrationRows(nonEmpty, toClear);
+    console.log(
+      `[backup:restore] Sẽ dọn ${toClear.length} hàng do migration chèn trước khi khôi phục:`,
     );
+    for (const row of toClear) {
+      console.log(`  - ${row.label} (id=${row.id})`);
+    }
   }
 
-  // 4. Ghi trong MỘT transaction: chèn theo EXPORTED_MODELS
-  // (cha-trước-con-sau), Category topo theo parentId, rồi đặt lại
-  // sequence, rồi đếm lại đối chiếu header.
+  // 4. Ghi trong MỘT transaction: dọn hàng migration (nếu có) rồi
+  // chèn theo EXPORTED_MODELS (cha-trước-con-sau), Category topo
+  // theo parentId, rồi đặt lại sequence, rồi đếm lại đối chiếu
+  // header. Lỗi bất kỳ → rollback toàn bộ, kể cả phần dọn.
   const verifiedCounts = await client.$transaction(async (tx) => {
     const delegates = tx as unknown as Record<
       string,
-      { createMany: (args: { data: Record<string, unknown>[] }) => Promise<unknown> }
+      {
+        createMany: (args: { data: Record<string, unknown>[] }) => Promise<unknown>;
+        deleteMany: (args: { where: { id: number } }) => Promise<unknown>;
+      }
     >;
+    for (const row of toClear) {
+      const delegate = row.model.charAt(0).toLowerCase() + row.model.slice(1);
+      await delegates[delegate].deleteMany({ where: { id: row.id } });
+    }
     for (const model of EXPORTED_MODELS) {
       const rows = tables[model] ?? [];
       if (rows.length === 0) continue;
@@ -255,7 +364,13 @@ export async function restoreBackup(
     return after;
   }, RESTORE_TRANSACTION_OPTIONS);
 
-  return { header, dryRun: false, counts: { ...header.rowCounts }, verifiedCounts };
+  return {
+    header,
+    dryRun: false,
+    counts: { ...header.rowCounts },
+    verifiedCounts,
+    ...(toClear.length > 0 ? { clearedMigrationRows: toClear } : {}),
+  };
 }
 
 // Tiện ích cho script so sánh diễn tập: tuần tự hóa một hàng DB

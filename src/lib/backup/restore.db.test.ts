@@ -77,6 +77,13 @@ async function dropTestDbIfExists(): Promise<void> {
   maintenance.pathname = "/postgres";
   const admin = new PrismaClient({ datasources: { db: { url: maintenance.toString() } } });
   try {
+    // Ngày 28 D: test trước có thể còn giữ pool kết nối tới DB phụ
+    // (client chia sẻ testClient chỉ ngắt ở after()) — chấm dứt
+    // các phiên đó trước rồi mới DROP, nếu không Postgres 55006.
+    // Chỉ chạm DB phụ này, không chạm DB chính.
+    await admin.$executeRawUnsafe(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${TEST_DB_NAME}' AND pid <> pg_backend_pid()`,
+    );
     await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${TEST_DB_NAME}"`);
   } finally {
     await admin.$disconnect();
@@ -336,6 +343,84 @@ describe("khôi phục --confirm trên DB phụ trống", () => {
     for (const model of EXPORTED_MODELS) {
       const delegate = model.charAt(0).toLowerCase() + model.slice(1);
       assert.equal(await counters[delegate].count(), 0, `bảng ${model} phải trống sau rollback`);
+    }
+  });
+});
+
+describe("Ngày 28 D2 — DB vừa migrate deploy chỉ có đúng các hàng đã biết", () => {
+  it("mọi bảng trống trừ đúng 1 trang chinh-sach-bao-mat", async () => {
+    await dropTestDbIfExists();
+    const client = await createEmptyTestDb();
+    const counts = await countExportedTables(client);
+    for (const model of EXPORTED_MODELS) {
+      const expected = model === "Page" ? 1 : 0;
+      assert.equal(counts[model], expected, `bảng ${model} phải có ${expected} hàng sau migrate deploy`);
+    }
+    const page = await client.page.findFirstOrThrow();
+    assert.equal(page.slug, "chinh-sach-bao-mat");
+    // Ngắt kết nối để after() drop được DB phụ này.
+    await client.$disconnect();
+  });
+});
+
+describe("Ngày 28 D1 — --clear-migration-rows", () => {
+  it("DB chỉ có đúng hàng migration → --confirm + cờ dọn: khôi phục thành công, hàng migration cũ bị xóa rồi ghi lại từ bản sao lưu", async () => {
+    await dropTestDbIfExists();
+    const client = await createEmptyTestDb();
+    try {
+      // DB phụ mới chỉ có 1 trang chinh-sach-bao-mat do migration chèn.
+      const before = await countExportedTables(client);
+      assert.equal(before.Page, 1);
+      const result = await restoreBackup(client, backupBuffer, {
+        dryRun: false,
+        clearMigrationRows: true,
+      });
+      assert.equal(result.dryRun, false);
+      assert.ok(
+        result.clearedMigrationRows?.some((r) => r.label.includes("chinh-sach-bao-mat")),
+        "kết quả phải liệt kê hàng migration đã dọn",
+      );
+      // Trang trong bản sao lưu (DB chính có 4 trang) đã ghi lại.
+      assert.equal(result.verifiedCounts?.Page, 4);
+      assert.equal(await client.page.count(), 4);
+    } finally {
+      // Ngắt kết nối để test sau drop được DB phụ này (kể cả khi
+      // khôi phục throw — đỏ thì cũng phải dọn).
+      await client.$disconnect();
+    }
+  });
+
+  it("DB có hàng migration + hàng khác → cờ dọn vẫn từ chối, DB không đổi", async () => {
+    await dropTestDbIfExists();
+    const client = await createEmptyTestDb();
+    try {
+      await client.page.create({
+        data: { slug: "trang-khac", title: "Trang khác", content: "", isPublished: false },
+      });
+      await assert.rejects(
+        restoreBackup(client, backupBuffer, { dryRun: false, clearMigrationRows: true }),
+        /không trống/,
+      );
+      // DB không đổi: vẫn 2 trang (migration + trang khác).
+      assert.equal(await client.page.count(), 2);
+    } finally {
+      await client.$disconnect();
+    }
+  });
+
+  it("dry-run + cờ dọn: báo hàng sẽ dọn nhưng không xóa", async () => {
+    await dropTestDbIfExists();
+    const client = await createEmptyTestDb();
+    try {
+      const result = await restoreBackup(client, backupBuffer, {
+        dryRun: true,
+        clearMigrationRows: true,
+      });
+      assert.equal(result.dryRun, true);
+      assert.equal(result.clearedMigrationRows?.length, 1);
+      assert.equal(await client.page.count(), 1, "dry-run không được xóa hàng migration");
+    } finally {
+      await client.$disconnect();
     }
   });
 });

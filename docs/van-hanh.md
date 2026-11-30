@@ -340,7 +340,8 @@ Lưu ý:
   `src/lib/cleanup.ts`).
 - Kiểm lần sao lưu tự động gần nhất: vào **Cài đặt → Sao lưu**
   (`/admin/settings/backup`) — trang này hiện thời gian lần sao
-  lưu tự động thành công gần nhất; trang **Sẵn sàng chạy thật**
+  lưu tự động thành công gần nhất VÀ lần thử gần nhất (kể cả
+  bỏ qua/lỗi, Ngày 28 B2); trang **Sẵn sàng chạy thật**
   cảnh báo khi lần đó đã quá 36 giờ.
 - **Sao lưu live CHƯA kiểm (30/11):** `CRON_SECRET` và
   `BACKUP_ENCRYPTION_KEY` chưa được đặt trên Vercel nên cron live
@@ -389,21 +390,29 @@ có snapshot thì script từ chối xóa. Đây là chốt chặn cuối cùng,
   bản sao lưu** (cần nhập lại mật khẩu quản trị, + mã 6 số nếu
   đã bật 2FA) — tệp tải về cũng là tệp mã hóa cùng định dạng.
 
-**Khóa giải mã cất ở đâu — đọc kỹ trước khi làm gì khác:**
+**Khóa giải mã cất ở đâu — đọc kỹ trước khi làm gì khác (Ngày 28 D4):**
 
-- Khóa là biến môi trường `BACKUP_ENCRYPTION_KEY` (32 byte
-  base64, khác `AUTH_ENCRYPTION_KEY`). Trên production khóa nằm
-  trong Vercel Dashboard → Project → Settings → Environment
-  Variables; bản sao khóa phải nằm trong **trình quản lý mật
-  khẩu của Henry** (cùng nơi cất 10 mã khôi phục 2FA).
+- Cần giữ **CẢ HAI khóa**, không chỉ khóa sao lưu:
+  - `BACKUP_ENCRYPTION_KEY` (32 byte base64) — giải mã tệp
+    sao lưu. Trên production khóa nằm trong Vercel Dashboard →
+    Project → Settings → Environment Variables; bản sao khóa
+    phải nằm trong **trình quản lý mật khẩu của Henry** (cùng
+    nơi cất 10 mã khôi phục 2FA).
+  - `AUTH_ENCRYPTION_KEY` (32 byte base64, khác khóa sao lưu)
+    — mã hóa **bí mật 2FA** của tài khoản quản trị. Bí mật 2FA
+    nằm TRONG tệp sao lưu (bảng `admin_two_factor`) và được mã
+    hóa bằng khóa AUTH, không phải khóa sao lưu. Khôi phục xong
+    mà thiếu/sai khóa AUTH thì 2FA cũ không xác minh được nữa
+    (phải bật lại 2FA từ đầu theo mục 3.1).
 - **MẤT KHÓA LÀ MẤT MỌI BẢN SAO LƯU — không có đường khôi phục
   nào.** Sai khóa, tệp bị sửa hay bị cụt thì lệnh khôi phục từ
-  chối ngay, không ghi gì. Trên máy khôi phục, đặt khóa vào file
-  `.env` local (file này không commit lên Git) rồi mới chạy lệnh.
+  chối ngay, không ghi gì. Trên máy khôi phục, đặt cả hai khóa
+  vào file `.env` local (file này không commit lên Git) rồi mới
+  chạy lệnh.
 
-**Quy trình từng bước** (làm trên máy dev, DB đích là Postgres
-local — khôi phục lên production chỉ làm khi thật sự cần và phải
-có snapshot Neon chụp trước, xem mục 5.2):
+**Quy trình từng bước — khôi phục production** (Ngày 28 D3;
+làm trên máy dev, DB đích là database mới tạo — KHÔNG khôi phục
+thẳng vào database production đang chạy):
 
 1. **Dừng nhận đơn mới** nếu có thể (tạm thời không xử lý đơn
    trong admin) để tránh ghi thêm dữ liệu lên nền dữ liệu lỗi.
@@ -411,46 +420,67 @@ có snapshot Neon chụp trước, xem mục 5.2):
    ký hoạt động (`/admin/activity`) và đơn gần nhất; chọn tệp
    sao lưu có `createdAt` trong header gần nhất TRƯỚC thời điểm
    lỗi.
-3. **Xem trước (dry-run, mặc định — không ghi gì):**
+3. **Tạo database MỚI, TRỐNG làm đích** (Neon dashboard → tạo
+   database/branch mới). **CHÚ Ý: nhánh Neon tạo từ `main` CÓ
+   SẴN dữ liệu của `main` — KHÔNG dùng làm đích khôi phục.**
+   Đích phải là database trống hoàn toàn (branch mới tạo từ
+   "Empty" / database mới rỗng), lấy connection string của nó
+   đặt vào `.env` local (`DATABASE_URL`) trên máy khôi phục.
+4. **Migrate DB đích:** `npx prisma migrate deploy` (chỉ
+   migrate, KHÔNG chạy seed). **Bản sao lưu cũ hơn migration
+   hiện tại thì sao?** Migration trong header phải khớp
+   migration mới nhất đã áp dụng ở DB đích, nếu không lệnh từ
+   chối. Muốn khôi phục bản sao lưu cũ: checkout đúng commit
+   có migration đó (`git checkout <commit>` — xem migration
+   trong header rồi tìm commit chứa nó), rồi mới chạy
+   `migrate deploy` ở commit đó.
+5. **Xem trước (dry-run, mặc định — không ghi gì):**
    `npm run backup:restore -- <tệp.bin>`
    Lệnh giải mã, in header (thời điểm sao lưu, migration, số
    hàng từng bảng, checksum) và báo DB đích hiện có trống hay
    không. Đọc kỹ: migration trong header phải khớp migration mới
    nhất đã áp dụng ở DB đích, nếu không lệnh từ chối.
-4. **Chuẩn bị DB đích trống, đã migrate:** tạo database mới,
-   chạy `npx prisma migrate deploy` (chỉ migrate, KHÔNG chạy
-   seed). **Lưu ý bắt buộc (phát hiện Ngày 27 Phần B):** DB vừa
-   `migrate deploy` KHÔNG trống — migration Ngày 26 chèn sẵn 1
-   trang (`chinh-sach-bao-mat`), và lệnh khôi phục `--confirm`
-   từ chối đúng luật khi bảng có dữ liệu. Phải **XÓA TƯỜNG MINH**
-   hàng đó trước, bằng SQL trực tiếp vào DB đích:
-   `DELETE FROM "pages" WHERE "slug" = 'chinh-sach-bao-mat';`
-   Bản sao lưu chứa đủ 4 trang nên không mất dữ liệu khi xóa
-   hàng này. Chạy lại dry-run ở bước 3 để chắc DB đích đã trống.
-5. **Ghi thật:** `npm run backup:restore -- <tệp.bin> --confirm`
+   DB vừa `migrate deploy` KHÔNG trống hẳn — migration Ngày 26
+   chèn sẵn 1 trang (`chinh-sach-bao-mat`); dry-run sẽ báo đúng
+   1 hàng đó và báo `--confirm --clear-migration-rows` sẽ dọn
+   nó. Nếu dry-run báo thêm hàng nào khác thì DỪNG — DB đích
+   không phải DB trống, xem lại bước 3.
+6. **Ghi thật:** `npm run backup:restore -- <tệp.bin> --confirm --clear-migration-rows`
    (đích không phải localhost thì thêm
-   `--i-know-this-is-production`). Lệnh ghi toàn bộ trong MỘT
-   transaction — lỗi thì rollback hết, giữ nguyên ID và thời
-   gian, đặt lại sequence về max(id).
-6. **Kiểm số hàng từng bảng đối chiếu header:** lệnh in bảng
+   `--i-know-this-is-production`). Cờ `--clear-migration-rows`
+   dọn trong cùng transaction ĐÚNG 1 hàng do migration chèn
+   (lệnh in ra hàng đó trước khi xóa); còn bất kỳ hàng nào khác
+   thì lệnh vẫn từ chối, không xóa gì. Lệnh ghi toàn bộ trong
+   MỘT transaction — lỗi thì rollback hết, giữ nguyên ID và
+   thời gian, đặt lại sequence về max(id).
+7. **Kiểm số hàng từng bảng đối chiếu header:** lệnh in bảng
    "khớp/LỆCH" cho từng bảng sau khi ghi — mọi bảng phải "khớp".
    Kiểm thêm bằng tay: số sản phẩm, số đơn, cài đặt ngân hàng.
-7. **Chứng minh sequence đúng:** đặt một đơn mới (COD) và tạo
+8. **Chứng minh sequence đúng:** đặt một đơn mới (COD) và tạo
    một sản phẩm mới trong admin — cả hai phải thành công, không
    lỗi trùng ID. Xong thì xóa đơn/sản phẩm thử này.
-8. Sau khôi phục: mở trang chủ, trang danh mục, trang chi tiết,
-   đăng nhập admin, kiểm tra một đơn gần nhất còn đủ thông tin;
-   chạy `bash scripts/smoke-live.sh
-   https://flowershop-steel.vercel.app/` để kiểm nhanh (khi
-   khôi phục lên production).
-9. **Nhớ:** khôi phục từ tệp sao lưu sẽ mất mọi thay đổi sau thời
-   điểm sao lưu (đơn mới, sửa giá, cài đặt mới) — ghi lại những
-   gì sẽ mất trước khi khôi phục, và nhập lại tay sau đó nếu cần.
-   **Ảnh không nằm trong tệp này** — ảnh vẫn ở Blob, đường dẫn
-   trong DB vẫn trỏ đúng nên ảnh hiện lại bình thường; nếu ảnh
-   trong Blob cũng đã mất thì khôi phục bằng bản sao ảnh từ
-   `npm run backup:images` (mục 5.5), không phải bằng tệp sao
-   lưu DB.
+9. **Chỉ SAU KHI bước 6–8 đều đạt mới trỏ production sang DB
+   mới:** đổi `DATABASE_URL` trên Vercel (Dashboard → Project →
+   Settings → Environment Variables → Production) sang
+   connection string của DB đích vừa khôi phục, rồi **redeploy**
+   (Deployments → redeploy deployment đang chạy). **ĐỪNG đổi
+   `DATABASE_URL` trước khi khôi phục xong** — build trên Vercel
+   chạy `prisma db seed`: trỏ vào DB trống trước khi khôi phục
+   thì seed sẽ chèn dữ liệu mẫu (danh mục, sản phẩm mẫu, đơn
+   mẫu) và lệnh khôi phục `--confirm` sẽ từ chối vì DB không
+   còn trống.
+10. Sau khi trỏ production sang DB mới: mở trang chủ, trang danh
+    mục, trang chi tiết, đăng nhập admin, kiểm tra một đơn gần
+    nhất còn đủ thông tin; chạy `bash scripts/smoke-live.sh
+    https://flowershop-steel.vercel.app/` để kiểm nhanh.
+11. **Nhớ:** khôi phục từ tệp sao lưu sẽ mất mọi thay đổi sau thời
+    điểm sao lưu (đơn mới, sửa giá, cài đặt mới) — ghi lại những
+    gì sẽ mất trước khi khôi phục, và nhập lại tay sau đó nếu cần.
+    **Ảnh không nằm trong tệp này** — ảnh vẫn ở Blob, đường dẫn
+    trong DB vẫn trỏ đúng nên ảnh hiện lại bình thường; nếu ảnh
+    trong Blob cũng đã mất thì khôi phục bằng bản sao ảnh từ
+    `npm run backup:images` (mục 5.5), không phải bằng tệp sao
+    lưu DB.
 
 ### 5.4. Khôi phục từ nhánh snapshot Neon (phương án dự phòng)
 
