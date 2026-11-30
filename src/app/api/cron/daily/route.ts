@@ -15,7 +15,7 @@
 
 import { NextResponse } from "next/server";
 import { verifyCronSecret } from "@/lib/cron-auth";
-import { runDailyJobs } from "@/lib/backup/cron";
+import { dailyJobsHttpStatus, runDailyJobs } from "@/lib/backup/cron";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +35,15 @@ export async function GET(request: Request): Promise<NextResponse> {
     );
   }
   const jobs = await runDailyJobs();
+  // Ngày 28 B1: mã HTTP khớp trạng thái sao lưu — lỗi thì 500,
+  // bỏ qua trên production thì 503; `ok` trong body phải khớp.
+  const { status, ok } = dailyJobsHttpStatus(jobs, process.env);
   return NextResponse.json(
     {
-      ok: true,
+      ok,
       backup: jobs.backup,
       cleanup: jobs.cleanup,
     },
-    { headers: NO_STORE },
+    { status, headers: NO_STORE },
   );
 }

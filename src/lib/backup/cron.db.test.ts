@@ -5,7 +5,7 @@
 // Chỉ chạy khi DATABASE_URL trỏ localhost.
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
-import { describe, it, before, after } from "node:test";
+import { describe, it, before, after, beforeEach } from "node:test";
 
 process.loadEnvFile(".env");
 
@@ -27,17 +27,31 @@ import { createBackup, decryptBackup } from "./index";
 import { pickOldBackupUrls } from "./blob";
 import {
   LAST_AUTO_BACKUP_KEY,
+  LAST_ATTEMPT_KEY,
+  dailyJobsHttpStatus,
   getLastAutoBackupAt,
+  getLastBackupAttempt,
   runDailyJobs,
 } from "./cron";
 
 let savedBackupKey: string | undefined;
 let savedLastAuto: string | null;
+let savedLastAttempt: string | null;
 
 before(async () => {
   savedBackupKey = process.env.BACKUP_ENCRYPTION_KEY;
   process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   savedLastAuto = await getLastAutoBackupAt();
+  savedLastAttempt = await db.siteSetting.findUnique({ where: { key: LAST_ATTEMPT_KEY } }).then((r) => r?.value ?? null);
+});
+
+// Mỗi ca bắt đầu với không có lần thành công gần đây, để dedup
+// (Ngày 28 B6 — bỏ qua sao lưu khi vừa thành công dưới 10 phút)
+// không làm các ca cũ đổi hành vi.
+beforeEach(async () => {
+  await db.siteSetting.deleteMany({
+    where: { key: { in: [LAST_AUTO_BACKUP_KEY, LAST_ATTEMPT_KEY] } },
+  });
 });
 
 after(async () => {
@@ -52,10 +66,19 @@ after(async () => {
       create: { key: LAST_AUTO_BACKUP_KEY, value: savedLastAuto },
     });
   }
+  if (savedLastAttempt === null) {
+    await db.siteSetting.deleteMany({ where: { key: LAST_ATTEMPT_KEY } });
+  } else {
+    await db.siteSetting.upsert({
+      where: { key: LAST_ATTEMPT_KEY },
+      update: { value: savedLastAttempt },
+      create: { key: LAST_ATTEMPT_KEY, value: savedLastAttempt },
+    });
+  }
   await db.$disconnect();
 });
 
-function mockBlobClient(opts: { failPut?: boolean; existing?: number } = {}) {
+function mockBlobClient(opts: { failPut?: boolean; failDel?: boolean; existing?: number } = {}) {
   const puts: Array<{ pathname: string; body: Buffer }> = [];
   const deleted: string[] = [];
   const existing = Array.from({ length: opts.existing ?? 0 }, (_, i) => ({
@@ -81,6 +104,7 @@ function mockBlobClient(opts: { failPut?: boolean; existing?: number } = {}) {
         ],
       }),
       del: async (urls: string[]) => {
+        if (opts.failDel) throw new Error("mock blob xóa lỗi");
         deleted.push(...urls);
       },
     },
@@ -228,5 +252,120 @@ describe("createBackup tươi (dùng cho nút tải tay)", () => {
     assert.notEqual(a.fileName, b.fileName);
     assert.equal(decryptBackup(a.buffer).header.formatVersion, "1");
     assert.equal(decryptBackup(b.buffer).header.formatVersion, "1");
+  });
+});
+
+// Ngày 28 B — sao lưu hỏng thì phải biết (test đỏ trước).
+describe("Ngày 28 B1 — mã HTTP của cron khớp trạng thái sao lưu", () => {
+  const cleanupOk = { status: "ok" as const, rateLimitEventsDeleted: 0, cartsDeleted: 0 };
+  it("backup error → 500, ok:false", () => {
+    const r = dailyJobsHttpStatus(
+      { backup: { status: "error", reason: "backup-failed" }, cleanup: cleanupOk },
+      {},
+    );
+    assert.equal(r.status, 500);
+    assert.equal(r.ok, false);
+  });
+  it("backup skipped trên production → 503, ok:false", () => {
+    const r = dailyJobsHttpStatus(
+      { backup: { status: "skipped", reason: "missing-backup-key" }, cleanup: cleanupOk },
+      { VERCEL_ENV: "production" },
+    );
+    assert.equal(r.status, 503);
+    assert.equal(r.ok, false);
+  });
+  it("backup skipped ngoài production → 200, ok:true (dọn dẹp vẫn chạy)", () => {
+    const r = dailyJobsHttpStatus(
+      { backup: { status: "skipped", reason: "missing-backup-key" }, cleanup: cleanupOk },
+      { VERCEL_ENV: "preview" },
+    );
+    assert.equal(r.status, 200);
+    assert.equal(r.ok, true);
+  });
+  it("dedup recent-success trên production → 200, ok:true (không phải lỗi)", () => {
+    const r = dailyJobsHttpStatus(
+      { backup: { status: "skipped", reason: "recent-success" }, cleanup: cleanupOk },
+      { VERCEL_ENV: "production" },
+    );
+    assert.equal(r.status, 200);
+    assert.equal(r.ok, true);
+  });
+  it("backup ok → 200, ok:true", () => {
+    const r = dailyJobsHttpStatus(
+      { backup: { status: "ok", byteSize: 1234 }, cleanup: cleanupOk },
+      { VERCEL_ENV: "production" },
+    );
+    assert.equal(r.status, 200);
+    assert.equal(r.ok, true);
+  });
+});
+
+describe("Ngày 28 B2 — ghi backup.lastAttempt sau mỗi lần thử", () => {
+  it("ok / skipped / error đều ghi lần thử cuối (thời điểm, trạng thái, mã lý do)", async () => {
+    const mock = mockBlobClient();
+    const okResult = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(okResult.backup.status, "ok");
+    const attemptOk = await getLastBackupAttempt();
+    assert.ok(attemptOk, "phải ghi lastAttempt khi ok");
+    assert.equal(attemptOk.status, "ok");
+    assert.ok(Date.now() - Date.parse(attemptOk.at) < 60_000);
+
+    const skipped = await runDailyJobs({
+      env: { ...process.env, BACKUP_ENCRYPTION_KEY: "" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(skipped.backup.status, "skipped");
+    const attemptSkipped = await getLastBackupAttempt();
+    assert.equal(attemptSkipped?.status, "skipped");
+    assert.equal(attemptSkipped?.reason, "missing-backup-key");
+
+    // Xóa mốc thành công để dedup (B6) không chặn ca lỗi này.
+    await db.siteSetting.deleteMany({ where: { key: LAST_AUTO_BACKUP_KEY } });
+    const failMock = mockBlobClient({ failPut: true });
+    const errored = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: failMock.client as never,
+    });
+    assert.equal(errored.backup.status, "error");
+    const attemptError = await getLastBackupAttempt();
+    assert.equal(attemptError?.status, "error");
+    assert.equal(attemptError?.reason, "backup-failed");
+  });
+});
+
+describe("Ngày 28 B3 — tách lỗi xóa bản cũ khỏi lỗi tải", () => {
+  it("xóa bản cũ lỗi → backup vẫn ok, ghi mốc thành công, có cảnh báo prune riêng", async () => {
+    const mock = mockBlobClient({ existing: 20, failDel: true });
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(result.backup.status, "ok", "tải thành công thì sao lưu tính ok dù xóa lỗi");
+    assert.ok(result.backup.pruneWarning, "phải có cảnh báo xóa bản cũ riêng");
+    assert.equal(mock.puts.length, 1, "bản mới vẫn phải lên Blob");
+    assert.ok(await getLastAutoBackupAt(), "mốc thành công vẫn được ghi");
+  });
+});
+
+describe("Ngày 28 B6 — cron gọi trùng không tạo thêm bản", () => {
+  it("vừa thành công dưới 10 phút → skipped/recent-success, không tải thêm, dọn dẹp vẫn chạy", async () => {
+    const mock = mockBlobClient({ existing: 2 });
+    const first = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(first.backup.status, "ok");
+    assert.equal(mock.puts.length, 1);
+    const second = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(second.backup.status, "skipped");
+    assert.equal(second.backup.reason, "recent-success");
+    assert.equal(mock.puts.length, 1, "không tải thêm bản nào (không tốn suất trong 14 bản)");
+    assert.equal(second.cleanup.status, "ok");
   });
 });

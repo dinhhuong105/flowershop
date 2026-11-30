@@ -333,6 +333,17 @@ describe("evaluateReadiness (Ngày 24 v2-C)", () => {
     );
   });
 
+  it("sao lưu tự động (Ngày 28 B4): đã cấu hình đủ biến mà chưa lần nào thành công → warn VÀ tính vào tổng", () => {
+    const input = baseInput({ backupConfigured: true });
+    assert.equal(statusOf(input, "auto-backup"), "warn");
+    const r = evaluateReadiness(input);
+    assert.equal(r.totalCount, 14, "đã cấu hình mà chưa thành công thì mục được tính vào tổng");
+    assert.ok(
+      (detailOf(input, "auto-backup") ?? "").toLowerCase().includes("đã cấu hình"),
+      "chi tiết phải nói rõ đã cấu hình đủ biến mà chưa thành công lần nào",
+    );
+  });
+
   it("KHÔNG lộ bí mật: báo cáo không chứa số tài khoản, mã ngân hàng hay token", () => {
     const r = evaluateReadiness(
       readyInput({ accountNumber: "999988887777", bankCode: "970499" }),

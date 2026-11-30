@@ -13,6 +13,7 @@ import { formatVND } from "@/lib/format";
 import { formatVnDateTime } from "@/lib/vn-datetime";
 import { orderStatusLabel } from "@/lib/order-labels";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+import { getLastAutoBackupAt, isBackupConfigured } from "@/lib/backup/cron";
 
 export const dynamic = "force-dynamic";
 
@@ -108,11 +109,23 @@ export default async function AdminDashboardPage() {
   // 3 lần trong 24 giờ — chạy nền sau khi trả trang, không chặn
   // tổng quan; tắt/chưa cấu hình thì không làm gì.
   after(() => retryFailedOutbox());
-  const [stats, statusCounts, recentOrders] = await Promise.all([
+  const [stats, statusCounts, recentOrders, lastAutoBackup] = await Promise.all([
     getAdminDashboardStats(),
     getOrderStatusCounts(),
     getRecentOrders(5),
+    getLastAutoBackupAt(),
   ]);
+  // Ngày 28 B4: cảnh báo sao lưu trên Tổng quan — lần thành công
+  // gần nhất quá 36 giờ, hoặc đã cấu hình đủ biến mà chưa từng
+  // thành công lần nào. Chưa cấu hình thì không cảnh báo (cron
+  // chưa chạy được là chuyện đã biết, xem trang Sao lưu).
+  const lastAutoBackupMs = lastAutoBackup ? Date.parse(lastAutoBackup) : NaN;
+  const backupNeverSucceeded = Number.isNaN(lastAutoBackupMs);
+  const backupStale =
+    !backupNeverSucceeded && Date.now() - lastAutoBackupMs > 36 * 60 * 60 * 1000;
+  const backupConfiguredNeverSucceeded =
+    backupNeverSucceeded && isBackupConfigured(process.env);
+  const showBackupWarning = backupStale || backupConfiguredNeverSucceeded;
   // PREPARING không render (xem ghi chú trên): hàm đếm vẫn trả đủ
   // 6 trạng thái (test:db kiểm), chỉ lọc ra khỏi hiển thị ở đây.
   const visibleCounts = statusCounts.filter((row) => row.status !== "PREPARING");
@@ -208,6 +221,21 @@ export default async function AdminDashboardPage() {
       <p className="mt-2 text-sm text-slate-600">
         Cập nhật lúc {formatVnDateTime(new Date())}.
       </p>
+
+      {showBackupWarning ? (
+        <div
+          data-testid="dashboard-backup-warning"
+          className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <strong>Cảnh báo sao lưu: </strong>
+          {backupStale
+            ? "lần sao lưu tự động thành công gần nhất đã quá 36 giờ — kiểm tra cron và khóa sao lưu trên Vercel."
+            : "đã cấu hình đủ biến sao lưu mà chưa có lần sao lưu tự động nào thành công — kiểm tra cron trên Vercel."}{" "}
+          <Link href="/admin/settings/backup" className="font-semibold underline">
+            Xem trang Sao lưu →
+          </Link>
+        </div>
+      ) : null}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {cards.map((c) => (

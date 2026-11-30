@@ -60,19 +60,17 @@ export function pickOldBackupUrls(
 }
 
 // Tải buffer mã hóa lên Blob rồi dọn bản cũ. Ném lỗi khi put lỗi
-// (khi đó KHÔNG xóa gì). Lỗi khi xóa bản cũ cũng ném: route cron
-// KHÔNG bắt riêng — một lần try bao cả tạo + tải + ghi mốc thời gian
-// (xem runDailyJobs trong cron.ts), nên lỗi xóa làm trạng thái sao lưu
-// thành "error" và mốc lần sao lưu cuối không được ghi, dù bản mới đã
-// nằm an toàn trên Blob. Lần chạy hôm sau tự lành: tải bản mới rồi
-// thử xóa lại các bản cũ.
+// (khi đó KHÔNG xóa gì). Ngày 28 B3: lỗi khi dọn bản cũ KHÔNG ném
+// nữa — put thành công thì trả `pruneError` riêng để cron vẫn ghi
+// mốc thành công, chỉ cảnh báo xóa (trước Ngày 28, lỗi xóa làm cả
+// lần sao lưu thành "error" — xem docstring cũ trong git log).
 export async function uploadBackupToBlob(opts: {
   buffer: Buffer;
   fileName: string;
   token: string;
   client?: BlobBackupClient;
   keep?: number;
-}): Promise<{ uploadedPath: string; deletedCount: number }> {
+}): Promise<{ uploadedPath: string; deletedCount: number; pruneError?: string }> {
   const client = opts.client ?? realBlobClient;
   const pathname = `${BACKUP_BLOB_PREFIX}${opts.fileName}`;
   await client.put(pathname, opts.buffer, {
@@ -81,14 +79,22 @@ export async function uploadBackupToBlob(opts: {
     addRandomSuffix: false,
     token: opts.token,
   });
-  // Chỉ liệt kê/xóa SAU KHI bản mới đã lên thành công.
-  const { blobs } = await client.list({
-    prefix: BACKUP_BLOB_PREFIX,
-    token: opts.token,
-  });
-  const oldUrls = pickOldBackupUrls(blobs, opts.keep ?? BACKUP_BLOB_KEEP);
-  if (oldUrls.length > 0) {
-    await client.del(oldUrls, { token: opts.token });
+  // Chỉ liệt kê/xóa SAU KHI bản mới đã lên thành công. Lỗi ở bước
+  // dọn này không làm mất bản mới — trả về dạng cảnh báo riêng.
+  let deletedCount = 0;
+  let pruneError: string | undefined;
+  try {
+    const { blobs } = await client.list({
+      prefix: BACKUP_BLOB_PREFIX,
+      token: opts.token,
+    });
+    const oldUrls = pickOldBackupUrls(blobs, opts.keep ?? BACKUP_BLOB_KEEP);
+    if (oldUrls.length > 0) {
+      await client.del(oldUrls, { token: opts.token });
+      deletedCount = oldUrls.length;
+    }
+  } catch (error) {
+    pruneError = error instanceof Error ? error.message : String(error);
   }
-  return { uploadedPath: pathname, deletedCount: oldUrls.length };
+  return { uploadedPath: pathname, deletedCount, ...(pruneError ? { pruneError } : {}) };
 }

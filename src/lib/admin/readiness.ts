@@ -17,7 +17,7 @@ import { getEmailEnvStatus } from "@/lib/email";
 import { getStorageStatus } from "@/lib/storage";
 import { POLICY_DRAFT_SLUGS, countPlaceholders } from "@/lib/policy-drafts";
 import { getTotpStatus } from "@/lib/admin/totp-store";
-import { getLastAutoBackupAt } from "@/lib/backup/cron";
+import { getLastAutoBackupAt, isBackupConfigured } from "@/lib/backup/cron";
 import { getLegacyReplacements } from "@/lib/admin/pages";
 import { isTotpEscapeHatchOn } from "@/lib/admin/totp-crypto";
 import { db } from "@/lib/db";
@@ -142,6 +142,11 @@ export type ReadinessInput = {
   // (site_settings key "backup.lastAutoSuccessAt", ISO UTC).
   // null/undefined = chưa từng sao lưu.
   lastAutoBackupAt?: string | null;
+  // Ngày 28 B4 — đã cấu hình đủ biến sao lưu (CRON_SECRET,
+  // BACKUP_ENCRYPTION_KEY, BLOB_READ_WRITE_TOKEN) hay chưa. Dùng
+  // để phân biệt "chưa cấu hình nên chưa chạy" (không tính điểm)
+  // với "đã cấu hình mà chưa thành công lần nào" (tính điểm).
+  backupConfigured?: boolean;
   // "Giờ" dùng để tính tuổi của lần sao lưu (mặc định = giờ hiện
   // tại) — truyền vào để test được, không dùng giờ thật trong test.
   now?: Date;
@@ -458,13 +463,15 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
     fixLabel: "Cấu hình thông báo email",
   });
 
-  // 12c. Sao lưu tự động (Ngày 27 Phần C): lần sao lưu tự động
-  // thành công gần nhất dưới 36 giờ → đạt. Chưa từng sao lưu →
-  // "Cần xem" (warn) NHƯNG excludedFromTotal=true: KHÔNG tính vào
-  // điểm readiness tổng cho tới khi có sao lưu thật (tránh bắt
-  // shop "chưa đạt" vì một việc chỉ chạy được sau khi Henry đặt
-  // CRON_SECRET + BACKUP_ENCRYPTION_KEY trên Vercel). Có sao lưu
-  // thật rồi (dù cũ hơn 36h) thì tính như mục thường.
+  // 12c. Sao lưu tự động (Ngày 27 Phần C + Ngày 28 B4): lần sao
+  // lưu tự động thành công gần nhất dưới 36 giờ → đạt. Chưa từng
+  // sao lưu → "Cần xem" (warn). Chưa cấu hình đủ biến →
+  // excludedFromTotal=true: KHÔNG tính vào điểm readiness tổng
+  // (tránh bắt shop "chưa đạt" vì một việc chỉ chạy được sau khi
+  // Henry đặt CRON_SECRET + BACKUP_ENCRYPTION_KEY trên Vercel).
+  // Đã cấu hình đủ biến mà chưa thành công lần nào → VẪN TÍNH
+  // vào điểm (warn, không excluded) — vì cron đáng lẽ đã chạy
+  // được mà chưa chạy, phải thấy rõ trong điểm Sẵn sàng.
   const lastBackupMs =
     input.lastAutoBackupAt !== undefined && input.lastAutoBackupAt !== null
       ? Date.parse(input.lastAutoBackupAt)
@@ -474,6 +481,7 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
     ? (input.now ?? new Date()).getTime() - lastBackupMs
     : Number.POSITIVE_INFINITY;
   const BACKUP_MAX_AGE_MS = 36 * 60 * 60 * 1000;
+  const backupConfigured = input.backupConfigured ?? false;
   checks.push({
     id: "auto-backup",
     title: "Sao lưu tự động",
@@ -483,13 +491,15 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
         ? "pass"
         : "warn",
     detail: !lastBackupOk
-      ? "Chưa có lần sao lưu tự động nào thành công — cần đặt CRON_SECRET và BACKUP_ENCRYPTION_KEY trên Vercel thì cron hằng ngày (~02:00 giờ VN) mới chạy."
+      ? backupConfigured
+        ? "Đã cấu hình đủ biến sao lưu (CRON_SECRET, BACKUP_ENCRYPTION_KEY, BLOB_READ_WRITE_TOKEN) mà chưa có lần sao lưu tự động nào thành công — kiểm tra cron trên Vercel."
+        : "Chưa có lần sao lưu tự động nào thành công — cần đặt CRON_SECRET và BACKUP_ENCRYPTION_KEY trên Vercel thì cron hằng ngày (~02:00 giờ VN) mới chạy."
       : backupAgeMs <= BACKUP_MAX_AGE_MS
         ? `Sao lưu tự động thành công gần nhất cách đây ${Math.max(0, Math.round(backupAgeMs / 3600000))} giờ (dưới 36 giờ).`
         : `Lần sao lưu tự động thành công gần nhất đã cách đây hơn 36 giờ — kiểm tra cron và khóa sao lưu trên Vercel.`,
     fixHref: "/admin/settings/backup",
     fixLabel: "Đặt sao lưu tự động",
-    ...(lastBackupOk ? {} : { excludedFromTotal: true }),
+    ...(!lastBackupOk && !backupConfigured ? { excludedFromTotal: true } : {}),
   });
 
   // 13. Dữ liệu thử còn sót: chỉ hiện số lượng + ví dụ tên (dữ liệu
@@ -646,6 +656,7 @@ export async function getReadinessData(): Promise<ReadinessInput> {
     emailNotifyEnabled: settings.notifyEnabled,
     emailConfigured: getEmailEnvStatus().configured,
     lastAutoBackupAt,
+    backupConfigured: isBackupConfigured(process.env),
     testData: {
       products: td.products,
       categories: td.categories,

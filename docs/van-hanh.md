@@ -624,3 +624,22 @@ giám sát thay Henry; các bước dưới đây Henry tự làm một lần:
    thành một chữ không có trong trang (ví dụ `zzz-khong-co`) rồi
    đợi 5 phút — phải nhận được cảnh báo — rồi đổi lại `ok`.
    (Không cần làm shop lỗi thật để thử.)
+
+### 7.1. Monitor thứ hai: sao lưu tự động (Ngày 28 B5)
+
+Sau khi đã đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` trên
+Vercel và redeploy (xem mục 3.1), tạo thêm một monitor Keyword
+nữa giống hệt các bước trên, chỉ khác:
+
+- **Friendly Name:** `Hoa Tươi Demo — Sao lưu`.
+- **URL:** `https://flowershop-steel.vercel.app/api/health/backup`.
+- **Keyword:** `"ok":true` (chọn **Keyword Exists** — bắt buộc
+  dùng đúng chuỗi này, có dấu ngoặc kép: từ `ok` trần cũng khớp
+  cả `{"ok":false}`, tức là sao lưu hỏng vẫn hiện Up, mất tác
+  dụng cảnh báo).
+
+Monitor này báo động khi lần sao lưu tự động thành công gần nhất
+đã quá 36 giờ (hoặc chưa từng thành công, hoặc DB lỗi). Khi nhận
+cảnh báo, mở trang Sao lưu trong quản trị (`/admin/settings/backup`)
+xem "Lần thử gần nhất" để biết cron bỏ qua hay lỗi, rồi kiểm tra
+Vercel Dashboard → Cron Jobs và Runtime Logs.
