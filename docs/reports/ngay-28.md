@@ -133,8 +133,75 @@ Log `day28-shots/probe28.log`, ảnh `day28-shots/probe28-dashboard.png`: **6/6 
 - **Sao lưu live CHƯA kiểm** (Phần F chưa làm — xem §F). Live vẫn chạy code `v1.0-rc3`, chưa có code Ngày 28.
 - **E3: ảnh Blob của live CHƯA KIỂM** (live chưa có ảnh Blob thật).
 - **`npm audit` CHƯA KIỂM** — thử lại 30/11 ~19:28 (log `day28-shots/npm-audit.log`): proxy chặn endpoint audit, 403 `policy_denied` (`POST /-/npm/v1/security/audits/quick`). Không khẳng định 0. Không đổi dependency trong Ngày 28 (chỉ thêm script + file test), nên trạng thái này không đổi so với Ngày 27.
-- **Kiểm độc lập của Pi Em (§7 trong quy trình Ngày 27) chưa chạy** — đây là báo cáo của team; Pi Em kiểm xong mới đẩy + gắn thẻ.
+- **Kiểm độc lập của Pi Em (§8) ĐÃ CHẠY 01/12 ~02:45–03:10** — battery độc lập exit 0, diễn tập vòng tròn riêng đạt, route + probe đạt; xem §8. Đã đẩy + tag `v1.0-rc4` sau kiểm độc lập (chờ live-check).
 - Live smoke / go-live / security-scan-live: chưa chạy (chỉ chạy sau khi đẩy).
+
+## §8. Kiểm độc lập của Pi Em (01/12/2026 ~02:45–03:10, chạy trên cây cuối `fc3edf0`)
+
+Đã đọc đặc tả `~/workspace/ngay-28-dac-ta.md` nguyên văn trước khi kiểm. Không dùng lại kết quả của team — tự chạy battery, tự diễn tập vòng tròn, tự kiểm route và probe CDP.
+
+### §8.1 Battery độc lập — `VERIFY_FULL_EXIT=0`
+
+Log: `~/workspace/day28-pi-shots/pi-verify-full28.log` (+ `/tmp/verify-*.log`).
+
+| Bước | Kết quả Pi Em |
+|---|---|
+| typecheck | PASS (6s) |
+| lint | PASS (14s) — lần chạy đầu FAIL do chính file nháp của Pi Em (`.pi-tmp/pi-dbcount28.mts` dùng `any`, eslint quét cả `.pi-tmp/`); đã xóa file nháp và chạy lại sạch. Đây là lỗi probe của Pi Em, không phải lỗi code Ngày 28. |
+| unit | **728/728** (30s) |
+| test:db | **275/275** (112s) |
+| build | PASS (82s) |
+| test:security | **PASS** (35s) — kiểm động 74/74, quét live 23/23 (xem `/tmp/verify-test-security.log`) |
+| test:head (chạy riêng) | **TẤT CẢ ĐẠT** — 6 pass, 2 skip volatile như thường; `/faq` đạt (flake không tái hiện). Lần chạy đầu FAIL 8/8 vì chưa khởi động server (test:head cần server :3000) — đã start server rồi chạy lại. Log `day28-pi-shots/pi-test-head28.log`. |
+| e2e | **160/160** (shop 31, checkout 16, admin 46, totp 13, quality 54), DB về đường chuẩn |
+
+### §8.2 Diễn tập vòng tròn riêng — PASSED
+
+Script riêng `~/workspace/hoa-tuoi-demo/.pi-tmp/pi-rehearsal28.mts` (đã xóa sau khi chạy), log `day28-pi-shots/pi-rehearsal28.log`, tệp `pi28-backup-v2.bin` (6.732 byte) + `pi28-backup-v1.bin`:
+
+- Sao lưu v2 từ DB app: formatVersion `2`, migration `20261130170000_day26_d_policy_drafts`, `headerAuthenticated=true`, rowCounts khớp DB app (21 SP / 3 đơn / 4 trang / 4 danh mục).
+- **Sửa 1 byte trong header (migration) → v2 từ chối** ("giải mã thất bại"); **sửa 1 byte ciphertext → từ chối**. AAD xác thực header đúng như đặc tả C1.
+- Dựng tệp v1 (không AAD, byte `0x01`, formatVersion `"1"`) từ cùng dữ liệu → đọc được, `headerAuthenticated=false`, có cảnh báo "header của bản v1 không được xác thực".
+- Khôi phục v2 vào DB scratch vừa `migrate deploy`: đúng 1 trang migration; dry-run không cờ → từ chối (Page=1), không xóa gì; dry-run có cờ → báo sẽ dọn đúng 1 hàng, chưa xóa; `--confirm` không cờ → từ chối; `--confirm --clear-migration-rows` → **17/17 bảng khớp header**, đã dọn 1 hàng migration, SP đầu tiên khớp nội dung DB app, **SP mới id 22, đơn mới id 4**.
+- Tệp v1 khôi phục vào DB đã có dữ liệu → từ chối. Tệp v1 khôi phục vào DB trống (script riêng `pi-v1restore28.mts`, log trong `pi-rehearsal28.log`): formatVersion `1`, `headerAuthenticated=false`, đã dọn 1 hàng migration, số hàng khớp (21/3/4) — **V1 RESTORE INTO EMPTY DB PASSED**.
+- DB diễn tập đã xóa; khóa test sinh ngẫu nhiên trong tiến trình, không ghi ra đĩa.
+
+### §8.3 Route cron/health + dedup — PASSED
+
+Chạy trên server standalone :3000 (code Ngày 28), log trong các lệnh kiểm (không ghi file riêng ngoài `pi-standalone-dedup28.log`):
+
+- cron không auth → **401**; sai secret → **401**; đúng secret → **200** `skipped/missing-blob-token`, cleanup ok 0/0 (local không có token Blob — đúng kỳ vọng).
+- `GET /api/health/backup`: chưa từng thành công → **503** `{"ok":false}`; vừa thành công → **200** `{"ok":true}`; thành công 40 giờ trước → **503** `{"ok":false}`.
+- Dedup qua route thật (server chạy với `BLOB_READ_WRITE_TOKEN` giả — dedup xảy ra trước khi chạm Blob, đặt `lastAuto` = bây giờ rồi gọi cron): **200** `{"ok":true,"backup":{"status":"skipped","reason":"recent-success"}}`. Server đã khởi động lại sạch sau đó (không còn token giả).
+
+### §8.4 Probe CDP các trang chạm tới (B2/B4) — 6/6 PASS
+
+Script riêng `.pi-tmp/pi-probe28.mjs` (đã xóa), log `day28-pi-shots/pi-probe28.log`, ảnh `pi-probe28-dashboard.png` + `pi-probe28-readiness.png`. Phiên admin mint tạm qua DB rồi xóa sau probe; trạng thái `lastAuto` (40 giờ trước) / `lastAttempt` (error/backup-failed) đặt tạm rồi dọn sạch sau probe:
+
+- Tổng quan có banner cảnh báo "quá 36 giờ" (`data-testid="dashboard-backup-warning"`).
+- Trang Sao lưu hiện "Lần thử gần nhất" + "lỗi (backup-failed)" và "Lần sao lưu tự động thành công gần nhất".
+- Trang Sẵn sàng có mục "Sao lưu tự động" ghi hơn 36 giờ.
+- Lưu ý: tiến trình probe treo sau khi in 6/6 PASS (WebSocket CDP không đóng, `cdp.close()` không được gọi trong script) — đã kill tay PID node + Chrome; kết quả đã ghi đủ trong log, không ảnh hưởng kiểm chứng.
+
+### §8.5 Đọc code đối chiếu đặc tả (không chỉ chạy test)
+
+- A: `BACKUP_TRANSACTION_OPTIONS` (maxWait 15s/timeout 60s) cho `createBackup`, `RESTORE_TRANSACTION_OPTIONS` (30s/300s) cho `restoreBackup`, `wakeDatabase` (tối đa 3 lần) trước sao lưu, `RESTORE_BATCH_SIZE = 500`, `maxDuration = 60` trên cả route cron và route tải.
+- B: `dailyJobsHttpStatus` — error → 500, skipped trên production (trừ dedup `recent-success`) → 503; `backup.lastAttempt` ghi sau MỖI lần thử (kể cả skipped/error); tải thành công thì ghi `lastAutoSuccessAt` ngay cả khi xóa bản cũ lỗi (`pruneWarning` riêng); `isBackupConfigured` = đủ cả 3 biến; readiness: đã cấu hình mà chưa thành công thì tính vào điểm (không excluded), chưa cấu hình vẫn excluded như cũ.
+- C: `setAAD` trên đúng các byte magic + version + headerLen + header; v1 vẫn đọc (cảnh báo + `headerAuthenticated=false`); header thêm `commit`; hậu tố tên tệp `randomBytes(16)` = 32 hex; `FORMAT.md` đã cập nhật.
+- D: `MIGRATION_INSERTED_ROWS` (1 trang `chinh-sach-bao-mat`), `assertOnlyMigrationRows`, cờ `--clear-migration-rows` dọn trong cùng transaction + in ra trước khi xóa; `docs/van-hanh.md` §5.3 viết lại đủ các điểm D3 (DB mới trống, nhánh Neon từ `main` có sẵn dữ liệu không dùng làm đích, migrate → dry-run → --confirm → kiểm số hàng → MỚI đổi `DATABASE_URL` trên Vercel + redeploy, seed chèn dữ liệu mẫu nếu trỏ sớm, bản sao lưu cũ hơn migration thì checkout đúng commit, giữ cả 2 khóa).
+- E: `backup:images -- --from-backup=<tệp.bin>` bỏ qua kiểm `DATABASE_URL` production, không chạm DB; vẫn qua `safeFetch`. **E3 (ảnh Blob của live) vẫn CHƯA KIỂM** — live chưa có ảnh Blob thật (chỉ ảnh giữ chỗ); giữ nguyên trạng thái "chưa kiểm" trong báo cáo này.
+- `package.json` diff: chỉ thêm script `backup:create` + 1 file test vào `test:db`; `package-lock.json` không đổi (không thêm dependency). Không thêm migration. Không đổi luồng đặt hàng. Indexing vẫn TẮT, bank vẫn TẮT.
+
+### §8.6 Chưa kiểm được (giữ nguyên trạng thái)
+
+- **Sao lưu live CHƯA kiểm** (Phần F — cần Henry đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` trên Vercel rồi redeploy).
+- **E3: ảnh Blob của live CHƯA KIỂM** (live chưa có ảnh Blob thật).
+- **`npm audit` CHƯA KIỂM** — thử lại 01/12 ~03:09 (log `day28-pi-shots/pi-npm-audit28.log`): proxy chặn endpoint audit, 403 `policy_denied` (`POST /-/npm/v1/security/audits/quick`). Không khẳng định 0. Không đổi dependency trong Ngày 28 nên trạng thái không đổi so với Ngày 27.
+- Live smoke / go-live / security-scan-live: chạy sau khi đẩy (xem §8.7).
+
+### §8.7 Sau kiểm độc lập — ĐÃ ĐẨY + LIVE (ghi sau khi làm)
+
+- (Pi Em ghi sau khi đẩy xong: remote main, tag `v1.0-rc4`, kết quả live-check.)
 
 ## §F. Phần F — CHƯA LÀM (cần Henry)
 
