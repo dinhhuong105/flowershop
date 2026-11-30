@@ -8,7 +8,17 @@ import { cache } from "react";
 import { db } from "../db";
 import { isReservedSlug } from "@/lib/reserved-slugs";
 import { needsReplaceConfirm } from "@/lib/legacy-paths";
+import {
+  POLICY_DRAFTS,
+  hasUnfilledPlaceholders,
+} from "@/lib/policy-drafts";
 import type { PageFormValues } from "./page-validation";
+
+// Chặn xuất bản trang còn chỗ chưa điền (Ngày 26 Phần D): mọi cam
+// kết kinh doanh chưa có nguồn trong hệ thống đều nằm trong
+// `[CẦN ĐIỀN: ...]`; trang như vậy chỉ được lưu nháp, không được
+// xuất bản — kể cả nút nhanh lẫn lưu từ form.
+export const UNFILLED_PLACEHOLDER_MESSAGE = "Trang còn chỗ chưa điền";
 
 export type AdminPageRow = {
   id: number;
@@ -140,9 +150,12 @@ export async function listFooterPages(): Promise<Array<{ slug: string; title: st
   });
 }
 
-// Seed ba trang mẫu (Ngày 13 B4): CHỈ khi bảng pages trống.
-// Tất cả ở trạng thái NHÁP (chưa xuất bản) — nội dung chỉ là khung
-// gạch đầu dòng ghi "chủ shop cần điền", không phải chính sách thật.
+// Seed các trang mẫu (Ngày 13 B4, nháp Phần D Ngày 26): CHỈ khi bảng
+// pages trống. Tất cả ở trạng thái NHÁP (chưa xuất bản). Trang Giới
+// thiệu vẫn giữ khung cũ ("chủ shop cần điền"); ba trang chính sách
+// (Giao hàng & thanh toán, Đổi trả, Bảo mật thông tin) dùng bản nháp
+// Phần D trong src/lib/policy-drafts.ts — nội dung đã đối chiếu với
+// cách hệ thống hoạt động, chỗ chưa có nguồn thì để [CẦN ĐIỀN: ...].
 export async function seedDefaultPages(): Promise<number> {
   const count = await db.page.count();
   if (count > 0) return 0;
@@ -162,25 +175,7 @@ export async function seedDefaultPages(): Promise<number> {
       ].join("\n"),
       sortOrder: 1,
     },
-    {
-      slug: "chinh-sach-giao-hang-thanh-toan",
-      title: "Chính sách giao hàng & thanh toán",
-      content: [
-        "- Chủ shop cần điền: khu vực giao hàng và phí giao.",
-        "- Chủ shop cần điền: thời gian giao hàng (giao nhanh, giao trong ngày, hẹn giờ).",
-        "- Chủ shop cần điền: phương thức thanh toán (COD, chuyển khoản).",
-      ].join("\n"),
-      sortOrder: 2,
-    },
-    {
-      slug: "chinh-sach-doi-tra",
-      title: "Chính sách đổi trả",
-      content: [
-        "- Chủ shop cần điền: điều kiện đổi trả (hoa héo, giao sai, thời hạn).",
-        "- Chủ shop cần điền: cách thức đổi trả và hoàn tiền.",
-      ].join("\n"),
-      sortOrder: 3,
-    },
+    ...Object.values(POLICY_DRAFTS),
   ];
   await db.page.createMany({
     data: seeds.map((s) => ({ ...s, isPublished: false, showInFooter: false })),
@@ -188,9 +183,21 @@ export async function seedDefaultPages(): Promise<number> {
   return seeds.length;
 }
 export type PageSaveConflict = {
-  field: "slug" | "legacyPath" | "confirmReplace";
+  field: "slug" | "legacyPath" | "confirmReplace" | "content";
   message: string;
 };
+
+// Xuất bản trang còn chỗ `[CẦN ĐIỀN` thì TỪ CHỐI (Ngày 26 Phần D):
+// kiểm ở máy chủ, áp cho cả tạo mới lẫn sửa (lưu từ form/popup).
+// Lưu nháp (isPublished=false) vẫn được — chỗ trống chỉ chặn xuất bản.
+function unfilledPlaceholderConflict(
+  values: PageFormValues,
+): PageSaveConflict | null {
+  if (values.isPublished && hasUnfilledPlaceholders(values.content)) {
+    return { field: "content", message: UNFILLED_PLACEHOLDER_MESSAGE };
+  }
+  return null;
+}
 
 // Thay một trong ba đường dẫn cũ (/contact, /faq, /policy) mà
 // không tick "Tôi hiểu" → từ chối ở MÁY CHỦ (Ngày 15 B2), kể cả
@@ -277,6 +284,8 @@ export async function createAdminPage(
 ): Promise<{ id: number } | { conflict: PageSaveConflict }> {
   const confirmConflict = replaceConfirmConflict(values);
   if (confirmConflict) return { conflict: confirmConflict };
+  const placeholderConflict = unfilledPlaceholderConflict(values);
+  if (placeholderConflict) return { conflict: placeholderConflict };
   const clash = await findSlugClash(values.slug);
   if (clash) return { conflict: clash };
   const legacyClash = await findLegacyPathClash(values.legacyPath);
@@ -315,6 +324,8 @@ export async function updateAdminPage(
   if (!existing) return null;
   const confirmConflict = replaceConfirmConflict(values);
   if (confirmConflict) return { conflict: confirmConflict };
+  const placeholderConflict = unfilledPlaceholderConflict(values);
+  if (placeholderConflict) return { conflict: placeholderConflict };
   const clash = await findSlugClash(values.slug, id);
   if (clash) return { conflict: clash };
   const legacyClash = await findLegacyPathClash(values.legacyPath, id);
@@ -366,11 +377,12 @@ export async function updateAdminPage(
 // nhật ký. Xuất bản trang có slug trùng danh mục thì TỪ CHỐI
 // (Ngày 15 B1): route gốc ưu tiên trang tĩnh nên danh mục sẽ biến
 // mất khỏi shop; lỗi này chỉ gặp với dữ liệu cũ (tạo/sửa trang đã
-// chặn trùng danh mục từ Ngày 14). Trả false khi trang không tồn
+// chặn trùng danh mục từ Ngày 14). Xuất bản trang còn chỗ [CẦN ĐIỀN
+// thì TỪ CHỐI (Ngày 26 Phần D). Trả false khi trang không tồn
 // tại; trả slug-clash khi bị chặn vì trùng danh mục.
 export type SetPagePublishedResult =
   | { ok: true }
-  | { ok: false; reason: "not-found" | "slug-clash" };
+  | { ok: false; reason: "not-found" | "slug-clash" | "placeholders" };
 
 export async function setAdminPagePublished(
   id: number,
@@ -378,11 +390,16 @@ export async function setAdminPagePublished(
 ): Promise<SetPagePublishedResult> {
   const existing = await db.page.findUnique({
     where: { id },
-    select: { id: true, slug: true, isPublished: true },
+    select: { id: true, slug: true, isPublished: true, content: true },
   });
   if (!existing) return { ok: false, reason: "not-found" };
   if (existing.isPublished === isPublished) return { ok: true };
   if (isPublished) {
+    // Chặn xuất bản khi còn chỗ chưa điền (Ngày 26 Phần D) — áp cho
+    // nút nhanh TogglePageButton lẫn hoàn tác sau khi chuyển về nháp.
+    if (hasUnfilledPlaceholders(existing.content)) {
+      return { ok: false, reason: "placeholders" };
+    }
     const categoryClash = await db.category.findUnique({
       where: { slug: existing.slug },
       select: { id: true },

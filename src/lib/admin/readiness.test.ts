@@ -238,6 +238,35 @@ describe("evaluateReadiness (Ngày 24 v2-C)", () => {
     );
   });
 
+  it("trang chính sách: có bản nháp còn chỗ trống → fail nhưng ghi 'đã có bản nháp, N chỗ cần điền' (Ngày 26 Phần D)", () => {
+    const detail = detailOf(baseInput({ policyDraftPlaceholders: 13 }), "policy-pages");
+    assert.equal(statusOf(baseInput({ policyDraftPlaceholders: 13 }), "policy-pages"), "fail");
+    assert.equal(
+      detail,
+      "Đã có bản nháp, 13 chỗ cần điền — điền đủ các chỗ [CẦN ĐIỀN: ...] rồi mới xuất bản được.",
+    );
+    // Không có chỗ trống thì vẫn giữ câu cũ.
+    assert.equal(
+      detailOf(baseInput(), "policy-pages"),
+      "Chưa xuất bản trang chính sách nào (cần 3 trang: Giao hàng & thanh toán, Đổi trả, Giới thiệu).",
+    );
+  });
+
+  it("trang chính sách: xuất bản 2/3 mà bản nháp còn chỗ trống → warn và ghi số chỗ (Ngày 26 Phần D)", () => {
+    const two = baseInput({
+      policyPages: [
+        { slug: "chinh-sach-giao-hang-thanh-toan", isPublished: true },
+        { slug: "chinh-sach-doi-tra", isPublished: true },
+        { slug: "gioi-thieu", isPublished: false },
+      ],
+      policyDraftPlaceholders: 3,
+    });
+    assert.equal(statusOf(two, "policy-pages"), "warn");
+    assert.ok(
+      detailOf(two, "policy-pages")?.includes("Bản nháp còn 3 chỗ cần điền."),
+    );
+  });
+
   it("SEO: đổi 1/3 → warn; đổi đủ 3 → pass", () => {
     assert.equal(statusOf(baseInput({ defaultOgImage: "/uploads/og.jpg" }), "seo"), "warn");
     assert.equal(

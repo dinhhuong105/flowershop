@@ -251,3 +251,61 @@ DB sau mỗi lần: **21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`** (r
 
 - VM bị thay lần nữa giữa phiên (~14:41 +07, 30/11): PostgreSQL 16 + Chrome mất; dựng lại theo `AGENTS.md` (cogentco đã sạch sẵn trong `ubuntu.sources`, `apt-get update`, cài `postgresql-16` + Chrome 158, `pg_ctlcluster start`, `rebuild-flower-db.mjs` + `prisma migrate deploy` (cả 2 migration email mới) + `db:seed` + `recreate-test-data.ts` + `reset-allow-indexing-off.ts`). `/tmp` bị xóa theo (probe viết lại). Build 07:41 bị cắt giữa chừng (thiếu `.next/standalone/server.js`) — build lại đầy đủ.
 - DB sau kiểm về đường chuẩn: **21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`, `email_outbox` 0 hàng, 3 khóa `notify.*` mặc định (enabled=false)**.
+
+## Phần D. Bản nháp chính sách (không xuất bản) — ĐÃ LÀM XONG 30/11/2026
+
+### D1. Nội dung nháp (module thuần `src/lib/policy-drafts.ts`)
+
+Ba trang, trạng thái luôn **Nháp**, tổng **13 chỗ `[CẦN ĐIỀN: ...]`**:
+
+| Trang (slug) | Chỗ trống | Nội dung đã viết (có bằng chứng) |
+|---|---|---|
+| Giao hàng & thanh toán (`chinh-sach-giao-hang-thanh-toan`) | 4 | Chọn phương thức giao ở bước thanh toán (giao nhanh / trong ngày / hẹn ngày giờ); phí theo khu vực hiển thị ở bước thanh toán trước khi đặt; luôn nhận COD; chuyển khoản chỉ khi shop bật (hiện mã QR + nội dung trên trang đơn); không cần đăng nhập/tạo tài khoản; mã đơn 10 ký tự để tra cứu, SĐT hiển thị che một phần |
+| Đổi trả (`chinh-sach-doi-tra`) | 6 | Khi báo đổi trả cần cung cấp mã đơn 10 ký tự để shop kiểm tra; mọi điều kiện / thời hạn / hình thức hoàn tiền / cách liên hệ đều là chỗ trống |
+| Bảo mật thông tin (`chinh-sach-bao-mat`, trang mới — trước đây chỉ là một mục trong trang cũ `/policy`) | 3 | Thu thập tên người đặt/người nhận, SĐT, địa chỉ, ghi chú; email chỉ khi tự nhập (không bắt buộc); không thu thập mật khẩu khách (không có tài khoản khách); chỉ dùng để chuẩn bị, giao đơn và liên hệ về đơn; cookie giỏ hàng `cart_token` tối đa 30 ngày, không cookie đăng nhập cho khách; không công cụ theo dõi quảng cáo; trang tra cứu đơn noindex + no-store, SĐT che một phần; chỉ tài khoản quản trị xem đầy đủ thông tin đơn |
+
+### D2. Bảng khẳng định | bằng chứng trong mã
+
+| Khẳng định trong nháp | Bằng chứng |
+|---|---|
+| Thu thập tên, SĐT, địa chỉ, ghi chú; email tùy chọn | `src/lib/checkout-validation.ts:33-45,59-71` (senderName/Phone/Email/Address/note; email chỉ kiểm khi khác rỗng) |
+| Không cần đăng nhập/tạo tài khoản để đặt hàng | `src/lib/payment-copy.ts` (`orderStepPaymentText`: "không cần đăng nhập hay tạo tài khoản") |
+| Phí giao theo khu vực, hiển thị ở bước thanh toán trước khi đặt | `src/components/checkout/OrderSummary.tsx:28,57-59` ("Phí giao hàng (tên khu vực)" hoặc "Chọn khu vực để xem phí"); `src/lib/order.ts:145-151` (phí lấy từ `shippingZone.fee` trong DB, máy chủ tính lại) |
+| Luôn nhận COD; chuyển khoản chỉ khi shop bật, trang đơn hiện mã QR + nội dung đối chiếu | `src/lib/payment-copy.ts` (`policyPaymentText`/`faqPaymentText` theo `bankEnabled`); `src/lib/bank.ts:82` (chuyển khoản tắt khi `bankEnabled` false) |
+| Chọn phương thức giao + ngày/khung giờ ở bước thanh toán | `src/lib/delivery-rules.ts` (giao nhanh / trong ngày / hẹn ngày giờ; ngày + khung giờ chọn được); `src/config/delivery.ts` (3 phương thức) — riêng giờ giấc cụ thể (07:30–21:00, 2 giờ, khung giờ) là mặc định tạm do Claude đặt, Henry chưa xác nhận, nên KHÔNG ghi vào nháp mà để chỗ trống |
+| Mã đơn 10 ký tự để tra cứu | `src/lib/order.ts:68-74` (`generateOrderCode`, Crockford, `crypto.randomInt`); `src/app/order/[code]/page.tsx:24` (`ORDER_CODE_RE` 10 ký tự) |
+| SĐT người nhận hiển thị che một phần trên trang tra cứu | `src/components/order/OrderDetails.tsx:64` (`maskPhone`) |
+| Cookie giỏ hàng, tối đa 30 ngày; không cookie đăng nhập cho khách | `src/config/cart.ts:5` (`CART_COOKIE = "cart_token"`); `src/config/cart.ts` (`CART_TTL_DAYS = 30`); chỉ có cookie phiên admin `admin_session` (`src/lib/admin/auth.ts:14`) |
+| Không có công cụ theo dõi quảng cáo | Grep toàn `src/` + `next.config.ts`: không có `gtag`/`analytics`/`facebook pixel`/`fbq`/`googletagmanager`/`hotjar`/`clarity` |
+| Trang tra cứu đơn không lập chỉ mục, không lưu bộ nhớ đệm | `src/app/order/[code]/page.tsx:20-24` (`robots: { index: false }`, `Cache-Control: no-store` trong `next.config.ts`) |
+| Chỉ tài khoản quản trị xem đầy đủ thông tin đơn | Mọi route/server action admin gọi `requireAdmin()` (quét tĩnh S1 trong `test:security` PASS) |
+| Thông tin chỉ dùng để chuẩn bị, giao đơn, liên hệ về đơn | Cùng câu chữ trang cũ `/policy` (Ngày 9) đã ghi; khớp trường thu thập ở checkout |
+
+### D3. Chặn xuất bản khi còn chỗ trống
+
+- Kiểm ở **máy chủ** trong `src/lib/admin/pages.ts`: `createAdminPage`/`updateAdminPage` (lưu từ form/popup) trả xung đột `content` với đúng thông báo **"Trang còn chỗ chưa điền"** khi `isPublished=true` mà nội dung còn `[CẦN ĐIỀN`; `setAdminPagePublished` (nút nhanh `TogglePageButton`) trả `{ ok: false, reason: "placeholders" }`, action `togglePageAction` (`src/app/actions/admin.ts`) đổi thành cùng thông báo. Lưu nháp vẫn được — chỉ chặn xuất bản. Form hiện lỗi ở trường nội dung (`PageForm.tsx` đã có `fieldError("content")`).
+- Test:db `src/lib/admin/policy-drafts.db.test.ts` (**4 ca**): tạo trang xuất bản còn chỗ trống → xung đột, không tạo trang; tạo nháp còn chỗ trống được → nút nhanh bị chặn, trang vẫn nháp → sửa sang xuất bản còn chỗ trống bị chặn → điền đủ rồi xuất bản được cả hai đường, chuyển về nháp lại được.
+
+### D4. Seed + migration dữ liệu (chỉ thêm, không ghi đè tay shop)
+
+- `seedDefaultPages()` (`src/lib/admin/pages.ts`) dùng `POLICY_DRAFTS`: DB mới seed đã có 4 trang (Giới thiệu giữ khung cũ + 3 nháp chính sách), đều nháp. Trang Giới thiệu KHÔNG đụng tới (không thuộc Phần D).
+- Migration dữ liệu mới `20261130170000_day26_d_policy_drafts` (SQL sinh từ đúng `POLICY_DRAFTS`, kiểm bằng test:db): UPDATE 2 trang đã có **chỉ khi** còn nội dung khung "Chủ shop cần điền" VÀ còn là nháp; INSERT trang Bảo mật **chỉ khi** chưa có slug; không đổi schema (`prisma migrate diff` sạch trong `test:security`). Đảo ngược ghi trong đầu file migration.
+- Trang Sẵn sàng: `getReadinessData` đếm chỗ trống trong 3 bản nháp; `evaluateReadiness` khi 0/3 trang xuất bản mà có nháp thì ghi **"Đã có bản nháp, 13 chỗ cần điền — điền đủ các chỗ [CẦN ĐIỀN: ...] rồi mới xuất bản được."** thay vì "chưa có" (trạng thái vẫn `fail` vì chưa xuất bản — đúng); khi đã xuất bản 1–2/3 thì ghi thêm "Bản nháp còn N chỗ cần điền." (test thuần 2 ca mới trong `readiness.test.ts`).
+- `docs/huong-dan-quan-tri.md` §7 mới (§7a cách điền/xuất bản, §7b chọn "Thay thế trang cũ": mỗi đường dẫn cũ chỉ một trang thay; `/policy` cũ gộp 4 nội dung nên không vội chọn thay cho một trang riêng lẻ; thay `/contact`/`/faq`/`/policy` phải tick "Tôi hiểu").
+
+### D5. Kiểm chứng
+
+| Kiểm | Kết quả |
+|---|---|
+| `npm test` (unit) | **689/689 PASS** (trước Phần D: 681; mới: 6 ca `policy-drafts.test.ts` + 2 ca `readiness.test.ts`) |
+| `npm run test:db` | **227/227 PASS** (trước Phần D: 223; mới: 4 ca `policy-drafts.db.test.ts`) |
+| `npm run verify` | typecheck PASS (29 s), lint PASS (33 s), unit PASS (61 s), test-db PASS (136 s), build PASS (317 s); **test-security FAIL 1 lần rồi PASS khi chạy lại** (xem mục để lại 1) |
+| `npm run test:security` (chạy lại) | **TẤT CẢ ĐẠT** (exit 0) |
+| Rà soát cam kết tự đặt | Test thuần quét phần ngoài chỗ trống: không có thời hạn đổi trả/hoàn tiền/lưu dữ liệu, không số tiền/phí/tỉ lệ nào ngoài chỗ trống (chỉ "10 ký tự" mã đơn và "30 ngày" giỏ hàng, cả hai đều có nguồn trong mã) |
+| DB local sau kiểm | **21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`, 4 trang** (thêm trang Bảo mật), cả 3 nháp chính sách đều `isPublished=false`, đúng 13 chỗ trống |
+
+### Mục để lại / chưa đạt (Phần D)
+
+1. **`test:security` FAIL 1 lần trong `npm run verify` rồi PASS khi chạy lại riêng (flaky, không phải lỗi Phần D).** Ca rớt: `image-pipeline.test.ts:249` "20 ảnh song song không rò bộ nhớ quá mức" (Phần A) — quá 8 s vì `withTimeout` trong `processImage`, trong lúc máy verify đang tải nặng. Cùng ca đó PASS ở bước unit của chính lần verify này (61 s) và PASS ở lần chạy lại `test:security` (exit 0, "TẤT CẢ ĐẠT"). Không sửa test Phần A, không sửa code Phần D để lấp.
+2. **Chưa kiểm qua giao diện trình duyệt (CDP)** cho nút nhanh + form xuất bản — chỉ kiểm ở mức hàm máy chủ (test:db gọi thẳng `create/update/setAdminPagePublished` + action mapping). Hành vi UI (toast lỗi của `TogglePageButton`, lỗi trường nội dung của `PageForm`) dùng chung đường code đã có từ Ngày 13/16, không đổi trong Phần D.
+3. **Không push, không tag** theo quy tắc — commit Phần D chỉ ở local main.

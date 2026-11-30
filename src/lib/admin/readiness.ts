@@ -15,6 +15,7 @@ import { getSettings } from "@/lib/settings-cache";
 import { mergeSettings, readSettingsFromDb } from "@/lib/settings";
 import { getEmailEnvStatus } from "@/lib/email";
 import { getStorageStatus } from "@/lib/storage";
+import { POLICY_DRAFT_SLUGS, countPlaceholders } from "@/lib/policy-drafts";
 import { getTotpStatus } from "@/lib/admin/totp-store";
 import { getLegacyReplacements } from "@/lib/admin/pages";
 import { isTotpEscapeHatchOn } from "@/lib/admin/totp-crypto";
@@ -115,6 +116,10 @@ export type ReadinessInput = {
   productNoDescription: number;
   productPending: number;
   policyPages: Array<{ slug: string; isPublished: boolean }>;
+  // Ngày 26 Phần D — tổng số chỗ `[CẦN ĐIỀN: ...]` còn lại trong các
+  // bản nháp chính sách (giao hàng, đổi trả, bảo mật). Không có =
+  // 0. Chỉ dùng để ghi chi tiết, không đổi trạng thái đạt/chưa.
+  policyDraftPlaceholders?: number;
   // Ngày 25 delta A5 — các đường cố định cũ đã có trang tĩnh thay
   // thế đã xuất bản (qua legacyPath), vd ["/about", "/faq"].
   legacyReplacedPaths: string[];
@@ -338,8 +343,19 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
     pagesCheck.detail = `Đã xuất bản ${published.length}/3. Còn thiếu: ${missingPages
       .map((s) => POLICY_PAGE_TITLES[s] ?? s)
       .join(", ")}.`;
+    // Ngày 26 Phần D: bản nháp còn chỗ chưa điền thì ghi thêm số chỗ.
+    const placeholders = input.policyDraftPlaceholders ?? 0;
+    if (placeholders > 0) {
+      pagesCheck.detail += ` Bản nháp còn ${placeholders} chỗ cần điền.`;
+    }
   } else {
-    pagesCheck.detail = "Chưa xuất bản trang chính sách nào (cần 3 trang: Giao hàng & thanh toán, Đổi trả, Giới thiệu).";
+    // Ngày 26 Phần D: đã có bản nháp thì ghi rõ số chỗ cần điền thay
+    // vì chỉ "chưa có" — chủ shop biết còn bao nhiêu chỗ phải điền.
+    const placeholders = input.policyDraftPlaceholders ?? 0;
+    pagesCheck.detail =
+      placeholders > 0
+        ? `Đã có bản nháp, ${placeholders} chỗ cần điền — điền đủ các chỗ [CẦN ĐIỀN: ...] rồi mới xuất bản được.`
+        : "Chưa xuất bản trang chính sách nào (cần 3 trang: Giao hàng & thanh toán, Đổi trả, Giới thiệu).";
   }
   checks.push(pagesCheck);
 
@@ -491,7 +507,7 @@ async function readSettingsSafe() {
 }
 
 export async function getReadinessData(): Promise<ReadinessInput> {
-  const [settings, totp, productStats, policyPages, zones, testData, legacyReplacements] = await Promise.all([
+  const [settings, totp, productStats, policyPages, draftPages, zones, testData, legacyReplacements] = await Promise.all([
     readSettingsSafe(),
     getTotpStatus(),
     db.$queryRaw<
@@ -512,6 +528,12 @@ export async function getReadinessData(): Promise<ReadinessInput> {
     db.page.findMany({
       where: { slug: { in: [...POLICY_PAGE_SLUGS] } },
       select: { slug: true, isPublished: true },
+    }),
+    // Ngày 26 Phần D: đếm chỗ [CẦN ĐIỀN trong 3 bản nháp chính sách
+    // (kể cả trang Bảo mật không nằm trong 3 trang readiness).
+    db.page.findMany({
+      where: { slug: { in: [...POLICY_DRAFT_SLUGS] } },
+      select: { content: true },
     }),
     db.shippingZone.findMany({ select: { fee: true, isActive: true } }),
     db.$queryRaw<
@@ -563,6 +585,10 @@ export async function getReadinessData(): Promise<ReadinessInput> {
     productNoDescription: stats.noDescription,
     productPending: stats.pending,
     policyPages: policyPages.map((p) => ({ slug: p.slug, isPublished: p.isPublished })),
+    policyDraftPlaceholders: draftPages.reduce(
+      (n, p) => n + countPlaceholders(p.content),
+      0,
+    ),
     legacyReplacedPaths: [...legacyReplacements.keys()],
     defaultDescription: settings.defaultDescription,
     defaultOgImage: settings.defaultOgImage,

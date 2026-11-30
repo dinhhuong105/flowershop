@@ -94,10 +94,46 @@ Muốn hiểu sâu hơn từng phần, xem `docs/van-hanh.md`.
 ## 7. Trang tĩnh
 
 - Vào **Trang tĩnh**: các trang như Giới thiệu, Chính sách giao hàng
-  & thanh toán, Chính sách đổi trả. Soạn nội dung rồi **xuất bản**
-  thì khách mới xem được.
+  & thanh toán, Chính sách đổi trả, Chính sách bảo mật thông tin.
+  Soạn nội dung rồi **xuất bản** thì khách mới xem được.
 - Trang chưa xuất bản sẽ không hiện ngoài shop và không vào được
   bằng đường dẫn.
+
+### 7a. Điền bản nháp chính sách rồi mới xuất bản
+
+- Ba trang chính sách đã có sẵn bản nháp: phần nào hệ thống đã biết
+  chắc (ví dụ: luôn nhận COD, phí giao theo khu vực hiện ở bước
+  thanh toán, thông tin nào thu thập khi đặt hàng) thì nháp đã viết
+  sẵn; phần nào là quyết định kinh doanh của shop (thời hạn đổi trả,
+  điều kiện hoàn tiền, thời gian giao cụ thể, thời gian lưu dữ liệu)
+  thì nháp để chỗ trống dạng `[CẦN ĐIỀN: ...]`.
+- Cách điền: mở từng trang, tìm từng chỗ `[CẦN ĐIỀN: ...]`, thay
+  cả cụm — kể cả dấu ngoặc — bằng quyết định thật của shop, rồi bấm
+  **Lưu**. Cứ lưu nháp thoải mái, chưa điền xong thì chưa xuất bản
+  được nên không sợ lộ ra ngoài.
+- Khi nào hết chỗ trống mới xuất bản được: bấm nút **Xuất bản**
+  (nút nhanh ở danh sách) hoặc tick **Xuất bản** trong form rồi
+  **Lưu** — nếu còn dù chỉ một chỗ `[CẦN ĐIỀN`, hệ thống báo
+  "Trang còn chỗ chưa điền" và giữ nguyên trạng thái nháp.
+- Trang **Sẵn sàng chạy thật** (mục 10) ghi rõ "đã có bản nháp,
+  N chỗ cần điền" để biết còn bao nhiêu chỗ phải điền.
+- **Đừng làm:** đừng xóa dấu `[CẦN ĐIỀN: ...]` mà không điền gì
+  vào; đừng tự bịa số (ngày, giờ, tiền) cho xong — số nào chưa
+  quyết được thì cứ để nguyên chỗ trống, trang vẫn ở nháp.
+
+### 7b. Thay thế trang cũ
+
+- Ô **"Thay thế trang cũ"** trong form trang tĩnh dùng khi muốn
+  trang mới này nhận lấy đường dẫn cũ của shop (`/about`, `/faq`,
+  `/contact`, `/policy`): sau khi trang mới xuất bản, ai vào đường
+  dẫn cũ sẽ được chuyển vĩnh viễn sang trang mới.
+- Mỗi đường dẫn cũ chỉ một trang được thay. Trang cũ `/policy`
+  gộp cả giao hàng, đổi trả và bảo mật, nên đừng vội chọn nó thay
+  cho một trang chính sách riêng lẻ — nếu chưa chắc, cứ để
+  "Không thay trang cũ nào", xuất bản trang mới theo đường dẫn
+  riêng của nó, rồi quyết sau.
+- Khi chọn thay `/contact`, `/faq` hoặc `/policy` thì phải tick
+  thêm ô **"Tôi hiểu"** hiện ra dưới ô đó thì mới lưu được.
 - **Đừng làm:** đừng xóa trang chính sách đang được link từ trang
   thanh toán; đừng đăng nội dung chưa kiểm tra kỹ (giá, số điện
   thoại, địa chỉ phải đúng).

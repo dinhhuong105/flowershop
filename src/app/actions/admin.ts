@@ -631,6 +631,10 @@ export async function togglePageAction(
       error: "Đường dẫn này đã dùng cho một danh mục, không xuất bản được.",
     };
   }
+  // Còn chỗ chưa điền thì không xuất bản được (Ngày 26 Phần D).
+  if (!result.ok && result.reason === "placeholders") {
+    return { ok: false, error: "Trang còn chỗ chưa điền" };
+  }
   if (!result.ok) return { ok: false, error: "Không tìm thấy trang." };
   revalidatePath("/", "layout");
   revalidatePath("/admin/pages");
