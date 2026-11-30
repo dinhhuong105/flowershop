@@ -46,3 +46,6 @@ public/uploads/*
 # e2e trong kho (Ngày 26 Phần B): ảnh chụp + log + profile Chrome tạm.
 e2e/shots/
 e2e/.chrome-profile/
+
+# Sao lưu ảnh local (Ngày 27 Phần E): thư mục đích của npm run backup:images.
+backup-images/

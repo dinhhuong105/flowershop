@@ -321,22 +321,51 @@ Lưu ý:
 
 ## 5. Sao lưu và khôi phục
 
-### 5.1. Hiện trạng (Ngày 17 — ghi đúng sự thật)
+### 5.1. Hiện trạng (Ngày 27 — ghi đúng sự thật)
 
-- **Nhánh snapshot Neon `snapshot-2026-11-26` đã tạo** (Henry tạo
-  ngày 26/11/2026 lúc ~20:44, theo báo cáo Ngày 15) — đây là điểm
-  khôi phục của cơ sở dữ liệu production trước các đợt xóa dữ liệu
-  hàng loạt.
-- **Sao lưu tự động 2h sáng + giữ 7 ngày là việc vận hành trên
-  Neon/Vercel, CHƯA tự động hóa trong repo này.** Trong repo không
-  có script hay job nào tự chụp snapshot, và cũng chưa có job nào
-  kiểm tra snapshot còn tốt hay không. Muốn chắc chắn: định kỳ mở
-  Neon dashboard kiểm tra nhánh snapshot còn đó và ngày tạo.
-- Mọi script xóa dữ liệu hàng loạt trong repo
-  (`scripts/clean-production.ts`) đều **bắt buộc phải có snapshot
-  chụp TRƯỚC** (tham số `--snapshot=<vị trí/tên snapshot>`) — không
-  có snapshot thì script từ chối xóa. Đây là chốt chặn cuối cùng,
-  đừng tìm cách vòng qua nó.
+**Sao lưu tự động ĐÃ CÓ trong repo** (Ngày 27 Phần A + C):
+
+- Cron Vercel chạy **mỗi ngày một lần**, lịch `0 19 * * *`
+  (19:00–19:59 UTC ≈ **02:00–02:59 giờ VN** — Vercel gói Hobby
+  chạy trong khoảng giờ đã đặt, **không đúng 02:00 sharp**).
+  Cron gọi `GET /api/cron/daily` với `Authorization: Bearer
+  $CRON_SECRET`; thiếu `CRON_SECRET` thì trả 503 và không chạm
+  DB.
+- Mỗi lần chạy tạo một **tệp sao lưu mã hóa AES-256-GCM**
+  (khóa `BACKUP_ENCRYPTION_KEY`, định dạng xem
+  `src/lib/backup/FORMAT.md`), tải lên **Vercel Blob, prefix
+  `backups/`**, giữ **14 bản mới nhất** (bản cũ chỉ xóa sau khi
+  bản mới đã lên thành công). Cùng cron còn dọn `rate_limit_events`
+  cũ hơn 24 giờ và giỏ ACTIVE đã hết hạn (xem
+  `src/lib/cleanup.ts`).
+- Kiểm lần sao lưu tự động gần nhất: vào **Cài đặt → Sao lưu**
+  (`/admin/settings/backup`) — trang này hiện thời gian lần sao
+  lưu tự động thành công gần nhất; trang **Sẵn sàng chạy thật**
+  cảnh báo khi lần đó đã quá 36 giờ.
+- **Sao lưu live CHƯA kiểm (30/11):** `CRON_SECRET` và
+  `BACKUP_ENCRYPTION_KEY` chưa được đặt trên Vercel nên cron live
+  kỳ vọng trả 503 và chưa có bản sao lưu tự động nào trên live.
+  Đặt hai biến này (Henry làm, xem mục "Cần Henry" trong đặc tả
+  Ngày 27) rồi kiểm một lần chạy thật.
+
+**Sửa câu sai cũ:** tài liệu trước đây ghi "sao lưu tự động 2h
+sáng + giữ 7 ngày" — **câu "giữ 7 ngày" là SAI**. Gói **Neon
+Free chỉ giữ lịch sử 6 giờ**, không có sao lưu tự động 7 ngày
+nào trên Neon. Nhánh snapshot Neon `snapshot-2026-11-26`
+(Henry tạo ngày 26/11/2026 lúc ~20:44) chỉ là **một điểm khôi
+phục thủ công cũ**, không phải sao lưu tự động — phương án chính
+từ nay là **tệp sao lưu mã hóa** (Blob, giữ 14 bản); nhánh
+snapshot Neon chỉ còn là **phương án dự phòng** (xem mục 5.4).
+
+**Ảnh Blob KHÔNG nằm trong tệp sao lưu** (tệp chỉ chứa dữ liệu
+DB; URL ảnh nằm trong các hàng). Muốn giữ ảnh ngoài Vercel thì
+chạy `npm run backup:images` (xem mục 5.5).
+
+Mọi script xóa dữ liệu hàng loạt trong repo
+(`scripts/clean-production.ts`) đều **bắt buộc phải có snapshot
+chụp TRƯỚC** (tham số `--snapshot=<vị trí/tên snapshot>`) — không
+có snapshot thì script từ chối xóa. Đây là chốt chặn cuối cùng,
+đừng tìm cách vòng qua nó.
 
 ### 5.2. Trước khi xóa dữ liệu hàng loạt (bắt buộc)
 
@@ -348,27 +377,98 @@ Lưu ý:
    và `--i-know-this-is-production`.
 4. Xóa xong kiểm tra lại số lượng trên production ngay.
 
-### 5.3. Khôi phục khi có sự cố dữ liệu
+### 5.3. Khôi phục từ tệp sao lưu mã hóa (phương án chính)
 
-1. **Dừng nhận đơn mới** nếu có thể (tạm thời không xử lý đơn trong
-   admin) để tránh ghi thêm dữ liệu lên nền dữ liệu lỗi.
-2. Xác định thời điểm dữ liệu còn đúng lần cuối — đối chiếu nhật ký
-   hoạt động (`/admin/activity`) và đơn gần nhất.
-3. Khôi phục từ nhánh snapshot Neon gần nhất TRƯỚC thời điểm lỗi
-   (thao tác trong Neon dashboard — việc này do Henry/người giữ tài
-   khoản Neon làm, vì cần đăng nhập Neon). **Quy trình khôi phục
-   này chưa từng chạy thử end-to-end trên production** — lần đầu
-   chạy thật cần làm cẩn thận và kiểm tra lại toàn bộ sau khi khôi
-   phục (số sản phẩm, số đơn, cài đặt ngân hàng).
-4. Sau khôi phục: mở trang chủ, trang danh mục, trang chi tiết, đăng
-   nhập admin, kiểm tra một đơn gần nhất còn đủ thông tin; chạy
-   `bash scripts/smoke-live.sh https://flowershop-steel.vercel.app/`
-   để kiểm nhanh.
-5. **Lưu ý:** khôi phục từ snapshot sẽ mất mọi thay đổi sau thời
-   điểm snapshot (đơn mới, sửa giá, cài đặt mới) — ghi lại những gì
-   sẽ mất trước khi khôi phục, và nhập lại tay sau đó nếu cần.
+**Lấy tệp sao lưu ở đâu:**
 
-### 5.4. Tạo nhánh snapshot Neon + kiểm tra + những gì KHÔNG nằm trong sao lưu (Ngày 24 D3)
+- Bản tự động: Vercel Dashboard → project `flowershop` →
+  Storage → Blob store → thư mục `backups/` (tên tệp dạng
+  `backup-<yyyyMMdd-HHmmss>-<6 ký tự hex>.bin`). Tải tệp `.bin`
+  về máy.
+- Bản tải tay: trong admin, **Cài đặt → Sao lưu** → nút **Tải
+  bản sao lưu** (cần nhập lại mật khẩu quản trị, + mã 6 số nếu
+  đã bật 2FA) — tệp tải về cũng là tệp mã hóa cùng định dạng.
+
+**Khóa giải mã cất ở đâu — đọc kỹ trước khi làm gì khác:**
+
+- Khóa là biến môi trường `BACKUP_ENCRYPTION_KEY` (32 byte
+  base64, khác `AUTH_ENCRYPTION_KEY`). Trên production khóa nằm
+  trong Vercel Dashboard → Project → Settings → Environment
+  Variables; bản sao khóa phải nằm trong **trình quản lý mật
+  khẩu của Henry** (cùng nơi cất 10 mã khôi phục 2FA).
+- **MẤT KHÓA LÀ MẤT MỌI BẢN SAO LƯU — không có đường khôi phục
+  nào.** Sai khóa, tệp bị sửa hay bị cụt thì lệnh khôi phục từ
+  chối ngay, không ghi gì. Trên máy khôi phục, đặt khóa vào file
+  `.env` local (file này không commit lên Git) rồi mới chạy lệnh.
+
+**Quy trình từng bước** (làm trên máy dev, DB đích là Postgres
+local — khôi phục lên production chỉ làm khi thật sự cần và phải
+có snapshot Neon chụp trước, xem mục 5.2):
+
+1. **Dừng nhận đơn mới** nếu có thể (tạm thời không xử lý đơn
+   trong admin) để tránh ghi thêm dữ liệu lên nền dữ liệu lỗi.
+2. Xác định thời điểm dữ liệu còn đúng lần cuối — đối chiếu nhật
+   ký hoạt động (`/admin/activity`) và đơn gần nhất; chọn tệp
+   sao lưu có `createdAt` trong header gần nhất TRƯỚC thời điểm
+   lỗi.
+3. **Xem trước (dry-run, mặc định — không ghi gì):**
+   `npm run backup:restore -- <tệp.bin>`
+   Lệnh giải mã, in header (thời điểm sao lưu, migration, số
+   hàng từng bảng, checksum) và báo DB đích hiện có trống hay
+   không. Đọc kỹ: migration trong header phải khớp migration mới
+   nhất đã áp dụng ở DB đích, nếu không lệnh từ chối.
+4. **Chuẩn bị DB đích trống, đã migrate:** tạo database mới,
+   chạy `npx prisma migrate deploy` (chỉ migrate, KHÔNG chạy
+   seed). **Lưu ý bắt buộc (phát hiện Ngày 27 Phần B):** DB vừa
+   `migrate deploy` KHÔNG trống — migration Ngày 26 chèn sẵn 1
+   trang (`chinh-sach-bao-mat`), và lệnh khôi phục `--confirm`
+   từ chối đúng luật khi bảng có dữ liệu. Phải **XÓA TƯỜNG MINH**
+   hàng đó trước, bằng SQL trực tiếp vào DB đích:
+   `DELETE FROM "pages" WHERE "slug" = 'chinh-sach-bao-mat';`
+   Bản sao lưu chứa đủ 4 trang nên không mất dữ liệu khi xóa
+   hàng này. Chạy lại dry-run ở bước 3 để chắc DB đích đã trống.
+5. **Ghi thật:** `npm run backup:restore -- <tệp.bin> --confirm`
+   (đích không phải localhost thì thêm
+   `--i-know-this-is-production`). Lệnh ghi toàn bộ trong MỘT
+   transaction — lỗi thì rollback hết, giữ nguyên ID và thời
+   gian, đặt lại sequence về max(id).
+6. **Kiểm số hàng từng bảng đối chiếu header:** lệnh in bảng
+   "khớp/LỆCH" cho từng bảng sau khi ghi — mọi bảng phải "khớp".
+   Kiểm thêm bằng tay: số sản phẩm, số đơn, cài đặt ngân hàng.
+7. **Chứng minh sequence đúng:** đặt một đơn mới (COD) và tạo
+   một sản phẩm mới trong admin — cả hai phải thành công, không
+   lỗi trùng ID. Xong thì xóa đơn/sản phẩm thử này.
+8. Sau khôi phục: mở trang chủ, trang danh mục, trang chi tiết,
+   đăng nhập admin, kiểm tra một đơn gần nhất còn đủ thông tin;
+   chạy `bash scripts/smoke-live.sh
+   https://flowershop-steel.vercel.app/` để kiểm nhanh (khi
+   khôi phục lên production).
+9. **Nhớ:** khôi phục từ tệp sao lưu sẽ mất mọi thay đổi sau thời
+   điểm sao lưu (đơn mới, sửa giá, cài đặt mới) — ghi lại những
+   gì sẽ mất trước khi khôi phục, và nhập lại tay sau đó nếu cần.
+   **Ảnh không nằm trong tệp này** — ảnh vẫn ở Blob, đường dẫn
+   trong DB vẫn trỏ đúng nên ảnh hiện lại bình thường; nếu ảnh
+   trong Blob cũng đã mất thì khôi phục bằng bản sao ảnh từ
+   `npm run backup:images` (mục 5.5), không phải bằng tệp sao
+   lưu DB.
+
+### 5.4. Khôi phục từ nhánh snapshot Neon (phương án dự phòng)
+
+Chỉ dùng khi không có tệp sao lưu mã hóa dùng được (vd mất khóa).
+Thao tác trong Neon dashboard — việc này do Henry/người giữ tài
+khoản Neon làm, vì cần đăng nhập Neon. **Quy trình này chưa từng
+chạy thử end-to-end trên production** — lần đầu chạy thật cần làm
+cẩn thận và kiểm tra lại toàn bộ sau khi khôi phục (số sản phẩm,
+số đơn, cài đặt ngân hàng).
+
+1. Dừng nhận đơn mới, xác định thời điểm dữ liệu còn đúng lần
+   cuối (như mục 5.3 bước 1–2).
+2. Khôi phục từ nhánh snapshot Neon gần nhất TRƯỚC thời điểm lỗi
+   (xem cách tạo/kiểm nhánh ở mục 5.4a dưới đây).
+3. Sau khôi phục kiểm tra như mục 5.3 bước 6–8. Khôi phục từ
+   snapshot cũng mất mọi thay đổi sau thời điểm snapshot.
+
+#### 5.4a. Tạo nhánh snapshot Neon + kiểm tra + những gì KHÔNG nằm trong sao lưu (Ngày 24 D3)
 
 **Tạo bản chụp trước mỗi thay đổi lớn** (nhập/xóa dữ liệu hàng loạt,
 đổi ngân hàng, dọn dữ liệu test, trước khi mở bán thật):
@@ -415,7 +515,40 @@ Lưu ý:
 3. Chạy checklist chạy thật `docs/go-live-checklist.md` từ đầu tới
    cuối, không bỏ bước.
 
-### 5.5. Lùi code về bản trước (Vercel Instant Rollback)
+### 5.5. Sao lưu ảnh: `npm run backup:images`
+
+Tệp sao lưu mã hóa (mục 5.3) và snapshot Neon (mục 5.4) đều KHÔNG
+chứa file ảnh — chỉ chứa URL ảnh. Lệnh này tải mọi ảnh mà DB đang
+trỏ tới về máy local, để giữ một bản ngoài Vercel Blob:
+
+```powershell
+npm run backup:images
+```
+
+- Thư mục đích: `backup-images/<yyyyMMdd-HHmmss>/`, giữ cấu trúc
+  theo bảng/id: `products/<id>/`, `categories/<id>/`,
+  `news/<id>/`, `order-items/<id>/`, `settings/<khóa>/`, kèm
+  `manifest.json` liệt kê từng tham chiếu (nguồn, URL, file đã
+  tải hoặc lý do thiếu).
+- Ảnh được liệt kê (đọc từ schema thật): ảnh sản phẩm
+  (`Product.images`, kèm bản thu nhỏ `-t.webp` suy ra từ ảnh
+  `-d.webp`), ảnh đại diện danh mục (`Category.coverImage`), ảnh
+  bìa bài tin (`NewsArticle.coverImage`), ảnh chụp trong dòng đơn
+  (`OrderItem.image`), logo/favicon/ảnh OG trong cài đặt
+  (`general.logo`, `general.favicon`, `seo.defaultOgImage`).
+  URL http(s) (Blob/CDN) tải qua mạng; đường dẫn bắt đầu `/`
+  đọc từ thư mục `public/` local.
+- **Ảnh thiếu** (URL 404, không tải được, file local không tồn
+  tại) được in thành danh sách cuối cùng và lệnh **thoát khác 0**
+  — nhưng những ảnh còn lại vẫn đã tải xong. Kiểm tra và sửa
+  từng URL thiếu trong admin rồi chạy lại.
+- Lệnh chỉ chạy với DB local (từ chối khi `DATABASE_URL` trỏ
+  production) và chỉ đọc DB, không ghi gì vào DB. Chạy thử
+  30/11 trên DB local: 20 tham chiếu, 1 URL duy nhất
+  (`/images/placeholder.svg` — toàn bộ sản phẩm mẫu đang dùng
+  ảnh giữ chỗ này), tải được 1, thiếu 0.
+
+### 5.6. Lùi code về bản trước (Vercel Instant Rollback)
 
 Khi bản deploy mới (Ngày 17) gây lỗi trên live mà chưa rõ nguyên
 nhân, lùi code về bản trước thay vì sửa vội trên production:
@@ -437,7 +570,7 @@ nhân, lùi code về bản trước thay vì sửa vội trên production:
    người phụ trách kỹ thuật kèm ảnh chụp. Đừng push lại commit
    Ngày 17 cho tới khi rõ nguyên nhân lỗi.
 
-### 5.6. Dữ liệu test local (không phải production)
+### 5.7. Dữ liệu test local (không phải production)
 
 Trên máy dev, dựng lại DB bằng `~/workspace/rebuild-flower-db.mjs`
 + `prisma migrate deploy` + `prisma db seed` (đủ 20 sản phẩm, 4 danh
@@ -461,7 +594,7 @@ hai script này trỏ vào DB production** — chúng tự từ chối khi
 | Ảnh tải lên bị từ chối | Kiểm: đúng JPEG/PNG/WebP không (không nhận SVG), ≤ 2 MB (logo ≤ 1 MB, favicon ≤ 256 KB), mỗi chiều ≤ 6000 px, tên file không chứa `../`. Ảnh chụp từ điện thoại thường quá lớn — nén/xoay ảnh trước khi tải. |
 | Đổi cài đặt mà ngoài shop chưa thấy | Tải lại trang (F5). Nếu vẫn chưa thấy, kiểm tra xem mình có đang xem đúng shop (local hay production) không; cài đặt lưu xong là revalidate ngay, không cần deploy. |
 | Trang báo lỗi 500 | Chụp màn hình + ghi lại đang làm gì, lúc nào; thử tải lại. **Hiện chưa có cảnh báo 500 tự động** (không có dịch vụ cảnh báo) nên lỗi chỉ phát hiện khi có người báo hoặc tự kiểm tra. Kiểm tra bằng `bash scripts/smoke-live.sh <link-shop>`; lỗi lặp lại thì báo lại cho người phụ trách kỹ thuật kèm ảnh chụp. |
-| Shop chậm hoặc báo lỗi 500 (Ngày 24 D4) | 1) Mở trang kiểm tra sức khỏe `https://flowershop-steel.vercel.app/api/health` — trả `{"ok":true}` là DB còn chạy được; trả 503 là DB đang lỗi. 2) Mở Vercel Dashboard → Deployments → deployment đang chạy → **Runtime Logs** xem lỗi gần nhất. 3) Nếu lỗi bắt đầu từ bản deploy mới nhất: lùi code bằng **Instant Rollback** (xem mục 5.5). 4) Vẫn lỗi thì báo lại cho người phụ trách kỹ thuật kèm ảnh chụp trang health và dòng log lỗi. |
+| Shop chậm hoặc báo lỗi 500 (Ngày 24 D4) | 1) Mở trang kiểm tra sức khỏe `https://flowershop-steel.vercel.app/api/health` — trả `{"ok":true}` là DB còn chạy được; trả 503 là DB đang lỗi. 2) Mở Vercel Dashboard → Deployments → deployment đang chạy → **Runtime Logs** xem lỗi gần nhất. 3) Nếu lỗi bắt đầu từ bản deploy mới nhất: lùi code bằng **Instant Rollback** (xem mục 5.6). 4) Vẫn lỗi thì báo lại cho người phụ trách kỹ thuật kèm ảnh chụp trang health và dòng log lỗi. |
 | Nghi lộ bí mật — token, mật khẩu, khóa, mã QR ngân hàng lọt ra ngoài (Ngày 24 D4) | Làm ngay, theo thứ tự: 1) **Thu hồi** thứ đã lộ (GitHub: vào Settings → Developer settings → Tokens → Revoke; Vercel: xóa biến môi trường cũ rồi tạo lại; ngân hàng: báo ngân hàng khóa/đổi nếu lộ số tài khoản kèm thông tin khác). 2) **Đổi mật khẩu** admin và mọi tài khoản dùng chung mật khẩu đó. 3) **Đặt lại khóa** liên quan (`AUTH_ENCRYPTION_KEY` mới — 2FA cũ sẽ không xác minh được nữa, phải bật lại 2FA từ đầu theo mục 3.1). 4) Kiểm tra Nhật ký hoạt động xem có thay đổi lạ không (mục dưới). |
 | Nghi bị truy cập trái phép (Ngày 24 D4) | 1) Vào **Nhật ký hoạt động** (`/admin/activity`), lọc khu vực Bảo mật/Đơn hàng/Cài đặt, xem có thay đổi nào mình không làm không (đổi giá, đổi ngân hàng, đổi trạng thái đơn). 2) **Đăng xuất mọi phiên**: vào **Cài đặt → Bảo mật** (hoặc nhờ người phụ trách kỹ thuật) đăng xuất tất cả phiên admin đang mở. 3) Đổi mật khẩu admin ngay, **bật 2FA** nếu chưa bật. 4) Nếu phát hiện đơn hàng/cài đặt đã bị sửa: khôi phục từ snapshot Neon gần nhất trước thời điểm lạ (mục 5.3–5.4). |
 | Trang chủ/danh mục trắng tinh hoặc thiếu ảnh | Kiểm tra ảnh sản phẩm còn không (đổi adapter Blob/đĩa có thể làm mất ảnh cũ nếu URL đổi); kiểm tra cài đặt tên shop/logo còn không. |

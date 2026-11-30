@@ -161,6 +161,11 @@ Muốn hiểu sâu hơn từng phần, xem `docs/van-hanh.md`.
   khu vực, bật/tắt khu vực.
 - **Cài đặt → SEO:** mô tả mặc định, ảnh đại diện khi chia sẻ link,
   mẫu tiêu đề, bật/tắt lập chỉ mục.
+- **Cài đặt → Sao lưu:** xem lần sao lưu tự động gần nhất (chạy
+  hằng ngày khoảng 02:00 giờ VN, giữ 14 bản) và tải một bản sao lưu
+  mã hóa về máy — cần nhập lại mật khẩu quản trị (thêm mã 6 số nếu
+  đã bật 2FA). Ảnh không nằm trong tệp sao lưu này; quy trình khôi
+  phục từng bước xem `docs/van-hanh.md` mục 5.
 - **Đừng làm:** đừng bật chuyển khoản khi chưa bật 2FA; đừng bật
   lập chỉ mục khi shop chưa sẵn sàng mở bán thật.
 

@@ -77,8 +77,8 @@ sau lần test:db cuối.
 
 ```powershell
 npm run verify            # cổng kiểm tra toàn bộ (Ngày 24 A6)
-npm test                  # unit: 386 ca, không cần DB
-npm run test:db           # 92 ca trên Postgres thật — đúng trình tự:
+npm test                  # unit: 719 ca, không cần DB
+npm run test:db           # 255 ca trên Postgres thật — đúng trình tự:
 npx tsx scripts/recreate-test-data.ts   # 1. tạo dữ liệu test (SP TEST-001 + 3 đơn mẫu)
 npm run test:db                         # 2. chạy test
 npx tsx scripts/clean-test-data.ts --delete  # 3. dọn sạch dữ liệu test
@@ -116,10 +116,17 @@ CLI đáng tin) — xem `docs/reports/ngay-17.md`.
 
 Xem `docs/van-hanh.md` (tiếng Việt): quản lý đơn/sản phẩm, cài đặt,
 sao lưu/khôi phục, xử lý sự cố, theo dõi đơn mới khi không có thông
-báo đẩy. Tóm tắt: nhánh Neon snapshot `snapshot-2026-11-26` đã tạo
-(Henry tạo 26/11); sao lưu tự động 2h sáng + giữ 7 ngày và cảnh báo
-lỗi 500 là việc vận hành trên Neon/Vercel, CHƯA tự động hóa trong repo
-(xem báo cáo Ngày 17).
+báo đẩy. Tóm tắt: sao lưu tự động ĐÃ CÓ trong repo từ Ngày 27 —
+cron Vercel hằng ngày `0 19 * * *` (≈ 02:00–02:59 giờ VN), tệp mã
+hóa AES-256-GCM lên Blob, giữ 14 bản; nhánh Neon snapshot
+`snapshot-2026-11-26` (Henry tạo 26/11) chỉ còn là điểm khôi phục
+thủ công cũ, phương án dự phòng — gói Neon Free chỉ giữ lịch sử
+6 giờ, không có sao lưu tự động 7 ngày. Sao lưu live CHƯA kiểm
+(30/11): `CRON_SECRET` và `BACKUP_ENCRYPTION_KEY` chưa đặt trên
+Vercel nên cron live kỳ vọng trả 503. Ảnh Blob không nằm trong tệp
+sao lưu — tải riêng bằng `npm run backup:images`. Chi tiết đầy đủ
+(quy trình khôi phục từng bước, nơi cất khóa, xóa hàng migration
+chèn sẵn trước khi khôi phục) xem `docs/van-hanh.md` mục 5.
 
 ```powershell
 docker compose --profile tools up -d adminer

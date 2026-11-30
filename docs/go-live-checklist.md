@@ -96,6 +96,24 @@ không bật sớm hơn.
 - Kiểm: đơn `[TEST]` không còn trong admin; shop vẫn chạy bình
   thường.
 
+## 10. Gói Vercel trước khi mở bán — Henry (CẦN TỰ XÁC NHẬN)
+
+- Gói **Hobby** của Vercel chỉ dành cho mục đích cá nhân hoặc phi
+  thương mại — shop bán hoa thật (nhận đơn, thu tiền) nhiều khả
+  năng **cần gói Pro hoặc chuyển nơi host** trước khi mở bán.
+- **Nguồn của lưu ý này:** bản trích Điều khoản của bên thứ ba mà
+  Claude (người quản lý dự án) dựa vào — **chưa mở được trang gốc
+  của Vercel để kiểm chứng**, nên đây là cảnh báo cần xác nhận,
+  không phải sự thật đã kiểm chứng. Henry cần **tự mở trang Điều
+  khoản/Giá của Vercel và xác nhận** gói nào được phép dùng cho
+  shop thương mại trước khi nhận đơn thật.
+- Kiểm: Henry xác nhận đã đọc điều khoản gói đang dùng và quyết
+  định giữ Hobby / nâng Pro / chuyển host, ghi quyết định vào sổ
+  vận hành.
+- Mục này là quyết định về gói host — làm trước khi nhận đơn thật
+  (cùng lúc với bước 5–6); không làm thay đổi thứ tự bước 7 (bật
+  lập chỉ mục vẫn làm cuối cùng).
+
 ## Bảng sẵn sàng dữ liệu — cập nhật Ngày 23 (29/11/2026, chỉ đọc)
 
 Căn cứ: kiểm live ngày 29/11 (smoke live 21/21, go-live-check live
