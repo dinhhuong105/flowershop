@@ -588,6 +588,20 @@ trỏ tới về máy local, để giữ một bản ngoài Vercel Blob:
 npm run backup:images
 ```
 
+**Sao lưu ảnh của live (Ngày 28 E):** lệnh trên chỉ đọc DB
+local — muốn lưu ảnh live thì KHÔNG đưa DB live về local mà lấy
+từ một bản sao lưu đã tải về:
+
+```powershell
+npm run backup:images -- --from-backup=<tệp.bin>
+```
+
+Chế độ này giải mã tệp sao lưu, lấy tham chiếu ảnh từ các bảng
+trong tệp, **không cần DB** (không kiểm tra `DATABASE_URL`, không
+chạm DB). Cần `BACKUP_ENCRYPTION_KEY` trong `.env` để giải mã tệp
+(v1 vẫn đọc được, có cảnh báo header không xác thực). Ảnh tải về
+vẫn qua `safeFetch` (chặn loopback/IP nội bộ) như chế độ thường.
+
 - Thư mục đích: `backup-images/<yyyyMMdd-HHmmss>/`, giữ cấu trúc
   theo bảng/id: `products/<id>/`, `categories/<id>/`,
   `news/<id>/`, `order-items/<id>/`, `settings/<khóa>/`, kèm
@@ -609,7 +623,19 @@ npm run backup:images
   production) và chỉ đọc DB, không ghi gì vào DB. Chạy thử
   30/11 trên DB local: 20 tham chiếu, 1 URL duy nhất
   (`/images/placeholder.svg` — toàn bộ sản phẩm mẫu đang dùng
-  ảnh giữ chỗ này), tải được 1, thiếu 0.
+  ảnh giữ chỗ này), tải được 1, thiếu 0. Chế độ
+  `--from-backup` kiểm 01/12 trên tệp v2 và tệp v1: đều 20 tham
+  chiếu, tải được 1, thiếu 0 (kể cả khi `DATABASE_URL` trỏ
+  production giả — chế độ này không chạm DB).
+- **Ảnh Blob của live: CHƯA KIỂM (01/12).** Chưa xác minh được
+  live có ảnh Blob thật nào không: sản phẩm live hiện vẫn là
+  20 sản phẩm mẫu (ảnh giữ chỗ `/images/placeholder.svg`, không
+  phải Blob — Henry chưa gửi ảnh thật), và lần kiểm trực tiếp
+  trang live bị chặn truy cập (HTTP 403) nên không đối chiếu
+  được URL ảnh thật trên live. Khi Henry gửi ảnh thật và sản
+  phẩm live có ảnh Blob, chạy
+  `npm run backup:images -- --from-backup=<tệp sao lưu của live>`
+  để tải thử một ảnh Blob đầu cuối rồi cập nhật dòng này.
 
 ### 5.6. Lùi code về bản trước (Vercel Instant Rollback)
 

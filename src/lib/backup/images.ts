@@ -34,6 +34,7 @@ import path from "node:path";
 import type { PrismaClient } from "@prisma/client";
 import { thumbUrl } from "../image-urls";
 import { safeFetch, SafeFetchError } from "../safe-fetch";
+import type { BackupTables } from "./index";
 
 // Khóa SiteSetting chứa URL ảnh (xem src/lib/settings.ts).
 export const IMAGE_SETTING_KEYS = [
@@ -60,19 +61,33 @@ type MinimalClient = {
   siteSetting: { findMany: (args: unknown) => Promise<Array<{ key: string; value: string }>> };
 };
 
-// Liệt kê MỌI ảnh được DB tham chiếu, theo thứ tự: sản phẩm,
-// danh mục, bài tin, dòng đơn, cài đặt. Bỏ qua giá trị rỗng/null.
-export async function collectImageReferences(
-  client: PrismaClient | MinimalClient,
-): Promise<ImageReference[]> {
+// Hàng đã tách khỏi nguồn (DB hay tệp sao lưu) — chỉ cần các
+// trường ảnh, giá trị lấy từ JSON nên kiểm kiểu phòng thủ.
+type PlainImageRows = {
+  products: Array<{ id: number; images: unknown }>;
+  categories: Array<{ id: number; coverImage: unknown }>;
+  news: Array<{ id: number; coverImage: unknown }>;
+  items: Array<{ id: number; image: unknown }>;
+  settings: Array<{ key: string; value: unknown }>;
+};
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((v): v is string => typeof v === "string")
+    : [];
+}
+
+// Liệt kê MỌI ảnh từ các hàng đã tách nguồn, theo thứ tự: sản
+// phẩm, danh mục, bài tin, dòng đơn, cài đặt. Bỏ qua rỗng/null.
+function collectFromPlainRows(rows: PlainImageRows): ImageReference[] {
   const refs: ImageReference[] = [];
-  const products = await client.product.findMany({
-    select: { id: true, images: true },
-    orderBy: { id: "asc" },
-  });
-  for (const p of products) {
-    (p.images ?? []).forEach((url, i) => {
-      const u = (url ?? "").trim();
+  for (const p of rows.products) {
+    asStringArray(p.images).forEach((url, i) => {
+      const u = url.trim();
       if (u === "") return;
       refs.push({ source: `Product#${p.id}.images[${i}]`, url: u, dir: `products/${p.id}` });
       const thumb = thumbUrl(u);
@@ -86,40 +101,23 @@ export async function collectImageReferences(
       }
     });
   }
-  const categories = await client.category.findMany({
-    select: { id: true, coverImage: true },
-    orderBy: { id: "asc" },
-  });
-  for (const c of categories) {
-    const u = (c.coverImage ?? "").trim();
+  for (const c of rows.categories) {
+    const u = asString(c.coverImage).trim();
     if (u === "") continue;
     refs.push({ source: `Category#${c.id}.coverImage`, url: u, dir: `categories/${c.id}` });
   }
-  const news = await client.newsArticle.findMany({
-    select: { id: true, coverImage: true },
-    orderBy: { id: "asc" },
-  });
-  for (const n of news) {
-    const u = (n.coverImage ?? "").trim();
+  for (const n of rows.news) {
+    const u = asString(n.coverImage).trim();
     if (u === "") continue;
     refs.push({ source: `NewsArticle#${n.id}.coverImage`, url: u, dir: `news/${n.id}` });
   }
-  const items = await client.orderItem.findMany({
-    select: { id: true, image: true },
-    orderBy: { id: "asc" },
-  });
-  for (const item of items) {
-    const u = (item.image ?? "").trim();
+  for (const item of rows.items) {
+    const u = asString(item.image).trim();
     if (u === "") continue;
     refs.push({ source: `OrderItem#${item.id}.image`, url: u, dir: `order-items/${item.id}` });
   }
-  const settings = await client.siteSetting.findMany({
-    where: { key: { in: [...IMAGE_SETTING_KEYS] } },
-    select: { key: true, value: true },
-    orderBy: { key: "asc" },
-  });
-  for (const s of settings) {
-    const u = (s.value ?? "").trim();
+  for (const s of rows.settings) {
+    const u = asString(s.value).trim();
     if (u === "") continue;
     refs.push({
       source: `SiteSetting:${s.key}`,
@@ -128,6 +126,67 @@ export async function collectImageReferences(
     });
   }
   return refs;
+}
+
+// Liệt kê MỌI ảnh được DB tham chiếu, theo thứ tự: sản phẩm,
+// danh mục, bài tin, dòng đơn, cài đặt. Bỏ qua giá trị rỗng/null.
+export async function collectImageReferences(
+  client: PrismaClient | MinimalClient,
+): Promise<ImageReference[]> {
+  const products = await client.product.findMany({
+    select: { id: true, images: true },
+    orderBy: { id: "asc" },
+  });
+  const categories = await client.category.findMany({
+    select: { id: true, coverImage: true },
+    orderBy: { id: "asc" },
+  });
+  const news = await client.newsArticle.findMany({
+    select: { id: true, coverImage: true },
+    orderBy: { id: "asc" },
+  });
+  const items = await client.orderItem.findMany({
+    select: { id: true, image: true },
+    orderBy: { id: "asc" },
+  });
+  const settings = await client.siteSetting.findMany({
+    where: { key: { in: [...IMAGE_SETTING_KEYS] } },
+    select: { key: true, value: true },
+    orderBy: { key: "asc" },
+  });
+  return collectFromPlainRows({ products, categories, news, items, settings });
+}
+
+// Ngày 28 E: liệt kê ảnh từ các bảng trong một tệp sao lưu đã
+// giải mã (decryptBackup) — KHÔNG cần DB. Cùng logic liệt kê như
+// collectImageReferences (chung collectFromPlainRows), chỉ khác
+// nguồn hàng. Dùng cho `npm run backup:images --
+// --from-backup=<tệp.bin>` để sao lưu ảnh của live từ tệp sao lưu.
+export function collectImageReferencesFromTables(
+  tables: BackupTables,
+): ImageReference[] {
+  const products = (tables.Product ?? []).map((row) => ({
+    id: row.id as number,
+    images: row.images,
+  }));
+  const categories = (tables.Category ?? []).map((row) => ({
+    id: row.id as number,
+    coverImage: row.coverImage,
+  }));
+  const news = (tables.NewsArticle ?? []).map((row) => ({
+    id: row.id as number,
+    coverImage: row.coverImage,
+  }));
+  const items = (tables.OrderItem ?? []).map((row) => ({
+    id: row.id as number,
+    image: row.image,
+  }));
+  const settings = (tables.SiteSetting ?? [])
+    .filter((row) =>
+      (IMAGE_SETTING_KEYS as readonly string[]).includes(asString(row.key)),
+    )
+    .map((row) => ({ key: asString(row.key), value: row.value }));
+  return collectFromPlainRows({ products, categories, news, items, settings });
 }
 
 export type ClassifiedImageUrl =

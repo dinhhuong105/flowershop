@@ -2,6 +2,7 @@
 // Máy chủ HTTP giả local (node:http), KHÔNG gọi mạng ngoài.
 
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,10 +11,12 @@ import { describe, it, before, after } from "node:test";
 import {
   classifyImageUrl,
   collectImageReferences,
+  collectImageReferencesFromTables,
   downloadImageReferences,
   safeFileNameFromUrl,
   type ImageReference,
 } from "./images";
+import { decryptBackup, encryptBackupPayload } from "./index";
 
 const PNG_1PX = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -104,6 +107,54 @@ describe("collectImageReferences", () => {
     assert.equal(refs.filter((r) => r.source.startsWith("NewsArticle")).length, 0);
     assert.equal(refs.filter((r) => r.source.startsWith("Category#4")).length, 0);
     assert.equal(refs.length, 6);
+  });
+});
+
+describe("collectImageReferencesFromTables (Ngày 28 E)", () => {
+  it("lấy đủ 5 nguồn từ các bảng trong tệp sao lưu, không cần DB", async () => {
+    const savedKey = process.env.BACKUP_ENCRYPTION_KEY;
+    const savedAuth = process.env.AUTH_ENCRYPTION_KEY;
+    process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+    process.env.AUTH_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+    try {
+      const { buffer } = encryptBackupPayload(
+        {
+          Product: [
+            { id: 1, images: [`${baseUrl}/anh.png`, "https://cdn.example/a-d.webp", ""] },
+            { id: 2, images: [] },
+          ],
+          Category: [
+            { id: 3, coverImage: "/images/cat.jpg" },
+            { id: 4, coverImage: null },
+          ],
+          NewsArticle: [{ id: 5, coverImage: "" }],
+          OrderItem: [{ id: 6, image: `${baseUrl}/anh.png` }],
+          SiteSetting: [
+            { key: "general.logo", value: "https://cdn.example/logo.png" },
+            { key: "seo.defaultOgImage", value: "" },
+          ],
+        },
+        "m1",
+      );
+      const { tables } = decryptBackup(buffer);
+      const refs = collectImageReferencesFromTables(tables);
+      const sources = refs.map((r) => r.source);
+      assert.ok(sources.includes("Product#1.images[0]"));
+      assert.ok(sources.includes("Product#1.images[1]"));
+      assert.ok(sources.includes("Product#1.images[1] (bản thu nhỏ)"));
+      assert.ok(refs.find((r) => r.source.includes("bản thu nhỏ"))?.derived);
+      assert.ok(sources.includes("Category#3.coverImage"));
+      assert.ok(sources.includes("OrderItem#6.image"));
+      assert.ok(sources.includes("SiteSetting:general.logo"));
+      assert.equal(refs.filter((r) => r.source.startsWith("NewsArticle")).length, 0);
+      assert.equal(refs.filter((r) => r.source.startsWith("Category#4")).length, 0);
+      assert.equal(refs.length, 6);
+    } finally {
+      if (savedKey === undefined) delete process.env.BACKUP_ENCRYPTION_KEY;
+      else process.env.BACKUP_ENCRYPTION_KEY = savedKey;
+      if (savedAuth === undefined) delete process.env.AUTH_ENCRYPTION_KEY;
+      else process.env.AUTH_ENCRYPTION_KEY = savedAuth;
+    }
   });
 });
 
