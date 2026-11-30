@@ -53,3 +53,27 @@ Một commit duy nhất, 5 file:
 - `docs/gioi-han-da-biet.md` — §6 B3 Low (Claude chấp nhận, để nguyên)
 
 File tạm trong repo (`.pi-tmp/`) đã xóa; cây làm việc sạch trừ commit. Không đổi dependency, không chạm `ci.yml`.
+
+## 5. Kiểm độc lập của Pi Em (30/11 ~08:07–08:20)
+
+**Diff:** đọc trực tiếp commit `2948d34` — 6 file (5 file trên + báo cáo này), +90/−8, đúng 5 việc trong phạm vi, không đổi dependency, không chạm `ci.yml`. Báo cáo §4 nói "5 file" là đếm thiếu chính báo cáo này — không phải lỗi code.
+
+**Battery (tự chạy, log `~/workspace/day25-delta-shots/verify-fixup-pi.log`): `npm run verify` TẤT CẢ PASS, exit 0** — typecheck 8s, lint 42s, unit 30s, test-db 45s, build 121s, test-security 35s. **Unit 643/643, test:db 209/209** (fail 0; test:db chạy tổng 4 lần đều pass).
+
+**Probe CDP riêng (`probe-fixup-pi.mjs`, viết mới, không chạy lại file của đội): 10 PASS, 0 FAIL**
+
+| Kiểm | Kết quả |
+|---|---|
+| Hero: nút ‹ › không đè h1 @768 / 1024 / 1280 / 1440 | PASS — khoảng cách 31 / 39 / 46 / 91px (nút ‹ kết thúc 56px, h1 bắt đầu 87/95/102/147px) |
+| Tên không dấu cách kẹp 2 dòng, không tràn ngang @1440 | PASS — clamp 2, cao 40px = 2 dòng, tràn ngang 0 |
+| Tên không dấu cách kẹp 2 dòng, không tràn ngang @390 | PASS — clamp 2, cao 51px = 2 dòng, tràn ngang 0 |
+| Panel "Xem thêm" rộng ~320px | PASS — đúng 320px |
+| Panel "Xem thêm": tên mỗi mục tối đa 2 dòng | PASS — tối đa 2 dòng, clamp 2 |
+| Panel "Xem thêm": các mục phân biệt được | PASS — 10/10 tên khác nhau (…03… đến …12…) |
+| Hộp thoại xuất CSV ghi tối đa 5.000 dòng | PASS — có cả "tối đa 90 ngày" và "tối đa 5.000 dòng", hộp thoại mở |
+
+Ảnh bằng chứng (`~/workspace/day25-delta-shots/`, tiền tố `pi-fx-`): `pi-fx-hero-1280.png`, `pi-fx-longname-1440.png`, `pi-fx-longname-390.png`, `pi-fx-moremenu-1280.png`, `pi-fx-b1-dialog-1440.png` — **đã xem bằng mắt, khớp số đo** (nút ‹ tách khỏi chữ; tên dài gọn 2 dòng trong khung; panel 320px, tên 2 dòng, phân biệt được số thứ tự; hộp thoại ghi đủ dòng giới hạn).
+
+**Kiểm 5.001 đơn trên local (verdict yêu cầu, lần đầu tiên): PASS.** Tạo 5.001 đơn giả (code PI5001-*, NEW, tạo 29/11), POST xuất với khoảng 29–30/11: **400 sau 264ms**, đúng thông báo "Có hơn 5.000 đơn khớp bộ lọc — vượt tối đa 5.000 hàng/lần xuất, hãy thu hẹp bộ lọc (thêm khoảng ngày, trạng thái hoặc thanh toán) rồi xuất lại." Đã xóa sạch 5.001 đơn sau kiểm. Lưu ý: lần thử đầu FAIL với 403 "Yêu cầu không hợp lệ" — nguyên nhân là script test của Pi Em quên gửi header `Origin`; route chống CSRF (`originMatches`) chặn đúng thiết kế (trình duyệt thật luôn gửi Origin khi POST). Sửa script, chạy lại PASS. Đây cũng là bằng chứng phụ rằng lớp chống CSRF của endpoint xuất hoạt động.
+
+DB sau kiểm: 21 SP / 3 đơn / 4 danh mục, `pitmp-*` = 0, PI5001 = 0, TEST-001 `isFeatured=false`, `allowIndexing=false`; phiên admin tạm + server :3001 đã xóa/dừng. Không tìm thấy lỗi mới — fixup đạt, đủ điều kiện đẩy.
