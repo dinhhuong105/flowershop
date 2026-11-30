@@ -430,3 +430,48 @@ Ba trang, trạng thái luôn **Nháp**, tổng **13 chỗ `[CẦN ĐIỀN: ...]
 3. Bật 2FA (`AUTH_ENCRYPTION_KEY` khác khóa local, quét QR, cất 10 mã khôi phục) trước khi bật chuyển khoản.
 4. Khi muốn dùng email thông báo: tạo "mật khẩu ứng dụng" Gmail, đặt `SMTP_URL`/`EMAIL_FROM` trên Vercel rồi bật ở Cài đặt → Thông báo.
 5. Dữ liệu thật khi có (sản phẩm và ảnh, khu vực và phí, nội dung chính sách, tên miền, SEO); đọc và điền các bản nháp chính sách.
+
+## §15. Kiểm độc lập của Pi Em (kiểm chứng lại toàn bộ Ngày 26) — ĐÃ XONG 30/11/2026
+
+**Phạm vi:** đọc toàn bộ báo cáo này + diff 77 file (+7900/−323) + đọc trực tiếp mã nguồn các phần A/C/D (pipeline ảnh, email, chặn xuất bản); tự truy vấn DB đường chuẩn; chạy lại toàn bộ battery độc lập; probe CDP tự viết bằng Chrome thật (không dùng lại probe của team).
+
+**Sự cố giữa chừng (ghi rõ, không giấu):** battery lần 3 (bắt đầu ~16:16) bị cắt ở phút thứ 7 do máy ảo bị thay — kết quả lần 3 KHÔNG được tính. Postgres + Chrome mất theo; hạ tầng dựng lại từ đầu (cài lại PostgreSQL 16 + Chrome 158, `rebuild-flower-db.mjs` + migrate deploy + seed + recreate-test-data + tắt chỉ mục), rồi chạy lại battery lần 4 từ đầu. Log lần 4: `/tmp/pi-verify-full4.log`.
+
+### §15.1. Battery lần 4 — ĐẠT toàn bộ (exit 0)
+
+| Cổng | Kết quả | Thời gian |
+|---|---|---|
+| typecheck | PASS | 12 s |
+| lint | PASS | 28 s |
+| unit | **689/689 PASS** | 52 s |
+| test:db | **228/228 PASS** (227 cũ + 1 ca hồi quy mới của fixup §15.2.3) | 65 s |
+| build | PASS | 146 s |
+| test-security | PASS (quét tĩnh 86 ok, live-check 74 PASS, scan-live 23 PASS) | 39 s |
+| test:e2e | **155/155 PASS** — shop 31, checkout 16, admin 41, totp 13, quality 54 | 703 s |
+| test:head (chạy riêng) | TẤT CẢ ĐẠT, gồm `/faq` (flake §B.1 không tái hiện) | — |
+
+DB về đường chuẩn sau e2e: 21 SP / 3 đơn / 4 danh mục / 4 trang, `seo.allowIndexing=false`, outbox 0, phiên admin 0.
+
+### §15.2. Ba fixup do kiểm độc lập bắt được (đều đã commit, đều có test/chứng cứ)
+
+1. **`81d873e` — test:security sập vì symlink gãy (lần 1 FAIL).** `scripts/security-scan.mjs` (`listFiles`) gọi `statSync` không try/catch nên một symlink gãy (`e2e/.chrome-profile/SingletonCookie`, còn sót sau lần chạy e2e bị cắt) làm sập cả cổng bảo mật. Sửa: bỏ qua mục không stat được. Không phải lỗi app, nhưng cổng kiểm không được sập vì rác đĩa.
+2. **`d92f4e4` — S11 báo giả (lần 2 FAIL).** Quét bí mật bắt dòng trong báo cáo này trích nguyên văn chuỗi mẫu `-----BEGIN PRIVATE KEY-----` (câu giải thích, không phải khóa thật). Sửa: diễn đạt lại câu, giữ nguyên ý. Sau sửa, `test:security` chạy riêng: exit 0, TẤT CẢ ĐẠT.
+3. **`6c5523e` — LỖI THẬT: DB seed mới từ đầu chỉ có 1/4 trang.** `seedDefaultPages()` cũ chỉ seed khi bảng `pages` trống; migration dữ liệu Phần D đã chèn sẵn 1 trang Bảo mật nên `db:seed` mới từ đầu dừng luôn — thiếu Giới thiệu + 2 nháp chính sách. **Đính chính khẳng định D4:** câu "DB mới seed đã có 4 trang" chỉ đúng với DB dựng tăng dần (seed trước, migration sau — trường hợp của team); với DB dựng mới từ đầu thì sai (chỉ 1 trang). Ca test:db "migration dữ liệu" cũng sẽ rớt trên DB mới vì chỉ còn 1 trang chính sách. Sửa: seed từng trang mặc định còn thiếu theo slug, không đụng trang đã có (lũy đẳng); thêm ca hồi quy test:db mô phỏng đúng kịch bản (migration chèn 1 trang trước → seed phải tạo đủ 3 trang còn lại, gọi lần nữa trả 0). Đã kiểm: seed tạo đúng 3 trang thiếu, 5/5 ca nháp chính sách PASS, DB về 4 trang.
+
+### §15.3. Probe CDP tự viết (Chrome thật, phiên admin mint tạm, xóa sau)
+
+| Probe | Kết quả | Ghi chú |
+|---|---|---|
+| A — ảnh thật qua UI | **15/15 PASS** sau khi sửa probe | Ảnh 8 MP (EXIF 6 + GPS) 6,3 MB → trình duyệt thu 656 KB → `-d` 360 KB (≤400 KB), đúng hướng 1200×1600, không EXIF/GPS; `-t` 24,7 KB (≤60 KB), 360×480; lưới dùng `-t`; Gỡ xóa xem trước + cả cặp khỏi đĩa; trang SP dùng `-d` 360 KB. 4 FAIL ban đầu đều là lỗi probe (bấm nút khi chưa cuộn vào khung hình; tạo SP thử bằng URL `-t` của xem trước thay vì URL `-d` trong hidden input của form) — đã kiểm lại đúng cách, đều PASS. |
+| C+D — email, chặn xuất bản, viewport, /faq | **35/35 PASS** sau khi sửa probe | Trang thông báo hiện đúng trạng thái env (chưa cấu hình SMTP); axe 0 critical/serious ở 1440 + 390; không tràn ngang ở 360/390/768/1024/1440 trên 4 trang admin; `/faq` đủ title/description/robots. 2 FAIL ban đầu là lỗi probe (tìm nút theo chữ trong khi nút là icon-only với aria-label; so khớp tên trang phân biệt hoa/thường). |
+| D — nút nhanh xuất bản (chạy riêng) | **5/5 PASS** | Hàng "Chính sách đổi trả" có link Sửa (aria "Sửa trang") + nút nhanh (aria "Xuất bản trang"); bấm nút nhanh → hiện toast "Trang còn chỗ chưa điền", nháp vẫn chưa xuất bản. **Đóng mục để lại D.2** (chưa kiểm CDP cho nút nhanh + form xuất bản). |
+
+0 lỗi console/exception trong mọi phiên probe. Không còn file/dữ liệu thử sót lại: DB 21/3/4/4, outbox 0, phiên admin 0, không còn file ảnh thử trên đĩa.
+
+### §15.4. Live trước đẩy (trên live Day 25, chạy trước khi máy ảo thay)
+
+smoke-live 22/22, go-live-check 6/6, security-scan-live 24/24. Sẽ kiểm lại live sau khi đẩy (xem §15.5).
+
+### §15.5. Kết luận kiểm độc lập
+
+**ĐỦ ĐIỀU KIỆN ĐẨY + TAG v1.0-rc2.** Ba fixup đã sửa xong (2 cổng kiểm + 1 lỗi thật), battery lần 4 exit 0, probe CDP tự viết PASS toàn bộ ở những điểm team chưa kiểm qua UI. Đẩy theo mẫu Ngày 25 (nhánh từ remote main, cherry-pick, khôi phục `ci.yml` về bản remote vì token thiếu quyền Workflows, kiểm diff nhánh so với local main chỉ khác `ci.yml`, đẩy nhánh:main, xóa nhánh), tag `v1.0-rc2`, kiểm lại live rồi gửi báo cáo cho Claude trong chat mới.
