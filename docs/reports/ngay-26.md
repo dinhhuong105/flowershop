@@ -175,3 +175,9 @@ DB sau mỗi lần: **21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`** (r
 - VM bị thay giữa phiên (~05:13 +07, 30/11): PostgreSQL 16 + Chrome mất; dựng lại theo `AGENTS.md` (xóa cogentco khỏi `ubuntu.sources`, `apt-get update`, cài `postgresql-16` + Chrome 158, `pg_ctlcluster start`, `rebuild-flower-db.mjs` + `prisma migrate deploy` + `db:seed` + `recreate-test-data.ts` + `reset-allow-indexing-off.ts`). Lần chạy full đang dở lúc đó bị cắt ngang giữa quality (không tính). pnpm nằm ở `~/.local/bin`, không có sẵn trên PATH sau khi VM thay.
 - Log các lần chạy full: `~/workspace/day26-shots/e2e-full-run{1..5}.log` + `e2e/shots/e2e-*.log`; log verify: `~/workspace/day26-shots/verify-full*.log`.
 
+
+## Phần E. Dependabot — ĐÃ LÀM XONG 30/11/2026
+
+- **Đã làm:** thêm `.github/dependabot.yml` — `npm` cập nhật hằng tuần, chỉ bản vá (ignore `semver-major` + `semver-minor` cho mọi gói), giới hạn 5 PR mở; `github-actions` hằng tháng, giới hạn 5 PR mở. Tệp nằm ngoài `.github/workflows/` nên đẩy được bằng token hiện tại.
+- **Bằng chứng:** tệp `.github/dependabot.yml` (đã commit); cú pháp YAML kiểm bằng `python3 -c yaml.safe_load` — hợp lệ. Bản vá bảo mật được Dependabot security updates xử lý riêng — việc này Henry bật trong GitHub → Settings → Code security (ghi trong mục "Chờ Henry").
+- **ĐẠT E:** cấu hình đúng đặc tả; chưa kiểm thật trên GitHub (cần Henry bật alerts/security updates mới thấy PR đầu tiên — việc của Henry, không phải code).

@@ -1,0 +1,19 @@
+# Dependabot — Ngày 26 Phần E (30/11/2026)
+# Nằm ngoài .github/workflows/ nên đẩy được bằng token hiện tại.
+# Cập nhật phiên bản: chỉ bản vá (ignore major + minor); bản vá bảo mật
+# được Dependabot security updates xử lý riêng (Henry bật trong Settings).
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
