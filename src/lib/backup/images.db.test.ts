@@ -108,6 +108,8 @@ describe("backup:images trên DB local", () => {
     const summary = await downloadImageReferences(refs, {
       outDir,
       publicDir: "public",
+      // Máy chủ giả chạy loopback: chỉ test mới được bật cờ này.
+      allowLoopbackForTest: true,
     });
     // Ảnh 200 duy nhất (trùng URL ở 2 ref) tải 1 lần; ảnh 404 thiếu.
     const missing404 = summary.missing.filter((m) => m.url === `${baseUrl}/khong-co.png`);

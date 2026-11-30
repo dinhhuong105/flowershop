@@ -22,7 +22,9 @@
 // trong SettingsAudit (lịch sử, không phải ảnh đang dùng),
 // /images/placeholder.svg thì CÓ gồm (nó là ảnh trong public/).
 //
-// URL http(s) (Blob/CDN) tải qua fetch; đường dẫn bắt đầu `/`
+// URL http(s) (Blob/CDN) tải qua safeFetch (SSRF-safe: chặn
+// loopback/IP nội bộ, ghim IP đã kiểm, tối đa 3 redirect, kiểm
+// Content-Type + magic bytes ảnh); đường dẫn bắt đầu `/`
 // đọc từ thư mục public/ local. Ảnh thiếu (404/không tải được/
 // file local không tồn tại) được liệt kê cuối cùng và script
 // thoát khác 0 — nhưng vẫn tải được những ảnh còn lại.
@@ -31,6 +33,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { PrismaClient } from "@prisma/client";
 import { thumbUrl } from "../image-urls";
+import { safeFetch, SafeFetchError } from "../safe-fetch";
 
 // Khóa SiteSetting chứa URL ảnh (xem src/lib/settings.ts).
 export const IMAGE_SETTING_KEYS = [
@@ -206,11 +209,35 @@ export async function downloadImageReferences(
     publicDir: string;
     fetchImpl?: FetchImpl;
     timeoutMs?: number;
+    /** CHỈ DÙNG CHO TEST — cho phép safeFetch tới máy chủ giả loopback.
+     *  Script production không bao giờ đặt. */
+    allowLoopbackForTest?: boolean;
   },
 ): Promise<ImageDownloadSummary> {
   const timeoutMs = opts.timeoutMs ?? 10_000;
+  // Mặc định: tải URL remote qua safeFetch (SSRF-safe), KHÔNG dùng
+  // fetch thô — URL ảnh lấy từ DB có thể do admin nhập, fetch trực
+  // tiếp sẽ cho phép chạm tới loopback/IP nội bộ/metadata đám mây
+  // (Ngày 27 kiểm độc lập: quét tĩnh C7 báo FAIL trước khi sửa).
   const fetchImpl: FetchImpl =
-    opts.fetchImpl ?? ((url, init) => fetch(url, init) as unknown as ReturnType<FetchImpl>);
+    opts.fetchImpl ??
+    (async (url) => {
+      const r = await safeFetch(url, {
+        kind: "image",
+        timeoutMs,
+        maxBytes: MAX_IMAGE_BYTES,
+        allowLoopbackForTest: opts.allowLoopbackForTest ?? false,
+      });
+      return {
+        ok: r.status >= 200 && r.status < 300,
+        status: r.status,
+        arrayBuffer: async () =>
+          r.body.buffer.slice(
+            r.body.byteOffset,
+            r.body.byteOffset + r.body.byteLength,
+          ) as ArrayBuffer,
+      };
+    });
   await mkdir(opts.outDir, { recursive: true });
 
   // Gom theo URL duy nhất (giữ ref đầu tiên làm chủ file).
@@ -258,10 +285,23 @@ export async function downloadImageReferences(
           else bytes = buf;
         }
       } catch (error) {
-        reason =
-          error instanceof Error && error.name === "TimeoutError"
-            ? "hết thời gian chờ (10 giây)"
-            : "không tải được (lỗi mạng/DNS)";
+        if (error instanceof SafeFetchError) {
+          // Thông báo của safeFetch đã chứa mã HTTP (vd "máy chủ trả
+          // HTTP 404") hoặc lý do chặn (SSRF) — giữ nguyên để
+          // manifest chẩn đoán được; chỉ chuẩn hóa timeout và
+          // invalid_url (thông báo gốc có thể lặp lại URL).
+          reason =
+            error.code === "timeout"
+              ? "hết thời gian chờ (10 giây)"
+              : error.code === "invalid_url"
+                ? "URL không hợp lệ"
+                : error.message;
+        } else {
+          reason =
+            error instanceof Error && error.name === "TimeoutError"
+              ? "hết thời gian chờ (10 giây)"
+              : "không tải được (lỗi mạng/DNS)";
+        }
       }
     }
 

@@ -120,7 +120,12 @@ describe("downloadImageReferences", () => {
       { source: "Category#3.coverImage", url: "/images/local.png", dir: "categories/3" },
     ];
     try {
-      const summary = await downloadImageReferences(refs, { outDir, publicDir });
+      const summary = await downloadImageReferences(refs, {
+        outDir,
+        publicDir,
+        // Máy chủ giả chạy loopback: chỉ test mới được bật cờ này.
+        allowLoopbackForTest: true,
+      });
       assert.equal(summary.totalReferences, 3);
       assert.equal(summary.uniqueUrls, 2);
       assert.equal(summary.downloaded, 2);
@@ -150,7 +155,12 @@ describe("downloadImageReferences", () => {
       { source: "SiteSetting:general.logo", url: "data:image/png;base64,xxx", dir: "settings/general-logo" },
     ];
     try {
-      const summary = await downloadImageReferences(refs, { outDir, publicDir });
+      const summary = await downloadImageReferences(refs, {
+        outDir,
+        publicDir,
+        // Máy chủ giả chạy loopback: chỉ test mới được bật cờ này.
+        allowLoopbackForTest: true,
+      });
       assert.equal(summary.downloaded, 1);
       assert.equal(summary.missing.length, 3);
       const missingSources = summary.missing.map((m) => m.source);
@@ -158,6 +168,26 @@ describe("downloadImageReferences", () => {
       assert.ok(missingSources.includes("Category#3.coverImage"));
       assert.ok(missingSources.includes("SiteSetting:general.logo"));
       assert.ok(summary.missing.find((m) => m.source === "Product#1.images[1]")?.reason.includes("404"));
+    } finally {
+      await rm(outDir, { recursive: true, force: true });
+      await rm(publicDir, { recursive: true, force: true });
+    }
+  });
+
+  it("hồi quy SSRF (Ngày 27 kiểm độc lập): mặc định KHÔNG tải URL loopback/metadata", async () => {
+    const outDir = await mkdtemp(path.join(tmpdir(), "backup-images-"));
+    const publicDir = await mkdtemp(path.join(tmpdir(), "public-"));
+    const refs: ImageReference[] = [
+      { source: "Product#1.images[0]", url: `${baseUrl}/anh.png`, dir: "products/1" },
+      { source: "Product#1.images[1]", url: "http://169.254.169.254/latest/meta-data/", dir: "products/1" },
+    ];
+    try {
+      // KHÔNG bật allowLoopbackForTest: đường mặc định phải chặn cả hai
+      // trước khi kết nối (không tải được byte nào từ máy chủ giả).
+      const summary = await downloadImageReferences(refs, { outDir, publicDir });
+      assert.equal(summary.downloaded, 0);
+      assert.equal(summary.missing.length, 2);
+      assert.ok(summary.missing.every((m) => m.reason.includes("bị chặn")));
     } finally {
       await rm(outDir, { recursive: true, force: true });
       await rm(publicDir, { recursive: true, force: true });
