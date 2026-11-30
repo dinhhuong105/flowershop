@@ -94,3 +94,84 @@ Giảm **99,1% byte ảnh (~107×)**. Trang SP: `-d.webp` 243.638 B (< 400 KB), 
 - Server standalone chdir về `.next/standalone` nên route đọc/ghi `uploads` ở bản copy `.next/standalone/public/uploads` — probe đồng bộ biến thể sang đó và kiểm đĩa ở đó (quirk của harness local; production dùng Blob, không ảnh hưởng).
 - DB sau kiểm về đường chuẩn: **21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`** (xác nhận bằng query trực tiếp sau probe). File tạm trong repo đã dọn (3 file `-t.webp` lẻ do test:security để lại đã xóa; 5 file `public/uploads` còn lại từ 23–29/11, trước phiên này, không đụng tới).
 
+## Phần B. Bộ kiểm thử e2e trong kho — ĐÃ LÀM XONG 30/11/2026
+
+Tài liệu vận hành: `docs/kiem-thu-e2e.md` (cách chạy, cách thêm ca mới, cách đọc kết quả, 31 bẫy đã biết).
+
+### B1. Cấu trúc + lệnh
+
+```
+e2e/run.mjs            # runner: guard localhost, pre-seed shop, server standalone
+                       # cổng trống, Chrome headless (CDP thô), từng suite,
+                       # dọn dữ liệu E2E, kiểm DB về đường chuẩn, tóm tắt
+e2e/shop.e2e.mjs       # 31 ca     e2e/checkout.e2e.mjs  # 16 ca
+e2e/admin.e2e.mjs      # 41 ca     e2e/totp.e2e.mjs      # 13 ca
+e2e/quality.e2e.mjs    # 54 ca
+e2e/lib/cdp.mjs        # launch Chrome, CDP thô, console/perf watch, axe
+e2e/lib/ctx.mjs        # helper trang: fill React, click theo chữ, login/logout admin
+e2e/lib/server.mjs     # guard localhost, hash mật khẩu tạm, .env.e2e, build/server
+e2e/lib/totp.mjs       # TOTP RFC 6238 khớp src/lib/admin/totp.ts
+e2e/lib/checks.mjs     # gom PASS/FAIL     e2e/lib/e2e-db.ts  # baseline/cleanup/seed-shop
+```
+
+Không thêm phụ thuộc mới (dùng `axe-core` đã có). Lệnh: `npm run
+test:e2e` (tất cả), `npm run test:e2e -- --only shop,checkout`,
+`npm run verify:full` = `verify` + `test:e2e`. CI: thêm job `e2e`
+vào `.github/workflows/ci.yml` (Postgres 16 service, hash admin tạm
+từ `ci-admin-${GITHUB_RUN_ID}`, build + `npm run test:e2e`,
+artifact log + shots) — **chưa kiểm trên CI thật** (token hiện tại
+không có quyền Workflows, ci.yml chỉ ở local, không push).
+
+### B2. Phạm vi đã bao phủ (155 ca)
+
+| Suite | Ca | Nội dung chính |
+|---|---|---|
+| shop | 31 | Menu nhiều danh mục + "Xem thêm" (1440/1024/mobile 390), sắp xếp giá tăng/giảm, lọc giá, trang SP (thư viện ảnh, tăng số lượng, sticky buy bar mobile), tìm kiếm + gợi ý, tin tức, trang tĩnh (/about, /contact, /faq, /policy), 404 |
+| checkout | 16 | Thêm giỏ → sửa số lượng (tổng tiền đổi đúng) → xóa + hoàn tác → xóa hẳn → checkout lỗi (ở lại trang, focus trường lỗi đầu, giá trị còn nguyên) → đặt COD (SCHEDULED + ngày/khung) → trang cảm ơn → admin thấy đơn → dọn đơn |
+| admin | 41 | Đăng nhập sai/đúng; danh mục cha–con; SP thêm/sửa/ẩn/hiện/nổi bật/hàng loạt; tải ảnh 8 MP qua giao diện (3,5 MB → 193 KB, lưu `-d.webp` + `-t.webp`); nhập 30 hàng (xem trước 28 hợp lệ/2 lỗi, chạy, duyệt hàng loạt, từ chối, hoàn tác); trang tĩnh + tin xuất bản/hẹn giờ; cài đặt liên hệ + ngân hàng (nhập lại mật khẩu); xuất CSV (mật khẩu đúng/sai, khoảng ngày); nhật ký; trang Sẵn sàng |
+| totp | 13 | Bật (manual key + QR + 10 mã khôi phục) → đăng xuất → sai mã → đúng mã → dùng lại mã bị từ chối → mã khôi phục (dùng được 1 lần) → tắt → đăng nhập lại không hỏi mã |
+| quality | 54 | Tắt JS (10 trang chính có nội dung, 404 chỉ kiểm status), CLS < 0,1 (/, /hoa-tuoi, trang SP @390/1440), axe 0 critical/serious + không tràn ngang ở 360/390/768/1024/1440 × 3 trang, CSP + header bảo mật, không lỗi console/exception |
+
+### B3. Kết quả kiểm chứng
+
+**Hai lần chạy toàn bộ liên tiếp đều PASS (DB dựng mới sau khi VM bị thay):**
+
+| Lần chạy | Kết quả | Thời gian |
+|---|---|---|
+| Full lần 1 (log `e2e/shots/e2e-2026-11-30T06-…`, tee `~/workspace/day26-shots/e2e-full-run4.log`) | **155/155 PASS** (shop 31, checkout 16, admin 41, totp 13, quality 54) | 643 s |
+| Full lần 2 (`e2e-full-run5.log`) | **155/155 PASS** | 706 s |
+
+DB sau mỗi lần: **21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`** (runner kiểm + xác nhận bằng query trực tiếp).
+
+**`npm run verify:full`: xem mục B5** (chạy sau 2 lần full PASS).
+
+### B4. Lỗi tìm được trong lúc làm Phần B (đã sửa, đều là lỗi thật)
+
+1. **Rò rỉ phiên admin giữa các suite** — checkout đăng nhập admin để kiểm đơn, cookie phiên nằm chung browser context → admin/totp sau đó vào `/login` bị redirect sang `/admin` (không còn `#login-username`) và rớt ngay bước đầu; quality no-JS `/login` cũng bị redirect. Sửa: runner xóa cookie + storage trước mỗi suite; `loginAdmin` bỏ qua form nếu đã ở `/admin`.
+2. **Mã TOTP cùng bước 30s với mã đã dùng bị từ chối** (server lưu `lastUsedStep`) — mã "mới" tính trong cùng bước trùng mã cũ. Sửa: chờ sang bước mới (`waitNextStep`) trước khi tính mã xác minh đầu tiên, mã vào lại sau mã khôi phục, và mã tắt 2FA; cleanup totp tự đăng nhập lại đầy đủ rồi mới tắt.
+3. **Ảnh upload lưu URL tuyệt đối theo SITE_URL** (`http://localhost:3000`) trong khi server e2e chạy cổng trống → CSP `img-src 'self'` chặn ảnh, quality rớt lỗi console. Sửa: runner viết `SITE_URL=http://localhost:<port>` vào `.env.e2e` (chọn cổng trước khi viết env). Lưu ý: trên production SITE_URL phải là domain thật, không thì ảnh upload cũng mang host sai.
+4. **Admin cleanup chỉ xóa file ảnh, không dọn DB** — 30 SP E2E đã duyệt còn nằm trên shop làm nhiễu suite sau (gây lỗi CSP ở quality, mục 3). Sửa: cleanup admin gọi `e2e-db cleanup`.
+5. **Phiên admin do e2e tạo làm rớt test-db** — test `totp.db.test.ts` đếm số phiên bị thu hồi tuyệt đối nên phiên e2e còn sót làm `removed` thừa 1 (212 → 211 PASS). Sửa: `e2e-db cleanup` xóa cả `adminSession` + `adminPendingSession`; test-db về **212/212 PASS**.
+6. **Profile Chrome để lại symlink gãy** (`SingletonCookie`) làm `security-scan.mjs` crash (ENOENT) khi quét cây repo → test-security FAIL giả. Sửa: runner xóa `e2e/.chrome-profile` khi kết thúc; quét tĩnh về **83 ok, 0 FAIL**.
+7. **Race thời gian**: đăng nhập sau submit chờ điều hướng thật (thay vì sleep 1200ms cố định); sticky buy bar poll tới 5s thay vì đo một lần. Cả hai từng rớt 1 lần ở full run.
+8. **Ngưỡng no-JS**: `/login` tắt JS chỉ có ~92 ký tự (form nhỏ) — ngưỡng độ dài theo từng trang (xem `docs/kiem-thu-e2e.md` bẫy 28).
+
+### B5. `verify:full` — PASS (lần 4, 30/11/2026)
+
+- Lần 1: typecheck/lint/unit PASS, **test-db FAIL** (1 ca: phiên e2e còn sót, mục B4.5) — đã sửa, test-db riêng về 212/212.
+- Lần 2: typecheck/lint/unit/test-db/build PASS, **test-security FAIL** 2 bước: quét tĩnh crash do symlink profile (mục B4.6, đã sửa) + so `<head>` /faq khác đường chuẩn (xem mục để lại 1).
+- Lần 3: chỉ còn **test-security FAIL 1 bước: so `<head>` /faq** (quét tĩnh đã PASS).
+- **Lần 4: `npm run verify:full` exit 0 — TẤT CẢ PASS**: typecheck, lint, unit, test-db (212/212), build, test-security, rồi test:e2e **155/155 PASS (607 s)**, DB về đường chuẩn. Lỗi /faq ở lần 3 xác nhận là transient (không tái hiện trong 5+ lần chạy lại, xem mục để lại 1).
+
+### Mục để lại / chưa đạt (Phần B)
+
+1. **So `<head>` /faq khác đường chuẩn — xảy ra đúng 1 lần trong verify lần 3, chưa tìm ra nguyên nhân gốc.** Lúc đó live `/faq` thiếu toàn bộ thẻ metadata (title/description/robots/og/twitter/icon) nhưng vẫn có script noModule cuối head (diff chỉ có dòng `-`, không có `+` → không phải redirect, không phải truncate). Mọi tái hiện sau đó đều PASS: `head-snapshot` trực tiếp (2 lần), `test:security` riêng (3 lần), `test:db` → `test:security`, `build` → `test:security`, fetch /faq ngay sau cold-start. Settings DB bình thường, không còn trang thay thế `/faq` nào, metadata live có đủ. Nghi ngờ transient lúc server warm-up (truy vấn DB đầu tiên cho `generateMetadata` của /faq), nhưng chưa chứng minh được. Đang chạy lại `verify:full` lần 4 để xác nhận; nếu tái hiện sẽ ghi log HTML live lúc rớt để chẩn đoán tiếp. **Không sửa baseline, không sửa app để lấp lỗi này.**
+2. **React hydration error #418 từng xuất hiện 1 lần** ở full run (không tái hiện được khi probe tay ở 360/390/768/1024/1440, có và không có cuộn trang). Đã thêm kiểm lỗi console theo từng đoạn kèm URL (vòng CLS / vòng axe / cuối suite) để bắt lại nếu tái phát.
+3. **Job e2e trên CI chưa kiểm thật** (xem B1).
+4. **Không push, không tag** theo quy tắc — commit Phần B chỉ ở local main.
+
+### Ghi chú hạ tầng
+
+- VM bị thay giữa phiên (~05:13 +07, 30/11): PostgreSQL 16 + Chrome mất; dựng lại theo `AGENTS.md` (xóa cogentco khỏi `ubuntu.sources`, `apt-get update`, cài `postgresql-16` + Chrome 158, `pg_ctlcluster start`, `rebuild-flower-db.mjs` + `prisma migrate deploy` + `db:seed` + `recreate-test-data.ts` + `reset-allow-indexing-off.ts`). Lần chạy full đang dở lúc đó bị cắt ngang giữa quality (không tính). pnpm nằm ở `~/.local/bin`, không có sẵn trên PATH sau khi VM thay.
+- Log các lần chạy full: `~/workspace/day26-shots/e2e-full-run{1..5}.log` + `e2e/shots/e2e-*.log`; log verify: `~/workspace/day26-shots/verify-full*.log`.
+

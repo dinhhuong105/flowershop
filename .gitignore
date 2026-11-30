@@ -42,3 +42,7 @@ data/
 # trống qua .gitkeep. Trên Vercel dùng Vercel Blob thay cho đĩa.
 public/uploads/*
 !public/uploads/.gitkeep
+
+# e2e trong kho (Ngày 26 Phần B): ảnh chụp + log + profile Chrome tạm.
+e2e/shots/
+e2e/.chrome-profile/

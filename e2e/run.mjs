@@ -1,0 +1,207 @@
+// Runner e2e — `npm run test:e2e [-- --only shop,checkout]`
+// Chạy toàn bộ suite trên server standalone local + Chrome headless
+// thật (CDP thô, không thêm phụ thuộc). Mỗi suite tự dọn dữ liệu
+// của mình; cuối lần chạy: dọn toàn bộ tiền tố E2E + kiểm DB về
+// đúng đường chuẩn (21 SP / 3 đơn / 4 danh mục, allowIndexing=false).
+// An toàn: từ chối khi DATABASE_URL không phải localhost.
+// Log đầy đủ ghi ra e2e/shots/e2e-<timestamp>.log.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { execFile } from "node:child_process";
+import { CDP, evaljs, launchChrome, sleep } from "./lib/cdp.mjs";
+import { Checks } from "./lib/checks.mjs";
+import { createPageCtx } from "./lib/ctx.mjs";
+import {
+  ensureBuild,
+  freePort,
+  guardLocalhost,
+  makeTempPassword,
+  startStandalone,
+  stopServer,
+  writeTempEnv,
+} from "./lib/server.mjs";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const shotsDir = path.join(repoRoot, "e2e", "shots");
+const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+const logFile = path.join(shotsDir, `e2e-${ts}.log`);
+fs.mkdirSync(shotsDir, { recursive: true });
+const logStream = fs.createWriteStream(logFile, { flags: "a" });
+function log(...args) {
+  const line = args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ");
+  console.log(line);
+  logStream.write(line + "\n");
+}
+
+const SUITES = [
+  { name: "shop", file: "./shop.e2e.mjs" },
+  { name: "checkout", file: "./checkout.e2e.mjs" },
+  { name: "admin", file: "./admin.e2e.mjs" },
+  { name: "totp", file: "./totp.e2e.mjs" },
+  { name: "quality", file: "./quality.e2e.mjs" },
+];
+
+function parseArgs() {
+  const onlyArg = process.argv.find((a) => a.startsWith("--only="));
+  const only = onlyArg ? onlyArg.slice("--only=".length).split(",").map((s) => s.trim()) : null;
+  // Hỗ trợ cả dạng `npm run test:e2e -- --only shop,checkout` (npm
+  // truyền nguyên chuỗi sau `--` vào argv).
+  const onlyIdx = process.argv.indexOf("--only");
+  const only2 = onlyIdx >= 0 ? process.argv[onlyIdx + 1]?.split(",").map((s) => s.trim()) : null;
+  return { only: only ?? only2 };
+}
+
+function runTsx(script, args) {
+  return new Promise((resolve) => {
+    const nodeBin = fs.existsSync(`${process.env.HOME}/tools/node22/bin/node`)
+      ? `${process.env.HOME}/tools/node22/bin/node`
+      : "node";
+    execFile(
+      nodeBin,
+      ["./node_modules/tsx/dist/cli.mjs", script, ...args],
+      { cwd: repoRoot, env: { ...process.env, PATH: `${process.env.HOME}/tools/node22/bin:${process.env.PATH}` } },
+      (err, stdout, stderr) => resolve({ ok: !err, out: (stdout + stderr).trim() }),
+    );
+  });
+}
+
+async function main() {
+  const started = Date.now();
+  const { only } = parseArgs();
+  const selected = only ? SUITES.filter((s) => only.includes(s.name)) : SUITES;
+  if (only && selected.length === 0) {
+    log(`e2e: không có suite nào khớp --only=${only.join(",")} (có: ${SUITES.map((s) => s.name).join(",")})`);
+    process.exitCode = 2;
+    return;
+  }
+  log(`e2e: bắt đầu ${new Date().toLocaleString("vi-VN")} — suites: ${selected.map((s) => s.name).join(", ")}`);
+  log(`e2e: log đầy đủ: ${logFile}`);
+
+  let serverProc = null;
+  let chromeProc = null;
+  let cdp = null;
+  let port = 0;
+  const allChecks = [];
+  try {
+    guardLocalhost(repoRoot);
+    log("e2e: guard localhost OK (DATABASE_URL trỏ localhost, không production).");
+    // Suite shop cần danh mục phụ để menu tràn vào "Xem thêm" — seed
+    // TRƯỚC khi server lên vì header dùng Data Cache (seed sau khi
+    // server lên thì menu không thấy danh mục mới cho tới khi restart).
+    if (selected.some((s) => s.name === "shop")) {
+      const pre = await runTsx("e2e/lib/e2e-db.ts", ["seed-shop"]);
+      log(`e2e: seed-shop trước khi lên server: ${pre.out.slice(-80)}`);
+    }
+    await ensureBuild(repoRoot, log);
+    const tempPassword = makeTempPassword();
+    // Chọn cổng TRƯỚC khi viết .env.e2e để SITE_URL trỏ đúng origin
+    // server e2e (xem writeTempEnv).
+    port = await freePort(3321);
+    const envFile = writeTempEnv(repoRoot, tempPassword, `http://localhost:${port}`);
+    log("e2e: đã viết .env.e2e tạm (mật khẩu admin tạm ngẫu nhiên, chỉ trong tiến trình này).");
+    const startedServer = await startStandalone(repoRoot, port, envFile, log);
+    serverProc = startedServer.server;
+    const base = startedServer.base;
+    const uploadsDir = startedServer.uploadsDir;
+
+    const chromePort = port + 100;
+    const profileDir = path.join(repoRoot, "e2e", ".chrome-profile");
+    const launched = await launchChrome(chromePort, profileDir);
+    chromeProc = launched.chrome;
+    cdp = await CDP.connect(launched.wsUrl);
+    log("e2e: Chrome headless đã lên.");
+
+    const shared = { base, repoRoot, shotsDir, uploadsDir, adminPassword: tempPassword, log };
+
+    for (const suite of selected) {
+      const checks = new Checks(suite.name, log);
+      allChecks.push(checks);
+      const mod = await import(suite.file);
+      const sessionId = await cdp.newPage();
+      // Cô lập phiên giữa các suite: checkout đăng nhập admin để
+      // kiểm đơn, cookie phiên đó nằm chung browser context — nếu
+      // không xóa, suite admin/totp sau đó vào /login sẽ bị redirect
+      // sang /admin (không còn #login-username) và rớt ngay bước đầu.
+      await cdp.send("Network.enable", {}, sessionId).catch(() => {});
+      await cdp.send("Network.clearBrowserCookies", {}, sessionId).catch(() => {});
+      await evaljs(cdp, sessionId, "localStorage.clear(); sessionStorage.clear();").catch(() => {});
+      const ctx = createPageCtx({ cdp, sessionId, base, checks, log, shotsDir, repoRoot });
+      ctx.shared = shared;
+      log(`\n== e2e: suite ${suite.name} ==`);
+      const t0 = Date.now();
+      try {
+        await mod.run(ctx);
+      } catch (err) {
+        checks.check(`suite ${suite.name} chạy hết không ném lỗi`, false, String(err).slice(0, 400));
+        log(`e2e: suite ${suite.name} ném lỗi: ${err?.stack || err}`);
+      } finally {
+        try {
+          if (typeof mod.cleanup === "function") await mod.cleanup(ctx);
+        } catch (err) {
+          checks.check(`suite ${suite.name} tự dọn không ném lỗi`, false, String(err).slice(0, 300));
+        }
+        try {
+          await cdp.closePage(sessionId);
+        } catch {}
+      }
+      log(`== e2e: suite ${suite.name}: ${checks.pass} PASS, ${checks.fail} FAIL (${Math.round((Date.now() - t0) / 1000)}s) ==`);
+    }
+  } catch (err) {
+    log(`e2e: LỖI RUNNER: ${err?.stack || err}`);
+    process.exitCode = 1;
+  } finally {
+    // Dọn toàn bộ dữ liệu E2E còn sót (mọi suite) + kiểm đường chuẩn.
+    try {
+      const r = await runTsx("e2e/lib/e2e-db.ts", ["cleanup"]);
+      log(`e2e: dọn cuối: ${r.out}`);
+    } catch (err) {
+      log(`e2e: dọn cuối lỗi: ${err}`);
+    }
+    let baselineOk = false;
+    try {
+      const r = await runTsx("e2e/lib/e2e-db.ts", ["baseline"]);
+      log(`e2e: baseline sau chạy: ${r.out}`);
+      const m = /\{[^}]*\}/.exec(r.out);
+      const b = JSON.parse(m[0]);
+      baselineOk = b.products === 21 && b.orders === 3 && b.categories === 4 && b.allowIndexing === "false";
+      log(`e2e: DB về đường chuẩn (21 SP / 3 đơn / 4 danh mục, allowIndexing=false): ${baselineOk ? "ĐÚNG" : "SAI"}`);
+    } catch (err) {
+      log(`e2e: kiểm baseline lỗi: ${err}`);
+    }
+    try {
+      if (cdp) cdp.close();
+    } catch {}
+    try {
+      if (chromeProc) chromeProc.kill();
+    } catch {}
+    try {
+      // Xóa profile Chrome sau khi dừng Chrome: trong profile có
+      // symlink gãy (SingletonCookie...) làm security-scan quét cây
+      // repo crash (ENOENT) — và đây vốn là file tạm của lần chạy.
+      fs.rmSync(path.join(repoRoot, "e2e", ".chrome-profile"), { recursive: true, force: true });
+    } catch {}
+    try {
+      if (serverProc) await stopServer(serverProc, port);
+    } catch {}
+    try {
+      fs.rmSync(path.join(repoRoot, ".env.e2e"), { force: true });
+      log("e2e: đã xóa .env.e2e tạm.");
+    } catch {}
+    const totalPass = allChecks.reduce((a, c) => a + c.pass, 0);
+    const totalFail = allChecks.reduce((a, c) => a + c.fail, 0);
+    const elapsed = Math.round((Date.now() - started) / 1000);
+    log(`\n== e2e: TÓM TẮT ==`);
+    for (const c of allChecks) log(`  ${c.suite}: ${c.pass} PASS, ${c.fail} FAIL${c.failed.length ? " — rớt: " + c.failed.join("; ") : ""}`);
+    log(`  TỔNG: ${totalPass} PASS, ${totalFail} FAIL — thời gian ${elapsed}s`);
+    log(`  Ảnh chụp: ${shotsDir}`);
+    log(`  Log đầy đủ: ${logFile}`);
+    log(`  DB đường chuẩn: ${baselineOk ? "ĐÚNG" : "SAI"}`);
+    const ok = totalFail === 0 && baselineOk;
+    log(`e2e: ${ok ? "TẤT CẢ PASS" : "CÓ FAIL"}`);
+    if (!ok) process.exitCode = 1;
+    logStream.end();
+  }
+}
+
+await main();

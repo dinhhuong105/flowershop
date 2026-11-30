@@ -1,0 +1,128 @@
+// Helper DB cho e2e — chạy bằng `npx tsx e2e/lib/e2e-db.ts <lệnh>`.
+//   baseline  — in JSON { products, orders, categories, allowIndexing }
+//   cleanup   — xóa mọi dữ liệu mang tiền tố E2E + dọn rate_limit_events
+// Chỉ chạy khi DATABASE_URL trỏ localhost (như clean-test-data.ts).
+// Tiền tố nhận diện: SKU "E2E-%", slug "e2e-%", tên "E2E %",
+// đơn có senderName bắt đầu "E2E", lô nhập sourceName "E2E-%".
+import { db } from "../../src/lib/db";
+
+function dbHostIsLocalhost(): boolean {
+  try {
+    const host = new URL((process.env.DATABASE_URL ?? "").trim()).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+async function baseline() {
+  const [products, orders, categories] = await Promise.all([
+    db.product.count(),
+    db.order.count(),
+    db.category.count(),
+  ]);
+  const allow = await db.siteSetting.findUnique({ where: { key: "seo.allowIndexing" } });
+  console.log(JSON.stringify({ products, orders, categories, allowIndexing: allow?.value ?? null }));
+}
+
+async function cleanup() {
+  // Đơn trước (OrderItem/Event cascade theo schema), rồi sản phẩm.
+  const orders = await db.order.deleteMany({ where: { senderName: { startsWith: "E2E" } } });
+  const products = await db.product.deleteMany({ where: { sku: { startsWith: "E2E-" } } });
+  // Sản phẩm nhập từ lô E2E mang SKU theo CSV (đã có tiền tố E2E- nên
+  // xóa ở trên); sản phẩm import không SKU thì xóa theo sourceName.
+  const imported = await db.product.deleteMany({
+    where: { source: "import", sourceName: { startsWith: "E2E-" } },
+  });
+  const cats = await db.category.deleteMany({ where: { slug: { startsWith: "e2e-" } } });
+  const news = await db.newsArticle.deleteMany({ where: { slug: { startsWith: "e2e-" } } });
+  const pages = await db.page.deleteMany({ where: { slug: { startsWith: "e2e-" } } });
+  const batches = await db.importBatch.deleteMany({ where: { sourceName: { startsWith: "E2E-" } } });
+  const rate = await db.rateLimitEvent.deleteMany({});
+  // Lần đăng nhập sai của suite admin ghi vào admin_login_attempts
+  // (bảng riêng, không phải rate_limit_events) — dọn để lần chạy
+  // sau không bị khóa giới hạn 5 sai/15 phút (bẫy đã biết).
+  const loginAttempts = await db.adminLoginAttempt.deleteMany({});
+  // Phiên admin do các suite e2e tạo (đăng nhập để kiểm tra): dọn
+  // hết để DB sạch — phiên sót làm rớt test-db totp.db.test.ts
+  // (revokeOtherAdminSessions đếm cả phiên ngoài test). Phiên chờ
+  // xác minh 2FA cũng dọn cùng.
+  const sessions = await db.adminSession.deleteMany({});
+  const pending = await db.adminPendingSession.deleteMany({});
+  // Ảnh mồ côi mang tên băm thì không nhận diện được bằng tiền tố —
+  // chỉ dọn khi suite tự ghi lại URL ảnh đã tải (không làm ở đây).
+  console.log(
+    JSON.stringify({
+      orders: orders.count,
+      products: products.count + imported.count,
+      categories: cats.count,
+      news: news.count,
+      pages: pages.count,
+      batches: batches.count,
+      rateLimitEvents: rate.count,
+      loginAttempts: loginAttempts.count,
+      sessions: sessions.count,
+      pendingSessions: pending.count,
+    }),
+  );
+}
+
+// Xóa một đơn theo mã (dùng khi suite checkout dọn đơn của mình).
+async function deleteOrder(code: string) {
+  const o = await db.order.deleteMany({ where: { code } });
+  console.log(JSON.stringify({ deleted: o.count }));
+}
+
+// Dữ liệu riêng cho suite shop: 8 danh mục phụ (đủ nhiều để menu
+// tràn vào "Xem thêm") + 1 bài tin tức đã xuất bản (seed có 0 bài).
+// Mọi thứ mang tiền tố e2e- nên `cleanup` dọn được.
+async function seedShop() {
+  for (let i = 1; i <= 8; i++) {
+    await db.category.upsert({
+      where: { slug: `e2e-menu-${String(i).padStart(2, "0")}` },
+      update: {},
+      create: {
+        name: `E2E Menu ${String(i).padStart(2, "0")}`,
+        slug: `e2e-menu-${String(i).padStart(2, "0")}`,
+        sortOrder: 100 + i,
+      },
+    });
+  }
+  await db.newsArticle.upsert({
+    where: { slug: "e2e-tin-shop" },
+    update: { isPublished: true },
+    create: {
+      title: "E2E Tin shop",
+      slug: "e2e-tin-shop",
+      excerpt: "Bài tin E2E cho suite shop.",
+      content: "Nội dung bài tin E2E — chỉ để kiểm thử.",
+      isPublished: true,
+      publishedAt: new Date(),
+    },
+  });
+  console.log(JSON.stringify({ seeded: true }));
+}
+
+async function main() {
+  process.loadEnvFile(".env");
+  if (process.env.NODE_ENV === "production" || !dbHostIsLocalhost()) {
+    console.error("[e2e-db] Từ chối chạy: chỉ DB localhost, không production.");
+    process.exitCode = 1;
+    return;
+  }
+  const cmd = process.argv[2];
+  if (cmd === "baseline") await baseline();
+  else if (cmd === "cleanup") await cleanup();
+  else if (cmd === "seed-shop") await seedShop();
+  else if (cmd === "delete-order") await deleteOrder(process.argv[3] ?? "");
+  else {
+    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | delete-order <code>");
+    process.exitCode = 1;
+  }
+  await db.$disconnect();
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
