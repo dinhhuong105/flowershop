@@ -1,4 +1,4 @@
-# Định dạng tệp sao lưu — Ngày 27 Phần A (FORMAT v1)
+# Định dạng tệp sao lưu — Ngày 28 Phần C (FORMAT v2)
 
 Tệp `.bin` do `createBackup()` tạo. Toàn bộ nội dung (kể cả header
 JSON) được mô tả đầy đủ trong docstring đầu
@@ -10,7 +10,7 @@ JSON) được mô tả đầy đủ trong docstring đầu
 
 ```
 [0..4)   magic "HFBK"
-[4]      version byte = 0x01
+[4]      version byte = 0x02 (v2)
 [5..9)   headerLen: uint32 big-endian
 [9..9+N) header JSON (UTF-8)
 [..+12)  IV AES-256-GCM, 12 byte ngẫu nhiên
@@ -19,18 +19,35 @@ JSON) được mô tả đầy đủ trong docstring đầu
           của gzip(JSONL, mtime=0)
 ```
 
+**Xác thực header (v2):** GCM `setAAD` trên đúng các byte
+magic + version + headerLen + header (dạng nhị phân). Đổi bất kỳ
+trường header nào (`migration`, `createdAt`, `rowCounts`,
+`contentSha256`, `commit`, `formatVersion`, `models`) cũng làm
+giải mã thất bại — lỗi GCM tag, không phải lỗi riêng từng trường.
+
+**Tương thích ngược:** tệp v1 (version byte `0x01`, không có AAD)
+vẫn đọc được. Header của v1 KHÔNG được xác thực:
+`decryptBackup` in cảnh báo "header của bản v1 không được xác
+thực" và trả `headerAuthenticated: false` (v2 trả `true`).
+
 ## Header JSON (chỉ metadata, không chứa dữ liệu khách)
 
 ```json
 {
-  "formatVersion": "1",
+  "formatVersion": "2",
   "createdAt": "2026-11-30T11:00:00.000Z",
   "migration": "20261130170000_day26_d_policy_drafts",
   "models": ["SiteSetting", "ShippingZone", "..."],
   "rowCounts": { "Product": 21, "Order": 3 },
-  "contentSha256": "<hex sha256 của JSONL gốc>"
+  "contentSha256": "<hex sha256 của JSONL gốc>",
+  "commit": "<VERCEL_GIT_COMMIT_SHA, trống nếu không có>"
 }
 ```
+
+## Tên tệp
+
+`backup-<yyyyMMdd-HHmmss>-<32 ký tự hex>.bin` (16 byte ngẫu nhiên;
+v1 chỉ có 6 ký tự hex).
 
 ## JSONL (sau giải mã + gunzip)
 
@@ -38,7 +55,7 @@ Một dòng một hàng, theo thứ tự `models` trong header, trong mỗi
 bảng theo khóa chính tăng dần:
 
 ```json
-{"model":"Product","row":{"id":1,"name":"...","createdAt":"2026-11-30T11:00:00.000Z","price":250000}}
+{"model":"Product","row":{"id":1,"name":"...","createdAt":"2026-11-30T04:00:00.000Z","price":250000}}
 ```
 
 Tuần tự hóa giá trị: Date → ISO, Decimal → string, BigInt → string,

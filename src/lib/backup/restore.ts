@@ -146,6 +146,9 @@ export type RestoreResult = {
   // Ngày 28 D1: các hàng do migration chèn đã dọn (confirm) hoặc
   // sẽ dọn (dry-run) khi dùng --clear-migration-rows.
   clearedMigrationRows?: ClearedMigrationRow[];
+  // Ngày 28 C2: true khi header của tệp được GCM xác thực (v2),
+  // false với tệp v1 (đọc được nhưng header không xác thực).
+  headerAuthenticated: boolean;
 };
 
 // Ngày 28 D1 — các hàng do migration chèn sẵn trên DB vừa
@@ -245,7 +248,7 @@ export async function restoreBackup(
 ): Promise<RestoreResult> {
   const dryRun = opts.dryRun ?? true;
   const clearMigrationRows = opts.clearMigrationRows ?? false;
-  const { header, tables }: DecryptedBackup = decryptBackup(buffer);
+  const { header, tables, headerAuthenticated }: DecryptedBackup = decryptBackup(buffer);
 
   // 1. Migration phải khớp migration mới nhất đã áp dụng ở DB đích.
   const latest = await getLatestAppliedMigration(client);
@@ -276,6 +279,7 @@ export async function restoreBackup(
       dryRun: true,
       counts: { ...header.rowCounts },
       nonEmptyTables: nonEmpty,
+      headerAuthenticated,
       ...(clearedMigrationRows !== undefined ? { clearedMigrationRows } : {}),
     };
   }
@@ -369,6 +373,7 @@ export async function restoreBackup(
     dryRun: false,
     counts: { ...header.rowCounts },
     verifiedCounts,
+    headerAuthenticated,
     ...(toClear.length > 0 ? { clearedMigrationRows: toClear } : {}),
   };
 }

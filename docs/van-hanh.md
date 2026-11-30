@@ -384,7 +384,7 @@ có snapshot thì script từ chối xóa. Đây là chốt chặn cuối cùng,
 
 - Bản tự động: Vercel Dashboard → project `flowershop` →
   Storage → Blob store → thư mục `backups/` (tên tệp dạng
-  `backup-<yyyyMMdd-HHmmss>-<6 ký tự hex>.bin`). Tải tệp `.bin`
+  `backup-<yyyyMMdd-HHmmss>-<32 ký tự hex>.bin`). Tải tệp `.bin`
   về máy.
 - Bản tải tay: trong admin, **Cài đặt → Sao lưu** → nút **Tải
   bản sao lưu** (cần nhập lại mật khẩu quản trị, + mã 6 số nếu

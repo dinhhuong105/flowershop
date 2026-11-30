@@ -2,7 +2,8 @@
 // Chạy: npx tsx --test src/lib/backup/backup.test.ts
 // Các ca kiểm: khóa (thiếu/sai/trùng AUTH), round-trip mã hóa,
 // sai khóa, sửa 1 byte, cắt cụt, header + số hàng, test canh DMMF.
-import { randomBytes } from "node:crypto";
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { gzipSync, type ZlibOptions } from "node:zlib";
 import assert from "node:assert/strict";
 import { describe, it, before, after } from "node:test";
 import { Prisma } from "@prisma/client";
@@ -114,7 +115,7 @@ describe("encrypt/decrypt round-trip", () => {
       "20261130170000_day26_d_policy_drafts",
     );
     assert.equal(byteSize, buffer.length);
-    assert.match(fileName, /^backup-\d{8}-\d{6}-[0-9a-f]{6}\.bin$/);
+    assert.match(fileName, /^backup-\d{8}-\d{6}-[0-9a-f]{32}\.bin$/);
     assert.equal(header.formatVersion, BACKUP_FORMAT_VERSION);
     assert.equal(header.migration, "20261130170000_day26_d_policy_drafts");
     assert.match(header.createdAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
@@ -184,6 +185,138 @@ describe("encrypt/decrypt round-trip", () => {
     const fake = Buffer.from(buffer);
     fake[0] = 0x58; // 'X'
     assert.throws(() => decryptBackup(fake), /sai magic/);
+  });
+});
+
+// Ngày 28 C — định dạng v2: header được GCM xác thực (setAAD).
+describe("định dạng v2 (Ngày 28 C)", () => {
+  // Đóng lại envelope với header đã sửa một trường (giữ nguyên
+  // IV/tag/ciphertext) — v2 phải từ chối vì header nằm trong AAD.
+  function rebuildWithHeader(
+    buffer: Buffer,
+    mutate: (h: Record<string, unknown>) => void,
+  ): Buffer {
+    const headerLen = buffer.readUInt32BE(5);
+    const headerStart = 9;
+    const header = JSON.parse(
+      buffer.subarray(headerStart, headerStart + headerLen).toString("utf8"),
+    ) as Record<string, unknown>;
+    mutate(header);
+    const newHeaderJson = Buffer.from(JSON.stringify(header), "utf8");
+    const newHeaderLen = Buffer.alloc(4);
+    newHeaderLen.writeUInt32BE(newHeaderJson.length, 0);
+    const tail = buffer.subarray(headerStart + headerLen); // IV + tag + ciphertext
+    return Buffer.concat([
+      buffer.subarray(0, 4),
+      Buffer.from([buffer[4]]),
+      newHeaderLen,
+      newHeaderJson,
+      tail,
+    ]);
+  }
+
+  // Dựng một tệp v1 (không AAD) từ các bảng đã giải mã của một tệp
+  // v2 — dùng làm mẫu v1 cho test tương thích ngược.
+  function buildV1Buffer(buffer: Buffer): Buffer {
+    const { header, tables } = decryptBackup(buffer);
+    const lines: string[] = [];
+    for (const model of EXPORTED_MODELS) {
+      for (const row of tables[model] ?? []) lines.push(JSON.stringify({ model, row }));
+    }
+    const jsonl = lines.length === 0 ? "" : lines.join("\n") + "\n";
+    const v1Header = {
+      formatVersion: "1",
+      createdAt: header.createdAt,
+      migration: header.migration,
+      models: header.models,
+      rowCounts: header.rowCounts,
+      contentSha256: createHash("sha256").update(jsonl, "utf8").digest("hex"),
+    };
+    const headerJson = Buffer.from(JSON.stringify(v1Header), "utf8");
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", getBackupKey(), iv);
+    const ciphertext = Buffer.concat([
+      cipher.update(gzipSync(jsonl, { level: 9, mtime: 0 } as ZlibOptions)),
+      cipher.final(),
+    ]);
+    const tag = cipher.getAuthTag();
+    const headerLen = Buffer.alloc(4);
+    headerLen.writeUInt32BE(headerJson.length, 0);
+    return Buffer.concat([
+      Buffer.from("HFBK", "ascii"),
+      Buffer.from([1]),
+      headerLen,
+      headerJson,
+      iv,
+      tag,
+      ciphertext,
+    ]);
+  }
+
+  it("v2: version byte 0x02, formatVersion '2', header có commit, tên tệp hậu tố 32 hex", () => {
+    const { buffer, header, fileName } = encryptBackupPayload(sampleTables(), "m1");
+    assert.equal(buffer[4], 0x02);
+    assert.equal(header.formatVersion, "2");
+    assert.equal(header.commit, "", "local không có VERCEL_GIT_COMMIT_SHA thì commit trống");
+    assert.match(fileName, /^backup-\d{8}-\d{6}-[0-9a-f]{32}\.bin$/);
+    const { header: h2, headerAuthenticated } = decryptBackup(buffer);
+    assert.equal(h2.formatVersion, "2");
+    assert.equal(headerAuthenticated, true);
+  });
+
+  it("v2: VERCEL_GIT_COMMIT_SHA có thì header.commit ghi đúng", () => {
+    const saved = process.env.VERCEL_GIT_COMMIT_SHA;
+    process.env.VERCEL_GIT_COMMIT_SHA = "abc123def456";
+    try {
+      const { header } = encryptBackupPayload(sampleTables(), "m1");
+      assert.equal(header.commit, "abc123def456");
+    } finally {
+      if (saved === undefined) delete process.env.VERCEL_GIT_COMMIT_SHA;
+      else process.env.VERCEL_GIT_COMMIT_SHA = saved;
+    }
+  });
+
+  it("sửa từng trường header → v2 từ chối (header nằm trong AAD)", () => {
+    const { buffer } = encryptBackupPayload(sampleTables(), "m1");
+    const cases: Array<[string, (h: Record<string, unknown>) => void]> = [
+      ["migration", (h) => { h.migration = "99999999999999_migration_khac"; }],
+      ["createdAt", (h) => { h.createdAt = "2000-01-01T00:00:00.000Z"; }],
+      ["formatVersion", (h) => { h.formatVersion = "1"; }],
+      ["rowCounts", (h) => {
+        h.rowCounts = { ...(h.rowCounts as Record<string, number>), Product: 99 };
+      }],
+      ["models", (h) => { h.models = ["Product"]; }],
+      ["contentSha256", (h) => { h.contentSha256 = "0".repeat(64); }],
+      ["commit", (h) => { h.commit = "deadbeef"; }],
+    ];
+    for (const [field, mutate] of cases) {
+      assert.throws(
+        () => decryptBackup(rebuildWithHeader(buffer, mutate)),
+        /giải mã thất bại|phiên bản|không khớp/,
+        `sửa trường ${field} phải bị từ chối`,
+      );
+    }
+  });
+
+  it("tệp v1 mẫu vẫn đọc được, headerAuthenticated=false, in cảnh báo", () => {
+    const { buffer } = encryptBackupPayload(sampleTables(), "m1");
+    const v1 = buildV1Buffer(buffer);
+    assert.equal(v1[4], 0x01);
+    const origWarn = console.warn;
+    let warned = "";
+    console.warn = (...args: unknown[]) => {
+      warned += args.join(" ");
+    };
+    try {
+      const { header, tables, headerAuthenticated } = decryptBackup(v1);
+      assert.equal(header.formatVersion, "1");
+      assert.equal(headerAuthenticated, false);
+      assert.equal(tables.Product.length, 2);
+      assert.equal(tables.Category.length, 1);
+    } finally {
+      console.warn = origWarn;
+    }
+    assert.match(warned, /header của bản v1 không được xác thực/);
   });
 });
 

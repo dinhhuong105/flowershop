@@ -5,8 +5,8 @@
 //   là buffer mã hóa, không bao giờ là JSONL rõ. Store đang Public
 //   nên mã hóa là bắt buộc.
 // - Tên: `backups/<fileName>` (fileName từ createBackup, đã có hậu
-//   tố ngẫu nhiên 6 hex) — put với addRandomSuffix: false để tên
-//   giữ nguyên.
+//   tố ngẫu nhiên 32 hex từ Ngày 28 C) — put với
+//   addRandomSuffix: false để tên giữ nguyên.
 // - Chỉ xóa bản cũ SAU KHI bản mới tải lên thành công, và CHỈ trong
 //   prefix `backups/`. Tải lỗi → KHÔNG xóa gì.
 // - URL Blob KHÔNG được trả ra log hay trang công khai: hàm này trả

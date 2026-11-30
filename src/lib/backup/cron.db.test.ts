@@ -130,7 +130,7 @@ describe("runDailyJobs — sao lưu tự động (DB + mock Blob)", () => {
     assert.equal(mock.puts[0].body.subarray(0, 4).toString("ascii"), "HFBK");
     assert.ok(!mock.puts[0].body.toString("utf8").includes('"model":"Product"'));
     const decrypted = decryptBackup(mock.puts[0].body);
-    assert.equal(decrypted.header.formatVersion, "1");
+    assert.equal(decrypted.header.formatVersion, "2");
     const lastAuto = await getLastAutoBackupAt();
     assert.ok(lastAuto, "lastAutoSuccessAt phải được ghi");
     assert.ok(Date.now() - Date.parse(lastAuto) < 60_000, "mốc phải là vừa xong");
@@ -250,8 +250,8 @@ describe("createBackup tươi (dùng cho nút tải tay)", () => {
     const a = await createBackup();
     const b = await createBackup();
     assert.notEqual(a.fileName, b.fileName);
-    assert.equal(decryptBackup(a.buffer).header.formatVersion, "1");
-    assert.equal(decryptBackup(b.buffer).header.formatVersion, "1");
+    assert.equal(decryptBackup(a.buffer).header.formatVersion, "2");
+    assert.equal(decryptBackup(b.buffer).header.formatVersion, "2");
   });
 });
 

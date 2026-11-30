@@ -26,10 +26,12 @@ function printHeader(header: {
   models: readonly string[];
   rowCounts: Record<string, number>;
   contentSha256: string;
+  commit?: string;
 }): void {
   console.log(`[sao lưu] phiên bản định dạng: ${header.formatVersion}`);
   console.log(`[sao lưu] thời điểm sao lưu: ${header.createdAt}`);
   console.log(`[sao lưu] migration: ${header.migration}`);
+  if (header.commit) console.log(`[sao lưu] commit: ${header.commit}`);
   console.log(`[sao lưu] checksum nội dung: ${header.contentSha256}`);
   console.log("[sao lưu] số hàng từng bảng:");
   let total = 0;
@@ -84,6 +86,12 @@ async function main(): Promise<void> {
       clearMigrationRows,
     });
     printHeader(result.header);
+    // Ngày 28 C2: tệp v1 đọc được nhưng header không được xác thực.
+    if (!result.headerAuthenticated) {
+      console.log(
+        "[cảnh báo] header của bản v1 không được xác thực — chỉ tin số hàng sau khi đối chiếu tay.",
+      );
+    }
     if (result.dryRun) {
       if ((result.nonEmptyTables ?? []).length > 0) {
         // Ngày 28 D5: cảnh báo cũ nói "--confirm sẽ bị từ chối" kể

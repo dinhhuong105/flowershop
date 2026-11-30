@@ -12,7 +12,8 @@
 // Khóa BACKUP chỉ sống trong tiến trình test này (sinh ngẫu nhiên,
 // khác AUTH trong .env); không ghi khóa ra đĩa/log.
 
-import { randomBytes } from "node:crypto";
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { gzipSync, type ZlibOptions } from "node:zlib";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { describe, it, before, after } from "node:test";
@@ -55,6 +56,7 @@ import {
   createBackup,
   decryptBackup,
   encryptBackupPayload,
+  getBackupKey,
   EXPORTED_MODELS,
 } from "./index";
 import { restoreBackup, topoSortCategories, countExportedTables } from "./restore";
@@ -161,7 +163,7 @@ describe("khôi phục: các ca từ chối (DB chính không đổi)", () => {
     const beforeCount = await db.product.count();
     const result = await restoreBackup(db, backupBuffer, { dryRun: true });
     assert.equal(result.dryRun, true);
-    assert.equal(result.header.formatVersion, "1");
+    assert.equal(result.header.formatVersion, "2");
     assert.equal(result.counts.Product, 21);
     assert.equal(result.counts.Order, 3);
     assert.equal(await db.product.count(), beforeCount);
@@ -203,9 +205,9 @@ describe("khôi phục: các ca từ chối (DB chính không đổi)", () => {
     assert.equal(await db.product.count(), 21);
   });
 
-  it("phiên bản lạ (version byte 0x02 / sai magic) → từ chối", async () => {
+  it("phiên bản lạ (version byte 0x03 / sai magic) → từ chối", async () => {
     const badVersion = Buffer.from(backupBuffer);
-    badVersion[4] = 0x02;
+    badVersion[4] = 0x03;
     await assert.rejects(
       restoreBackup(db, badVersion, { dryRun: false }),
       /phiên bản/,
@@ -419,6 +421,62 @@ describe("Ngày 28 D1 — --clear-migration-rows", () => {
       assert.equal(result.dryRun, true);
       assert.equal(result.clearedMigrationRows?.length, 1);
       assert.equal(await client.page.count(), 1, "dry-run không được xóa hàng migration");
+    } finally {
+      await client.$disconnect();
+    }
+  });
+});
+
+describe("Ngày 28 C5 — tệp v1 mẫu vẫn khôi phục được", () => {
+  it("khôi phục từ tệp v1 (không AAD) vào DB phụ trống: thành công, đủ số hàng", async () => {
+    await dropTestDbIfExists();
+    const client = await createEmptyTestDb();
+    try {
+      // Dựng tệp v1 từ bản sao lưu thật: cùng JSONL/header, mã hóa
+      // lại KHÔNG dùng setAAD, version byte 0x01, formatVersion "1".
+      const { header, tables } = decryptBackup(backupBuffer);
+      const lines: string[] = [];
+      for (const model of EXPORTED_MODELS) {
+        for (const row of tables[model] ?? []) lines.push(JSON.stringify({ model, row }));
+      }
+      const jsonl = lines.length === 0 ? "" : lines.join("\n") + "\n";
+      const v1Header = {
+        formatVersion: "1",
+        createdAt: header.createdAt,
+        migration: header.migration,
+        models: header.models,
+        rowCounts: header.rowCounts,
+        contentSha256: createHash("sha256").update(jsonl, "utf8").digest("hex"),
+      };
+      const headerJson = Buffer.from(JSON.stringify(v1Header), "utf8");
+      const iv = randomBytes(12);
+      const cipher = createCipheriv("aes-256-gcm", getBackupKey(), iv);
+      const ciphertext = Buffer.concat([
+        cipher.update(gzipSync(jsonl, { level: 9, mtime: 0 } as ZlibOptions)),
+        cipher.final(),
+      ]);
+      const tag = cipher.getAuthTag();
+      const headerLen = Buffer.alloc(4);
+      headerLen.writeUInt32BE(headerJson.length, 0);
+      const v1Buffer = Buffer.concat([
+        Buffer.from("HFBK", "ascii"),
+        Buffer.from([1]),
+        headerLen,
+        headerJson,
+        iv,
+        tag,
+        ciphertext,
+      ]);
+      const result = await restoreBackup(client, v1Buffer, {
+        dryRun: false,
+        clearMigrationRows: true,
+      });
+      assert.equal(result.dryRun, false);
+      assert.equal(result.header.formatVersion, "1");
+      assert.equal(result.headerAuthenticated, false);
+      assert.equal(result.verifiedCounts?.Product, 21);
+      assert.equal(result.verifiedCounts?.Order, 3);
+      assert.equal(await client.page.count(), 4);
     } finally {
       await client.$disconnect();
     }

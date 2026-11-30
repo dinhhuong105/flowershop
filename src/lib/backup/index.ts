@@ -1,29 +1,43 @@
 // Lõi sao lưu (Ngày 27 Phần A): đọc toàn bộ dữ liệu qua một
 // Prisma transaction RepeatableRead → JSONL → gzip → AES-256-GCM.
 //
-// ĐỊNH DẠNG TỆP SAO LƯU (FORMAT v1) — phần B (khôi phục) đọc theo
-// đúng mô tả này; mọi thay đổi định dạng PHẢI tăng
+// ĐỊNH DẠNG TỆP SAO LƯU (FORMAT v2, Ngày 28 C) — phần B (khôi
+// phục) đọc theo đúng mô tả này; mọi thay đổi định dạng PHẢI tăng
 // BACKUP_FORMAT_VERSION và cập nhật cả file FORMAT.md này.
 //
 //   Envelope (nhị phân, nối liền nhau, không có khoảng đệm):
 //     [0..4)    magic: 4 byte ASCII "HFBK"
-//     [4]      version: 1 byte = 0x01 (khác → decryptBackup từ chối)
+//     [4]      version: 1 byte = 0x02 (0x01 vẫn đọc được — xem
+//                dưới; khác → decryptBackup từ chối)
 //     [5..9)   headerLen: uint32 big-endian, độ dài header JSON (byte)
 //     [9..9+N) header: JSON UTF-8 (xem BackupHeader dưới đây)
 //     [9+N..9+N+12)  IV: 12 byte ngẫu nhiên (AES-256-GCM)
 //     [..+16)   auth tag GCM: 16 byte
 //     [còn lại] ciphertext: AES-256-GCM(key, IV) của gzip(JSONL)
 //
+//   Xác thực header (v2): GCM setAAD trên đúng các byte
+//   magic + version + headerLen + header (dạng nhị phân, không
+//   phải JSON đã parse lại) — đổi bất kỳ trường header nào
+//   (migration, createdAt, rowCounts...) cũng làm giải mã thất
+//   bại. Tệp v1 (byte 0x01, không có AAD) vẫn đọc được nhưng
+//   header KHÔNG được xác thực: decryptBackup in cảnh báo
+//   "header của bản v1 không được xác thực" và trả
+//   headerAuthenticated=false.
+//
 //   Header (BackupHeader, JSON, KHÔNG chứa dữ liệu khách — chỉ
 //   metadata, an toàn để in ra log):
 //     {
-//       "formatVersion": "1",
+//       "formatVersion": "2",
 //       "createdAt": "2026-11-30T11:00:00.000Z",   // ISO UTC lúc tạo
 //       "migration": "20261130170000_day26_d_policy_drafts",
 //       "models": ["SiteSetting", "ShippingZone", ...], // thứ tự xuất
 //       "rowCounts": { "Product": 21, "Order": 3, ... }, // đủ EXPORTED
-//       "contentSha256": "<hex sha256 của JSONL gốc, trước khi gzip>"
+//       "contentSha256": "<hex sha256 của JSONL gốc, trước khi gzip>",
+//       "commit": "<VERCEL_GIT_COMMIT_SHA, trống nếu không có>"
 //     }
+//
+//   Tên tệp: backup-<yyyyMMdd-HHmmss>-<32 ký tự hex>.bin
+//   (16 byte ngẫu nhiên — v1 chỉ có 6 ký tự hex).
 //
 //   JSONL (nội dung đã giải nén, trước khi gzip): một dòng một hàng,
 //   theo đúng thứ tự `models` trong header, trong mỗi bảng sắp xếp
@@ -62,7 +76,12 @@ import { gunzipSync, gzipSync, type ZlibOptions } from "node:zlib";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { db } from "../db";
 
-export const BACKUP_FORMAT_VERSION = "1" as const;
+export const BACKUP_FORMAT_VERSION = "2" as const;
+
+// Ngày 28 C: byte phiên bản v2 trong envelope (v1 = 0x01 vẫn đọc
+// được — xem decryptBackup).
+export const BACKUP_FORMAT_VERSION_BYTE = 0x02;
+export const BACKUP_FORMAT_VERSION_BYTE_V1 = 0x01;
 
 // Ngày 28 A2: giới hạn transaction sao lưu. Mặc định Prisma
 // (maxWait 2s, timeout 5s) không đủ khi DB chậm hoặc dữ liệu lớn
@@ -148,6 +167,9 @@ export type BackupHeader = {
   models: ExportedModelName[];
   rowCounts: Record<string, number>;
   contentSha256: string;
+  // Ngày 28 C3: commit git lúc tạo bản sao lưu
+  // (VERCEL_GIT_COMMIT_SHA, trống nếu không có — vd chạy local).
+  commit: string;
 };
 
 export type BackupTables = Record<string, Record<string, unknown>[]>;
@@ -162,6 +184,10 @@ export type BackupResult = {
 export type DecryptedBackup = {
   header: BackupHeader;
   tables: BackupTables;
+  // Ngày 28 C2: true khi header được GCM xác thực (v2), false
+  // với tệp v1 (header không nằm trong AAD — vẫn đọc được nhưng
+  // không tin được header).
+  headerAuthenticated: boolean;
 };
 
 // Giải mã base64 "nghiêm": chuỗi phải mã hóa lại đúng chính nó
@@ -253,7 +279,7 @@ function backupFileName(createdAt: Date): string {
   const stamp =
     `${createdAt.getUTCFullYear()}${p(createdAt.getUTCMonth() + 1)}${p(createdAt.getUTCDate())}` +
     `-${p(createdAt.getUTCHours())}${p(createdAt.getUTCMinutes())}${p(createdAt.getUTCSeconds())}`;
-  return `backup-${stamp}-${randomBytes(3).toString("hex")}.bin`;
+  return `backup-${stamp}-${randomBytes(16).toString("hex")}.bin`;
 }
 
 // Mã hóa các bảng (đã tuần tự hóa xong) thành tệp sao lưu.
@@ -271,10 +297,19 @@ export function encryptBackupPayload(tables: BackupTables, migration: string): B
     models: [...EXPORTED_MODELS],
     rowCounts,
     contentSha256: createHash("sha256").update(jsonl, "utf8").digest("hex"),
+    // Ngày 28 C3: commit git lúc tạo (trống khi chạy local).
+    commit: process.env.VERCEL_GIT_COMMIT_SHA ?? "",
   };
   const headerJson = Buffer.from(JSON.stringify(header), "utf8");
   const iv = randomBytes(GCM_IV_BYTES);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
+  // Ngày 28 C1: xác thực header bằng AAD trên đúng các byte
+  // magic + version + headerLen + header (dạng nhị phân).
+  const headerLen = Buffer.alloc(4);
+  headerLen.writeUInt32BE(headerJson.length, 0);
+  cipher.setAAD(
+    Buffer.concat([MAGIC, Buffer.from([BACKUP_FORMAT_VERSION_BYTE]), headerLen, headerJson]),
+  );
   const ciphertext = Buffer.concat([
     // mtime=0 để cùng nội dung cho cùng JSONL (xác định được);
     // @types/node 22.20.5 chưa khai mtime trong ZlibOptions nhưng
@@ -284,11 +319,9 @@ export function encryptBackupPayload(tables: BackupTables, migration: string): B
   ]);
   const tag = cipher.getAuthTag();
   if (tag.length !== GCM_TAG_BYTES) throw new Error("backup: tag GCM sai độ dài");
-  const headerLen = Buffer.alloc(4);
-  headerLen.writeUInt32BE(headerJson.length, 0);
   const buffer = Buffer.concat([
     MAGIC,
-    Buffer.from([1]),
+    Buffer.from([BACKUP_FORMAT_VERSION_BYTE]),
     headerLen,
     headerJson,
     iv,
@@ -301,6 +334,10 @@ export function encryptBackupPayload(tables: BackupTables, migration: string): B
 // Giải mã + xác thực toàn vẹn một tệp sao lưu. Throw khi: sai
 // magic/phiên bản, header hỏng, sai khóa, dữ liệu bị sửa (GCM tag),
 // tệp cụt, JSONL hỏng, hoặc số hàng giải ra không khớp header.
+// Ngày 28 C: v2 xác thực cả header bằng AAD — sửa bất kỳ trường
+// header nào cũng làm giải mã thất bại. Tệp v1 vẫn đọc được
+// (không AAD) nhưng header không được xác thực: in cảnh báo và
+// trả headerAuthenticated=false.
 export function decryptBackup(buffer: Buffer): DecryptedBackup {
   const key = getBackupKey();
   const minLen = MAGIC.length + 1 + 4 + GCM_IV_BYTES + GCM_TAG_BYTES;
@@ -308,8 +345,11 @@ export function decryptBackup(buffer: Buffer): DecryptedBackup {
   if (!buffer.subarray(0, MAGIC.length).equals(MAGIC)) {
     throw new Error("backup: tệp không phải bản sao lưu (sai magic)");
   }
-  if (buffer[MAGIC.length] !== 1) {
-    throw new Error(`backup: phiên bản định dạng không hỗ trợ (byte: ${buffer[MAGIC.length]})`);
+  const versionByte = buffer[MAGIC.length];
+  const isV2 = versionByte === BACKUP_FORMAT_VERSION_BYTE;
+  const isV1 = versionByte === BACKUP_FORMAT_VERSION_BYTE_V1;
+  if (!isV1 && !isV2) {
+    throw new Error(`backup: phiên bản định dạng không hỗ trợ (byte: ${versionByte})`);
   }
   const headerLen = buffer.readUInt32BE(MAGIC.length + 1);
   const headerStart = MAGIC.length + 1 + 4;
@@ -323,8 +363,19 @@ export function decryptBackup(buffer: Buffer): DecryptedBackup {
   } catch {
     throw new Error("backup: header JSON hỏng");
   }
-  if (header.formatVersion !== BACKUP_FORMAT_VERSION) {
-    throw new Error(`backup: phiên bản định dạng không hỗ trợ (${String(header.formatVersion)})`);
+  // formatVersion trong header phải khớp byte phiên bản — lệch là
+  // header đã bị sửa (v2 thì AAD cũng bắt, nhưng kiểm sớm cho rõ).
+  const expectedFormatVersion = isV2 ? BACKUP_FORMAT_VERSION : "1";
+  if (header.formatVersion !== expectedFormatVersion) {
+    throw new Error(
+      `backup: phiên bản định dạng không hỗ trợ (${String(header.formatVersion)})`,
+    );
+  }
+  // Tệp v1 không có trường commit — chuẩn hóa về "" để kiểu
+  // BackupHeader luôn đủ trường.
+  if (isV1) {
+    header.commit = header.commit ?? "";
+    console.warn("[backup] cảnh báo: header của bản v1 không được xác thực");
   }
   const iv = buffer.subarray(ivStart, ivStart + GCM_IV_BYTES);
   const tag = buffer.subarray(ivStart + GCM_IV_BYTES, ivStart + GCM_IV_BYTES + GCM_TAG_BYTES);
@@ -333,6 +384,18 @@ export function decryptBackup(buffer: Buffer): DecryptedBackup {
   try {
     const decipher = createDecipheriv("aes-256-gcm", key, iv);
     decipher.setAuthTag(tag);
+    if (isV2) {
+      // AAD phải đúng các byte đã mã hóa: magic + version +
+      // headerLen + header (dạng nhị phân, lấy nguyên từ tệp).
+      decipher.setAAD(
+        Buffer.concat([
+          MAGIC,
+          Buffer.from([versionByte]),
+          buffer.subarray(MAGIC.length + 1, headerStart),
+          buffer.subarray(headerStart, ivStart),
+        ]),
+      );
+    }
     const gzipped = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
     jsonl = gunzipSync(gzipped).toString("utf8");
   } catch {
@@ -367,7 +430,7 @@ export function decryptBackup(buffer: Buffer): DecryptedBackup {
       throw new Error(`backup: số hàng bảng ${model} không khớp header`);
     }
   }
-  return { header, tables };
+  return { header, tables, headerAuthenticated: isV2 };
 }
 
 type Delegate = {
