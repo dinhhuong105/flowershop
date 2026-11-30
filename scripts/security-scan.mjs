@@ -36,7 +36,15 @@ function listFiles(dir, exts) {
   if (!existsSync(dir)) return out;
   for (const entry of readdirSync(dir)) {
     const full = path.join(dir, entry);
-    const st = statSync(full);
+    // Bỏ qua entry không đọc được (vd symlink gãy do Chrome để lại
+    // trong e2e/.chrome-profile — SingletonCookie trỏ tới socket đã
+    // mất; statSync ném ENOENT làm sập cả quét tĩnh).
+    let st;
+    try {
+      st = statSync(full);
+    } catch {
+      continue;
+    }
     if (st.isDirectory()) {
       if (entry === "node_modules" || entry === ".next" || entry === ".git") continue;
       out.push(...listFiles(full, exts));
