@@ -202,3 +202,62 @@ Phản hồi chỉ trạng thái + số đếm, không lộ URL Blob hay secret.
 - **ĐỦ ĐIỀU KIỆN ĐẨY (về mặt kỹ thuật local), với 2 ngoại lệ phải ghi rõ:** (1) `npm audit` chưa kiểm được do proxy chặn; (2) sao lưu live CHƯA kiểm (404 vì chưa deploy + chưa có env). Cả hai đều không phải lỗi code Ngày 27, nhưng coordinator cần quyết định có đẩy `v1.0-rc3` trước khi hai cổng này xanh hay không.
 - 2 fixup kiểm độc lập (`0efd2a1`, `31ab1fe`) đều đã commit local, đều có test/chứng cứ; không còn FAIL quét tĩnh.
 - Không thêm dependency, `ci.yml` không đổi, chưa đẩy, chưa tag — theo đúng quy tắc.
+
+## §7. Kiểm độc lập của Pi Em (lần 2, sau §6) — 30/11 ~20:00–21:00
+
+Pi Em đọc toàn bộ báo cáo §1–§6, đọc trực tiếp code backup/restore/cron/blob/download/readiness (không chỉ tin log của team), rồi chạy battery của mình từ đầu.
+
+### §7.1. Bối cảnh: VM thay giữa chừng + 1 lỗi môi trường (không phải lỗi code)
+
+- **Lần chạy `verify:full` đầu tiên của Pi Em bị giết giữa e2e** do VM thay (~20:16–20:19, log `pi-verify-full27.log`) — kết quả KHÔNG tính, chạy lại từ đầu (cùng quy tắc như Ngày 26 lần 3).
+- Sau VM thay: hạ tầng dựng lại — Postgres 16 khởi động lại, DB rebuild (`migrate deploy` + seed + `recreate-test-data`, về đúng baseline 21 SP / 3 đơn / 4 danh mục / 4 trang), Chrome 158 cài lại từ .deb. (Apt replay của runtime giữ lock một lúc; đã gỡ mirror `cogentco` kẹt trước khi `apt-get update`.)
+- **Lần chạy thứ hai rớt `test:db` 2 ca restore** (`khôi phục đúng…` và `lỗi giữa chừng (trùng slug) → rollback…`) với lỗi Postgres 42501 `permission denied to create database` — test `restore.db.test.ts` tạo DB phụ bằng chính role app `hoa`, mà role này trong cluster mới **thiếu quyền CREATEDB**. Đây là thiếu sót của môi trường rebuild, KHÔNG phải lỗi code Ngày 27: team chạy 255/255 vì cluster của họ có CREATEDB từ trước. Pi Em đã cấp `ALTER USER hoa CREATEDB` và sửa `~/workspace/rebuild-flower-db.mjs` để lần rebuild sau tự cấp CREATEDB (cả khi tạo role mới lẫn role đã có). Chạy lại `test:db`: **255/255 PASS**.
+
+### §7.2. Battery trọn vẹn lần 3 — PASS toàn bộ (log `pi-verify-full27c.log`)
+
+| Bước | Kết quả |
+|---|---|
+| typecheck | PASS (24s) |
+| lint | PASS (47s) |
+| unit | **720/720** |
+| test:db | **255/255** (188s) |
+| build | PASS (164s) |
+| test:security | PASS (37s) |
+| e2e | **160/160** — shop 31, checkout 16, admin 46, totp 13, quality 54 |
+| `VERIFY_FULL_EXIT` | **0** |
+
+### §7.3. `test:head` — ĐẠT (gồm /faq)
+
+Lần 1 rớt 8/8 mục vì **chưa có server chạy** (`fetch failed`) — không phải lỗi shop. Khởi động standalone :3000 rồi chạy lại: **TẤT CẢ ĐẠT**, gồm `/faq`. Flake metadata /faq của Ngày 26 không tái hiện lần này.
+
+### §7.4. Probe CDP tự viết — 15/15 PASS (log `pi27-cdp-probe2.log`)
+
+Chrome thật 158, phiên admin mint tạm trong DB rồi xóa sau (script `probe-pi27.mjs`): trang `/admin/settings/backup` + `/admin/readiness` × viewport 1440/390 — tải được không redirect login, nút "Tải bản sao lưu" + ô mật khẩu hiện đúng, bấm Tải với mật khẩu trống → báo lỗi và không tải, không tràn ngang, 0 lỗi console, axe 0 critical/serious, trang Sẵn sàng có mục sao lưu tự động. **Ghi chú trung thực:** lần chạy đầu 14/15 — 1 FAIL là lỗi của chính probe (so sánh chuỗi `"true"` với giá trị boolean thật mà `evaljs` trả về); đã sửa probe và chạy lại 15/15.
+
+### §7.5. Route cron tự kiểm trên server local — ĐẠT cả 4 ca
+
+| Ca | Kết quả |
+|---|---|
+| Không header | **401** |
+| Sai secret | **401** |
+| Đúng secret (:3000) | **200** `backup skipped/missing-blob-token`, `cleanup ok 0/0` (local không có BLOB token, đúng như team ghi) |
+| Secret unset (:3001, có/không header) | **503** `missing-secret-env` |
+
+### §7.6. Diễn tập khôi phục vòng tròn của Pi Em — ĐẠT
+
+Backup DB chính (9.110 byte) → DB phụ mới `hoa_shop_restore_pi27` (migrate deploy) → restore `--confirm` (dry-run trước, xóa tường minh Page do migration chèn sẵn) → so sánh từng bảng: **17/17 bảng khớp cả row counts lẫn sha256 nội dung**; tạo SP mới id **22** và đơn mới id **4** trên DB phụ (sequence đúng). DB phụ đã xóa; DB chính giữ nguyên. **Ghi chú trung thực:** script diễn tập của Pi Em lần đầu quên trường `total` + `paymentMethod` khi tạo đơn thử — lỗi script của Pi Em, không phải lỗi restore; đã sửa và chạy lại trọn vẹn, exit 0.
+
+### §7.7. Một finding nhỏ — đã sửa (comment-only)
+
+Docstring `src/lib/backup/blob.ts` nói route cron "bắt riêng" lỗi xóa bản cũ (bản mới đã lên thì sao lưu vẫn tính thành công) — **sai so với code thật**: `cron.ts` gộp create + upload + ghi mốc thời gian trong MỘT try, nên lỗi xóa làm trạng thái sao lưu thành `"error"` và mốc lần sao lưu cuối không được ghi, dù bản mới đã nằm an toàn trên Blob; lần chạy hôm sau tự lành (tải bản mới rồi thử xóa lại). Không vi phạm đặc tả, không phải lỗi hành vi. Đã sửa docstring cho đúng thực tế (commit fixup kèm §7). Kiểm lại sau fixup: typecheck 0, lint 0, unit **720/720**, test:security exit 0.
+
+### §7.8. `npm audit` — vẫn CHƯA kiểm được
+
+Thử lại độc lập: proxy chặn endpoint audit (403 `policy_denied`), giống team ghi. **Không khẳng định audit 0.** Ngày 27 không thêm dependency nào (diff `package.json` chỉ thêm 2 script).
+
+### §7.9. Kết luận kiểm độc lập của Pi Em
+
+- **ĐỦ ĐIỀU KIỆN ĐẨY `v1.0-rc3`, với đúng 2 ngoại lệ đã nêu ở §6.7:** (1) `npm audit` chưa kiểm được do proxy chặn; (2) sao lưu live CHƯA kiểm (live `/api/cron/daily` vẫn 404 vì code Ngày 27 chưa deploy + chưa có env). Cả hai đều không phải lỗi code.
+- Không còn finding mở nào khác. DB cuối (đếm trực tiếp sau mọi lần chạy): **21 SP / 3 đơn / 4 danh mục / 4 trang, `email_outbox` 0, `admin_sessions` 0, `cart` 0, `seo.allowIndexing=false`**; `settingsAudit` 101, `rateLimitEvents` 15 (nhật ký từ các lần chạy test).
+- Log kiểm của Pi Em: `~/workspace/day27-pi-shots/` (`pi-verify-full27c.log`, `pi-test-head2.log`, `pi27-cdp-probe2.log`, `pi27-rehearsal-backup.log`, `pi27-rehearsal-restore2.log`, `pi-fixup-*`).
+

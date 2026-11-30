@@ -60,9 +60,12 @@ export function pickOldBackupUrls(
 }
 
 // Tải buffer mã hóa lên Blob rồi dọn bản cũ. Ném lỗi khi put lỗi
-// (khi đó KHÔNG xóa gì). Lỗi khi xóa bản cũ cũng ném — nhưng route
-// cron bắt riêng: bản mới đã lên thì sao lưu vẫn tính thành công,
-// chỉ ghi log lỗi dọn (xem runDailyJobs).
+// (khi đó KHÔNG xóa gì). Lỗi khi xóa bản cũ cũng ném: route cron
+// KHÔNG bắt riêng — một lần try bao cả tạo + tải + ghi mốc thời gian
+// (xem runDailyJobs trong cron.ts), nên lỗi xóa làm trạng thái sao lưu
+// thành "error" và mốc lần sao lưu cuối không được ghi, dù bản mới đã
+// nằm an toàn trên Blob. Lần chạy hôm sau tự lành: tải bản mới rồi
+// thử xóa lại các bản cũ.
 export async function uploadBackupToBlob(opts: {
   buffer: Buffer;
   fileName: string;
