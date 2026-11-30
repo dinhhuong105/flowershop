@@ -292,6 +292,7 @@ model Order {
   notifiedAt     DateTime?     // đã gửi báo Telegram lúc nào (null = chưa)
   items          OrderItem[]
   events         OrderEvent[]
+  emailOutbox    EmailOutbox[]
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -312,6 +313,42 @@ model OrderItem {
   image     String?
 
   @@map("order_items")
+}
+
+// Hàng đợi email thông báo (Ngày 26 Phần C): ghi hàng vào cùng giao
+// dịch tạo đơn, gửi nền sau commit. Lỗi gửi không bao giờ chặn việc
+// đặt hàng. lastError đã làm sạch, ≤ 200 ký tự (xem src/lib/email.ts).
+enum EmailOutboxKind {
+  OWNER_NEW_ORDER
+  CUSTOMER_CONFIRMATION
+  TEST
+}
+
+enum EmailOutboxStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model EmailOutbox {
+  id        Int               @id @default(autoincrement())
+  kind      EmailOutboxKind
+  toAddress String
+  subject   String
+  bodyText  String
+  bodyHtml  String?
+  status    EmailOutboxStatus @default(PENDING)
+  attempts  Int               @default(0)
+  lastError String?
+  orderId   Int?
+  order     Order?            @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdAt DateTime          @default(now())
+  sentAt    DateTime?
+
+  @@index([status, createdAt])
+  @@index([toAddress, createdAt])
+  @@index([orderId, kind])
+  @@map("email_outbox")
 }
 
 // Nhật ký thay đổi đơn hàng (Ngày 8): mỗi lần đổi trạng thái, đánh

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { OrderStatus } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin/auth";
+import { retryFailedOutbox } from "@/lib/email";
+import { after } from "next/server";
 import {
   getAdminDashboardStats,
   getOrderStatusCounts,
@@ -102,6 +104,10 @@ const ICON_CHART = (
 
 export default async function AdminDashboardPage() {
   await requireAdmin();
+  // Quét lười email (Ngày 26 Phần C): thử lại hàng FAILED còn dưới
+  // 3 lần trong 24 giờ — chạy nền sau khi trả trang, không chặn
+  // tổng quan; tắt/chưa cấu hình thì không làm gì.
+  after(() => retryFailedOutbox());
   const [stats, statusCounts, recentOrders] = await Promise.all([
     getAdminDashboardStats(),
     getOrderStatusCounts(),

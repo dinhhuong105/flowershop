@@ -16,7 +16,7 @@ import {
   hashIp,
   recordAdminLoginAttempt,
 } from "@/lib/admin/rate-limit";
-import { checkRateLimitFailClosed, resetRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, checkRateLimitFailClosed, resetRateLimit } from "@/lib/rate-limit";
 import { isTotpLoginRequired, verifyTotpOrRecoveryCode } from "@/lib/admin/totp-store";
 import {
   recordSettingsAudit,
@@ -24,6 +24,7 @@ import {
   validateBankValues,
   validateContactValues,
   validateGeneralValues,
+  validateNotifyValues,
   validateSeoValues,
   validateTelegramValues,
 } from "@/lib/settings";
@@ -36,6 +37,13 @@ import {
 import { countUnpaidBankTransferOrders } from "@/lib/admin/orders";
 import { bankSaveSuccessMessage } from "@/lib/admin/bank-warning";
 import { formatVnDateTime } from "@/lib/vn-datetime";
+import { db } from "@/lib/db";
+import {
+  buildTestEmail,
+  getEmailConfig,
+  resendOutboxRow,
+  sendOutboxRow,
+} from "@/lib/email";
 import type { SettingsFormState } from "@/lib/admin/settings-form-state";
 
 function formDataString(formData: FormData, key: string): string {
@@ -252,4 +260,83 @@ export async function sendTelegramTestAction(): Promise<TelegramTestState> {
     return { ok: true, message: "Đã gửi tin thử, kiểm tra Telegram." };
   }
   return { ok: false, message: result.error ?? "Không gửi được tin Telegram." };
+}
+
+// ---- Thông báo email (Ngày 26 Phần C) ----
+// Lưu nhóm notify (công tắc, email chủ shop, xác nhận khách). Bí mật
+// SMTP chỉ ở biến môi trường, không qua form này.
+export async function saveNotifySettingsAction(
+  _prevState: SettingsFormState,
+  formData: FormData,
+): Promise<SettingsFormState> {
+  await requireAdmin();
+  const { values, errors } = validateNotifyValues({
+    notifyEnabled: formDataBoolean(formData, "notifyEnabled"),
+    notifyOwnerEmail: formDataString(formData, "notifyOwnerEmail"),
+    notifySendCustomerConfirmation: formDataBoolean(formData, "notifySendCustomerConfirmation"),
+  });
+  if (Object.keys(errors).length > 0) {
+    return { ok: false, message: "Kiểm tra lại các trường tô đỏ.", errors };
+  }
+  await saveSettingsToDb("notify", values, "admin");
+  revalidateTag("site-settings");
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Đã lưu cài đặt thông báo email.", errors: {} };
+}
+
+export type NotifyTestState = { ok: boolean; message: string };
+
+// Gửi email thử tới email chủ shop đã lưu. Giới hạn 5 lần/giờ (toàn
+// cục — chỉ có một tài khoản quản trị). Ghi hàng TEST vào outbox rồi
+// gửi ngay; lỗi SMTP trả rõ lý do, không lộ bí mật.
+export async function sendNotifyTestAction(): Promise<NotifyTestState> {
+  await requireAdmin();
+  const settings = await getSettings();
+  const ownerEmail = settings.notifyOwnerEmail.trim();
+  if (ownerEmail === "") {
+    return { ok: false, message: "Chưa nhập email chủ shop — lưu email trước rồi bấm Gửi email thử." };
+  }
+  const limit = await checkRateLimit({ key: "notify-test:global", limit: 5, windowMs: 60 * 60 * 1000 });
+  if (!limit.allowed) {
+    return { ok: false, message: "Đã gửi thử quá 5 lần trong một giờ, vui lòng thử lại sau." };
+  }
+  if (!getEmailConfig().configured) {
+    return { ok: false, message: "Chưa cấu hình SMTP_URL/EMAIL_FROM — đặt biến môi trường trên Vercel rồi thử lại." };
+  }
+  const mail = buildTestEmail(settings.siteName);
+  const row = await db.emailOutbox.create({
+    data: {
+      kind: "TEST",
+      toAddress: ownerEmail,
+      subject: mail.subject,
+      bodyText: mail.text,
+      bodyHtml: mail.html,
+      status: "PENDING",
+    },
+  });
+  const sent = await sendOutboxRow(row.id);
+  if (sent) {
+    return { ok: true, message: "Đã gửi email thử, kiểm tra hộp thư của email chủ shop." };
+  }
+  const failed = await db.emailOutbox.findUnique({ where: { id: row.id }, select: { lastError: true } });
+  return { ok: false, message: failed?.lastError ?? "Không gửi được email thử." };
+}
+
+export type OutboxResendState = { ok: boolean; message: string };
+
+// Gửi lại một hàng FAILED từ danh sách outbox (quản trị bấm tay).
+export async function resendOutboxEmailAction(
+  _prevState: OutboxResendState,
+  formData: FormData,
+): Promise<OutboxResendState> {
+  await requireAdmin();
+  const id = Number(formDataString(formData, "outboxId"));
+  if (!Number.isInteger(id) || id < 1) {
+    return { ok: false, message: "Email không hợp lệ." };
+  }
+  const sent = await resendOutboxRow(id);
+  revalidatePath("/admin/settings/notifications");
+  return sent
+    ? { ok: true, message: "Đã gửi lại email." }
+    : { ok: false, message: "Không gửi lại được — email đã gửi rồi, không còn ở trạng thái lỗi, hoặc SMTP chưa cấu hình." };
 }

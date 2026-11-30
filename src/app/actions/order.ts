@@ -34,6 +34,7 @@ import {
 import { isBankConfiguredFromSettings } from "@/lib/bank";
 import { getSettings } from "@/lib/settings-cache";
 import { sendOrderNotification } from "@/lib/telegram";
+import { sendPendingOrderEmails } from "@/lib/email";
 
 export type { CheckoutState } from "@/lib/checkout-state";
 
@@ -196,5 +197,8 @@ export async function placeOrder(
   store.delete(CART_COOKIE);
   revalidatePath("/", "layout");
   after(() => sendOrderNotification(order.id));
+  // Thông báo email (Ngày 26 Phần C): gửi nền sau commit, cùng
+  // after() với Telegram — không làm khách đợi, lỗi không chặn đơn.
+  after(() => sendPendingOrderEmails(order.id));
   redirect(`/order/${order.code}`);
 }

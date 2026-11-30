@@ -47,9 +47,14 @@ export type ShopSettings = {
   defaultOgImage: string; // URL ảnh jpg/png/webp, rỗng = không có
   metaKeywords: string;
   allowIndexing: boolean; // false = noindex toàn site + robots Disallow
+  // Thông báo email (Ngày 26 Phần C): TẮT mặc định. Bí mật SMTP chỉ
+  // ở biến môi trường SMTP_URL/EMAIL_FROM, không lưu vào DB.
+  notifyEnabled: boolean; // false = không gửi email nào
+  notifyOwnerEmail: string; // email chủ shop nhận báo đơn mới
+  notifySendCustomerConfirmation: boolean; // gửi xác nhận cho khách
 };
 
-export type SettingsGroup = "general" | "contact" | "bank" | "telegram" | "seo";
+export type SettingsGroup = "general" | "contact" | "bank" | "telegram" | "seo" | "notify";
 
 // Khóa trong bảng site_settings: "nhóm.trường".
 export const SETTING_KEYS = {
@@ -78,6 +83,9 @@ export const SETTING_KEYS = {
   defaultOgImage: "seo.defaultOgImage",
   metaKeywords: "seo.metaKeywords",
   allowIndexing: "seo.allowIndexing",
+  notifyEnabled: "notify.enabled",
+  notifyOwnerEmail: "notify.ownerEmail",
+  notifySendCustomerConfirmation: "notify.sendCustomerConfirmation",
 } as const satisfies Record<keyof ShopSettings, string>;
 
 const KEY_TO_FIELD = Object.fromEntries(
@@ -111,12 +119,19 @@ export const SEO_FIELDS = [
   "metaKeywords",
   "allowIndexing",
 ] as const;
+export const NOTIFY_FIELDS = [
+  "notifyEnabled",
+  "notifyOwnerEmail",
+  "notifySendCustomerConfirmation",
+] as const;
 
 // Trường boolean trong ShopSettings (lưu DB dạng "true"/"false").
 const BOOLEAN_FIELDS = new Set<keyof ShopSettings>([
   "bankEnabled",
   "telegramEnabled",
   "allowIndexing",
+  "notifyEnabled",
+  "notifySendCustomerConfirmation",
 ]);
 
 // Mặc định ngân hàng từ BIẾN MÔI TRƯỜNG hiện hành (B4: seed bank
@@ -191,6 +206,11 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   defaultOgImage: "",
   metaKeywords: "",
   allowIndexing: true,
+  // Thông báo email (Ngày 26 Phần C): mặc định TẮT — shop không đổi
+  // hành vi khi chưa cấu hình SMTP hay bật công tắc.
+  notifyEnabled: false,
+  notifyOwnerEmail: "",
+  notifySendCustomerConfirmation: false,
 };
 
 export type SettingsFieldErrors = Partial<Record<keyof ShopSettings, string>>;
@@ -317,6 +337,17 @@ export function maskAccountNumber(value: string): string {
   if (digits.length === 0) return "";
   if (digits.length <= 4) return "****";
   return `****${digits.slice(-4)}`;
+}
+
+// Che email trong nhật ký (Ngày 26 Phần C): chỉ giữ ký tự đầu của
+// phần local + tên miền, vd "nguyen***@gmail.com". Email không hợp
+// lệ thì che toàn bộ phần local.
+export function maskEmail(value: string): string {
+  const at = value.indexOf("@");
+  if (at <= 0) return value === "" ? "" : "***";
+  const local = value.slice(0, at);
+  const domain = value.slice(at + 1);
+  return `${local.slice(0, 1)}***@${domain}`;
 }
 
 // Dựng nội dung chuyển khoản từ mẫu (thuần): thay {ORDER_CODE} bằng
@@ -463,6 +494,35 @@ export function validateSeoValues(input: {
   };
 }
 
+// Kiểm hợp lệ nhóm notify (thuần, Ngày 26 Phần C). Bật mà chưa
+// nhập email chủ shop thì báo lỗi; email sai định dạng thì báo lỗi.
+// sendCustomerConfirmation chỉ có ý nghĩa khi đã bật.
+export function validateNotifyValues(input: {
+  notifyEnabled?: boolean;
+  notifyOwnerEmail?: string;
+  notifySendCustomerConfirmation?: boolean;
+}): {
+  values: Pick<
+    ShopSettings,
+    "notifyEnabled" | "notifyOwnerEmail" | "notifySendCustomerConfirmation"
+  >;
+  errors: SettingsFieldErrors;
+} {
+  const notifyEnabled = input.notifyEnabled ?? false;
+  const notifyOwnerEmail = (input.notifyOwnerEmail ?? "").trim();
+  const notifySendCustomerConfirmation = input.notifySendCustomerConfirmation ?? false;
+  const errors: SettingsFieldErrors = {};
+  if (notifyOwnerEmail !== "" && !isEmail(notifyOwnerEmail)) {
+    errors.notifyOwnerEmail = "Email chủ shop không hợp lệ.";
+  } else if (notifyEnabled && notifyOwnerEmail === "") {
+    errors.notifyOwnerEmail = "Nhập email chủ shop khi bật thông báo email.";
+  }
+  return {
+    values: { notifyEnabled, notifyOwnerEmail, notifySendCustomerConfirmation },
+    errors,
+  };
+}
+
 // Đọc các khóa đã lưu (không cache — lớp cache ở settings-cache.ts).
 export async function readSettingsFromDb(): Promise<Partial<ShopSettings>> {
   const rows = await db.siteSetting.findMany();
@@ -498,10 +558,13 @@ function fieldToDbString(field: keyof ShopSettings, value: unknown): string {
   return String(value);
 }
 
-// Giá trị ghi nhật ký: STK chỉ giữ 4 số cuối (B3); các khóa khác
-// giữ nguyên (đã là hành vi cũ).
+// Giá trị ghi nhật ký: STK chỉ giữ 4 số cuối (B3); email chủ shop
+// chỉ giữ dạng đã che (Ngày 26 Phần C); các khóa khác giữ nguyên
+// (đã là hành vi cũ).
 function auditValueFor(field: keyof ShopSettings, dbValue: string): string {
-  return field === "accountNumber" ? maskAccountNumber(dbValue) : dbValue;
+  if (field === "accountNumber") return maskAccountNumber(dbValue);
+  if (field === "notifyOwnerEmail") return maskEmail(dbValue);
+  return dbValue;
 }
 
 const GROUP_FIELDS: Record<SettingsGroup, ReadonlyArray<keyof ShopSettings>> = {
@@ -510,6 +573,7 @@ const GROUP_FIELDS: Record<SettingsGroup, ReadonlyArray<keyof ShopSettings>> = {
   bank: BANK_FIELDS,
   telegram: TELEGRAM_FIELDS,
   seo: SEO_FIELDS,
+  notify: NOTIFY_FIELDS,
 };
 
 // Ghi một dòng nhật ký thủ công (không kèm thay đổi cài đặt): dùng

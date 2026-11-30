@@ -13,6 +13,7 @@
 import { siteConfig } from "@/config/site";
 import { getSettings } from "@/lib/settings-cache";
 import { mergeSettings, readSettingsFromDb } from "@/lib/settings";
+import { getEmailEnvStatus } from "@/lib/email";
 import { getStorageStatus } from "@/lib/storage";
 import { getTotpStatus } from "@/lib/admin/totp-store";
 import { getLegacyReplacements } from "@/lib/admin/pages";
@@ -122,6 +123,10 @@ export type ReadinessInput = {
   titleTemplate: string;
   siteHost: string;
   allowIndexing: boolean;
+  // Thông báo email (Ngày 26 Phần C): chỉ hiển thị, không tính vào
+  // tỉ lệ đạt (tùy chọn).
+  emailNotifyEnabled: boolean;
+  emailConfigured: boolean;
   testData: {
     products: number;
     categories: number;
@@ -409,6 +414,21 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
     fixLabel: "Bật/tắt lập chỉ mục ở Cài đặt SEO",
   });
 
+  // 12b. Thông báo email (Ngày 26 Phần C): tùy chọn, hiển thị TRUNG
+  // TÍNH (status "info"), không tính vào tỉ lệ đạt.
+  checks.push({
+    id: "email-notify",
+    title: "Thông báo email",
+    status: "info",
+    detail: !input.emailNotifyEnabled
+      ? "Thông báo email đang TẮT (mặc định) — đơn mới không gửi email."
+      : !input.emailConfigured
+        ? "Thông báo email đang BẬT nhưng chưa cấu hình SMTP_URL/EMAIL_FROM nên chưa gửi được email nào."
+        : "Thông báo email đang BẬT và SMTP đã cấu hình.",
+    fixHref: "/admin/settings/notifications",
+    fixLabel: "Cấu hình thông báo email",
+  });
+
   // 13. Dữ liệu thử còn sót: chỉ hiện số lượng + ví dụ tên (dữ liệu
   // thử, không phải dữ liệu thật); đơn hàng chỉ hiện số lượng, không
   // hiện tên người đặt.
@@ -549,6 +569,8 @@ export async function getReadinessData(): Promise<ReadinessInput> {
     titleTemplate: settings.titleTemplate,
     siteHost,
     allowIndexing: settings.allowIndexing,
+    emailNotifyEnabled: settings.notifyEnabled,
+    emailConfigured: getEmailEnvStatus().configured,
     testData: {
       products: td.products,
       categories: td.categories,

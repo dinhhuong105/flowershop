@@ -400,6 +400,13 @@ export default function NewOrderPoller({
             <span className="block truncate text-sm font-bold text-slate-900">Quản trị viên</span>
             <span className="block text-xs text-slate-500">admin</span>
           </span>
+          {/* Tên chỉ cho trình đọc màn hình ở màn hình hẹp: chữ hiện
+              bị ẩn dưới sm nên nút mất tên truy cập (axe button-name);
+              span này hiện với AT ở <sm và ẩn hẳn ở ≥sm (đã có chữ
+              hiện). Không dùng aria-label vì axe so tên truy cập với
+              chữ hiện gồm cả avatar "Q" (aria-hidden) nên label nào
+              cũng lệch. */}
+          <span className="sr-only sm:hidden">Quản trị viên admin</span>
           <span
             aria-hidden="true"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white"

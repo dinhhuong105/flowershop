@@ -69,6 +69,9 @@ runStep("unit test bảo mật", npxBin, [
   "src/lib/safe-fetch.test.ts",
   // Ngày 24 C: xuất CSV (vô hiệu công thức, BOM, ngày giờ VN).
   "src/lib/admin/export.test.ts",
+  // Ngày 26 C: thông báo email (chèn tiêu đề, HTML escape, TLS bắt
+  // buộc, giới hạn gửi, không rò bí mật/PII).
+  "src/lib/email.test.ts",
 ]);
 
 // 2. Quét tĩnh.

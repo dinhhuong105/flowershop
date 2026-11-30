@@ -45,6 +45,8 @@ function baseInput(overrides: Partial<ReadinessInput> = {}): ReadinessInput {
     titleTemplate: "%s | {siteName}",
     siteHost: "localhost:3000",
     allowIndexing: false,
+    emailNotifyEnabled: false,
+    emailConfigured: false,
     testData: { products: 0, categories: 0, pages: 0, orders: 0, examples: [] },
     ...overrides,
   };
@@ -174,6 +176,27 @@ describe("evaluateReadiness (Ngày 24 v2-C)", () => {
       detailOf(input, "totp"),
       "2FA đã bật nhưng cửa thoát hiểm (ADMIN_TOTP_DISABLE=1) đang BẬT — 2FA xem như tắt. Tắt biến này rồi redeploy.",
     );
+  });
+
+  it("thông báo email (Ngày 26 Phần C): luôn info, không tính vào tỉ lệ đạt", () => {
+    const off = evaluateReadiness(baseInput());
+    assert.equal(statusOf(baseInput(), "email-notify"), "info");
+    assert.equal(
+      detailOf(baseInput(), "email-notify"),
+      "Thông báo email đang TẮT (mặc định) — đơn mới không gửi email.",
+    );
+    assert.equal(
+      detailOf(baseInput({ emailNotifyEnabled: true }), "email-notify"),
+      "Thông báo email đang BẬT nhưng chưa cấu hình SMTP_URL/EMAIL_FROM nên chưa gửi được email nào.",
+    );
+    assert.equal(
+      detailOf(baseInput({ emailNotifyEnabled: true, emailConfigured: true }), "email-notify"),
+      "Thông báo email đang BẬT và SMTP đã cấu hình.",
+    );
+    // Mục info không làm thay đổi readyCount/totalCount.
+    const on = evaluateReadiness(baseInput({ emailNotifyEnabled: true, emailConfigured: true }));
+    assert.equal(on.readyCount, off.readyCount);
+    assert.equal(on.totalCount, off.totalCount);
   });
 
   it("logo/favicon: chỉ một cái → warn; đủ hai → pass", () => {

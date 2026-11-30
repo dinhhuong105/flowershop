@@ -169,6 +169,7 @@ const ITEMS: NavItem[] = [
       p.startsWith("/admin/shipping-zones/") ||
       p === "/admin/settings/bank" ||
       p === "/admin/settings/telegram" ||
+      p === "/admin/settings/notifications" ||
       p === "/admin/security" ||
       p === "/admin/readiness",
     collapsible: true,
@@ -179,6 +180,7 @@ const ITEMS: NavItem[] = [
       { label: "Khu vực & phí giao hàng", href: "/admin/shipping-zones", match: (p) => p === "/admin/shipping-zones" || p.startsWith("/admin/shipping-zones/") },
       { label: "Ngân hàng & QR", href: "/admin/settings/bank", match: (p) => p === "/admin/settings/bank" },
       { label: "Telegram", href: "/admin/settings/telegram", match: (p) => p === "/admin/settings/telegram" },
+      { label: "Thông báo email", href: "/admin/settings/notifications", match: (p) => p === "/admin/settings/notifications" },
       { label: "Bảo mật", href: "/admin/security", match: (p) => p === "/admin/security" },
       { label: "Sẵn sàng chạy thật", href: "/admin/readiness", match: (p) => p === "/admin/readiness" },
     ],

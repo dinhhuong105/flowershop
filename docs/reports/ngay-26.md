@@ -181,3 +181,73 @@ DB sau mỗi lần: **21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`** (r
 - **Đã làm:** thêm `.github/dependabot.yml` — `npm` cập nhật hằng tuần, chỉ bản vá (ignore `semver-major` + `semver-minor` cho mọi gói), giới hạn 5 PR mở; `github-actions` hằng tháng, giới hạn 5 PR mở. Tệp nằm ngoài `.github/workflows/` nên đẩy được bằng token hiện tại.
 - **Bằng chứng:** tệp `.github/dependabot.yml` (đã commit); cú pháp YAML kiểm bằng `python3 -c yaml.safe_load` — hợp lệ. Bản vá bảo mật được Dependabot security updates xử lý riêng — việc này Henry bật trong GitHub → Settings → Code security (ghi trong mục "Chờ Henry").
 - **ĐẠT E:** cấu hình đúng đặc tả; chưa kiểm thật trên GitHub (cần Henry bật alerts/security updates mới thấy PR đầu tiên — việc của Henry, không phải code).
+
+## Phần C. Thông báo email (tùy chọn, mặc định TẮT) — ĐÃ LÀM XONG 30/11/2026
+
+### C1. Phụ thuộc
+
+- **`nodemailer` `10.6.1` (ghim chính xác, `package.json`)** — ngoại lệ có lý do theo đặc tả: giao thức SMTP không nên tự viết. Không thêm phụ thuộc nào khác. Kích thước: **1.815.190 byte (~1,8 MB)** trong `node_modules` (0 dependency riêng). Có sẵn types (không cần `@types/nodemailer`).
+- **`npm audit --omit=dev`: 0 vulnerabilities** (chạy thật, proxy không chặn). Lưu ý: lần đầu ghim `6.10.1` theo thói quen thì audit báo **1 High** (nhiều advisory SMTP injection/CRLF/DoS trên dòng 6.x, sửa bằng `nodemailer@10.6.1` breaking change) — đã đổi lên **10.6.1** thì audit về 0. API `createTransport`/`sendMail` dùng được y hệt.
+
+### C2. Cấu hình + cài đặt
+
+- Bí mật chỉ ở biến môi trường `SMTP_URL` (dạng `smtps://người-dùng:mật-khẩu@máy-chủ:465`) và `EMAIL_FROM`; thiếu/sai thì tính năng tự tắt, trang cài đặt báo rõ "chưa cấu hình" (chỉ "đã đặt/chưa đặt", không bao giờ hiện giá trị). `getEmailConfig()` trả về không chứa mật khẩu (mật khẩu chỉ đi từ `parseSmtpUrl` vào transporter trong hàm nội bộ).
+- Nhóm cài đặt `notify` trong `site_settings` (`src/lib/settings.ts`): `notify.enabled` (mặc định **false**), `notify.ownerEmail`, `notify.sendCustomerConfirmation` (mặc định **false**). Kiểm hợp lệ `validateNotifyValues` (bật mà chưa nhập email chủ shop → lỗi; sai định dạng → lỗi). Nhật ký cài đặt che email chủ shop (`maskEmail`: `o***@example.com`) — test:db kiểm `settings_audit.newValue` đã che.
+- **Bắt buộc TLS:** `smtps://` luôn được; `smtp://` trần bị từ chối khi có biến `VERCEL`, chỉ cho phép ở kiểm thử cục bộ (máy chủ SMTP giả localhost trong test) — như cờ `SAFE_FETCH_*`.
+- `.env.example` thêm mục SMTP_URL/EMAIL_FROM (chỉ placeholder, không giá trị thật).
+
+### C3. Hàng đợi + gửi
+
+- Migration mới (chỉ thêm, 2 file): `20261130150000_day26_c_email_outbox` tạo enum `EmailOutboxKind` (`OWNER_NEW_ORDER`|`CUSTOMER_CONFIRMATION`|`TEST`), enum `EmailOutboxStatus` (`PENDING`|`SENT`|`FAILED`), bảng `email_outbox` (`id`, `kind`, `toAddress`, `subject`, `bodyText`, `bodyHtml`, `status`, `attempts`, `lastError`, `orderId` nullable FK `ON DELETE SET NULL`, `createdAt`, `sentAt`) + 3 index. Migration đồng bộ `20261130153000_day26_c_email_outbox_sync` sửa `TIMESTAMPTZ` → `TIMESTAMP(3)` và thêm `ON UPDATE CASCADE` cho FK để khớp Prisma (phát hiện bởi `check-migrate-diff.ts`; sửa bằng migration mới, không sửa tay migration cũ). `prisma migrate diff` sau đó: **No difference detected**.
+- `src/lib/email.ts`: ghi hàng vào **cùng giao dịch tạo đơn** (`enqueueOrderEmails` trong `createOrder`, bọc try/catch — lỗi ghi không bao giờ chặn đặt hàng); gửi nền sau commit bằng `after(() => sendPendingOrderEmails(order.id))` cùng `after()` Telegram. Hết hạn 8 s (`connectionTimeout`/`greetingTimeout`/`socketTimeout`), thử lại 1 lần (2 lần thử/call, `attempts` tăng theo số lần thử thật). Lỗi không bao giờ chặn đặt hàng.
+- Quét lười khi tải trang tổng quan admin: `after(() => retryFailedOutbox())` trong `src/app/admin/page.tsx` — thử lại hàng FAILED còn dưới 3 lần trong 24 giờ, tối đa 10 hàng/lần, tôn trọng công tắc + cấu hình SMTP, không chặn trang.
+
+### C4. Nội dung
+
+- Chủ shop — tiêu đề `Đơn mới <mã> — <tổng>`; mã đơn, số sản phẩm, tổng tiền, ngày + khung giờ giao, khu vực, phương thức thanh toán, liên kết `/admin/orders/<mã>`. **Không** SĐT/địa chỉ/tên khách (test assert không có "090" trong thư).
+- Khách (chỉ khi bật + khách có nhập email, một lần cho mỗi đơn — kiểm `findFirst` trước khi ghi): mã đơn, tổng tiền, ngày giao, liên kết tra cứu `/order/<mã>`, hotline từ cài đặt, câu "Nếu bạn không đặt đơn này, hãy bỏ qua email này"; không địa chỉ giao, không SĐT đầy đủ.
+- Văn bản thuần + HTML đơn giản đã escape (`escapeHtml` dùng chung từ `telegram.ts`).
+
+### C5. Bảo mật
+
+- Loại CR/LF khỏi mọi trường vào tiêu đề/địa chỉ (`stripCrLf`); địa chỉ nhận qua `isValidEmail`; `From` cố định từ env; HTML escape mọi giá trị; `lastError` làm sạch ≤ 200 ký tự (che email, gỡ URL `smtps?://...` có thể chứa thông tin đăng nhập).
+- Giới hạn: toàn cục **200 email/ngày** (cửa sổ 24 giờ lăn, đếm hàng SENT) và mỗi địa chỉ khách **≤ 3 email/ngày** (chỉ thư xác nhận khách); vượt thì hàng FAILED với lý do rõ, không thử SMTP.
+- Không ghi email đầy đủ vào log (chỉ `maskEmail`), không ghi bí mật SMTP vào log/báo cáo/ảnh; `getEmailConfig` không mang mật khẩu.
+- Admin: `/admin/settings/notifications` (mục trong nhóm Cài đặt, nav + match) — công tắc, email chủ shop, trạng thái env, nút "Gửi email thử" (tới email chủ shop, giới hạn **5 lần/giờ** toàn cục qua `checkRateLimit`), danh sách 50 email gần nhất (trạng thái, địa chỉ đã che, tiêu đề, giờ, số lần thử, `lastError`) kèm nút "Gửi lại" cho hàng FAILED. Ba server action đều `requireAdmin()` đầu tiên (quét tĩnh S1 xác nhận).
+- Trang Sẵn sàng thêm mục "Thông báo email" (`id: "email-notify"`, status `info`, **không tính** vào `readyCount`/`totalCount` — test thuần kiểm).
+
+### C6. Kiểm thử (máy chủ SMTP giả `node:net`, không thêm phụ thuộc)
+
+| Bộ test | Kết quả |
+|---|---|
+| `npm test` (unit, gồm 15 ca `email.test.ts` mới + 1 ca readiness mới) | **681/681 PASS** (trước Phần C: 665) |
+| `npm run test:db` (gồm 11 ca `email.db.test.ts` mới) | **223/223 PASS** (trước Phần C: 212) |
+
+11 ca test:db (SMTP giả bắt thư thật): đặt đơn → 1 hàng outbox + thư chủ shop, không thư khách khi không nhập email; có email khách + bật xác nhận → 2 thư, gửi lại không trùng; SMTP sập → hàng FAILED (`attempts=2`, `lastError` ≤ 200, không rò mật khẩu), **đơn vẫn tạo**, thử lại thành công khi SMTP hồi phục; payload chèn tiêu đề (`\r\nBcc: ...`) trong tên/email/ghi chú → không dòng `Bcc:` nào, đúng 1 RCPT/thư; HTML escape qua đơn thật (tên khu vực chứa `<script>`); giới hạn 200/ngày và 3/địa chỉ/ngày; thiếu biến môi trường → tắt, 0 hàng; mặc định TẮT (không khóa notify) → 0 hàng, 0 thư; quét lười chỉ thử lại FAILED <3 lần trong 24 giờ (hàng đủ 3 lần và hàng cũ 25 giờ không thử lại); không rò bí mật trong log + nhật ký cài đặt che email; hàng TEST gửi được.
+
+15 ca unit: `parseSmtpUrl` (smtps hợp lệ/cổng mặc định, smtp trần bị chặn khi có `VERCEL`, sai định dạng/thiếu mật khẩu/cổng sai → lỗi không lộ mật khẩu), `getEmailConfig` (thiếu env → tắt, kết quả không chứa mật khẩu), `stripCrLf`/`sanitizeErrorMessage` (≤ 200, che email, gỡ URL có thông tin đăng nhập), `maskEmail`, nội dung email chủ shop/khách (đủ trường, không PII, HTML escape, payload chèn tiêu đề chỉ còn chữ trong 1 dòng), `validateNotifyValues`.
+
+**`npm run verify` ALL PASS** (log `~/workspace/day26-shots/verify-partC-final.log`): typecheck 8 s, lint 21 s, unit 47 s (681/681), test-db 67 s (223/223), build 257 s, test-security 55 s. First Load JS `/` **116 kB** (≤ 135 kB — `nodemailer` chỉ phía máy chủ, không vào bundle trình duyệt). `npm audit --omit=dev`: **0 vulnerabilities**.
+
+**CDP probe trang cài đặt** (`/tmp/probe-notify.mjs`, Chrome headless thật, phiên mint trong DB rồi xóa): **15/15 PASS** — chưa đăng nhập → 307 `/login`; tiêu đề/trạng thái "Chưa cấu hình"/công tắc/nút gửi thử/danh sách email/nav đều hiện; bấm "Gửi email thử" khi chưa nhập email chủ shop → báo rõ lý do; không tràn ngang 1440/390; axe 0 critical/serious ở 1440 + 390; Sẵn sàng có mục "Thông báo email — đang TẮT (mặc định)"; 0 lỗi console/exception. Ảnh: `~/workspace/day26-shots/notify-settings-1440.png`, `notify-settings-390.png`, `notify-readiness-1440.png`.
+
+### C7. Lỗi tìm được trong lúc làm Phần C (đã sửa, đều là lỗi thật)
+
+1. **`nodemailer@6.10.1` có 1 High** (advisory SMTP injection/CRLF/DoS) — đổi lên `10.6.1`, audit về 0.
+2. **`getEmailConfig` mang mật khẩu SMTP ra ngoài** — tách hàm nội bộ `getSmtpConfig` (chỉ dùng để tạo transporter), đối tượng cấu hình công khai không còn mật khẩu.
+3. **Lệch schema ↔ migration** (`TIMESTAMPTZ` vs `TIMESTAMP(3)`, FK thiếu `ON UPDATE CASCADE`) — sửa bằng migration đồng bộ mới, `migrate diff` sạch.
+4. **`settings.db.test.ts` đếm 25 khóa mặc định** — thêm 3 khóa notify → cập nhật thành 28 (12 cũ + 5 bank + 2 telegram + 5 seo + 1 topBarNote + 3 notify).
+5. **Quét tĩnh crash do symlink gãy `e2e/.chrome-profile/SingletonCookie`** (tàn dư lần chạy e2e trước, cùng lỗi B4.6) — xóa thư mục profile (gitignored), quét tĩnh PASS.
+6. **Axe trên trang admin (mới phát hiện khi probe, lỗi có sẵn ngoài Phần C):** (a) nút menu user không có tên truy cập ở 390 (chữ "Quản trị viên" bị `hidden` dưới `sm`); (b) đoạn hint gửi thử `text-slate-500` trên nền xám thiếu tương phản. Sửa: (a) thêm `<span className="sr-only sm:hidden">Quản trị viên admin</span>` trong nút (không dùng `aria-label` — axe so tên truy cập với chữ hiện gồm cả avatar "Q" `aria-hidden` nên mọi `aria-label` đều lệch, đã thử 3 dạng và đo `innerText`/`textContent` để xác nhận); (b) đổi hint sang `text-slate-600`. Probe sau sửa: axe 0 critical/serious ở cả 1440 + 390.
+7. **So `<head>` `/faq` khác đường chuẩn — tái hiện 1 lần trong verify lần 2** (live `/faq` thiếu toàn bộ metadata, chỉ có dòng `-`, giống hệt mục để lại 1 của Phần B) — không tái hiện trong 2 lần chạy lại sau (verify lần 3 + test-security riêng đều PASS). Không sửa baseline, không sửa app; nghi ngờ transient lúc warm-up như Phần B đã ghi.
+
+### Mục để lại / chưa đạt (Phần C)
+
+1. **Chưa kiểm gửi email thật qua Gmail SMTP** — chỉ kiểm bằng SMTP giả cục bộ trong test + nút "Gửi thử" báo rõ khi chưa cấu hình. Cần Henry đặt `SMTP_URL`/`EMAIL_FROM` trên Vercel (mật khẩu ứng dụng Gmail) rồi bấm "Gửi email thử" để kiểm đầu cuối (ghi trong mục "Chờ Henry").
+2. **Giới hạn 200/ngày dùng cửa sổ 24 giờ lăn** (không phải ngày lịch Việt Nam) và giới hạn 3/địa chỉ/ngày chỉ áp cho thư xác nhận khách — ghi rõ trong code + đây; nếu Henry muốn ngày lịch thì đổi sau.
+3. **Không push, không tag** theo quy tắc — commit Phần C chỉ ở local main.
+
+### Ghi chú hạ tầng
+
+- VM bị thay lần nữa giữa phiên (~14:41 +07, 30/11): PostgreSQL 16 + Chrome mất; dựng lại theo `AGENTS.md` (cogentco đã sạch sẵn trong `ubuntu.sources`, `apt-get update`, cài `postgresql-16` + Chrome 158, `pg_ctlcluster start`, `rebuild-flower-db.mjs` + `prisma migrate deploy` (cả 2 migration email mới) + `db:seed` + `recreate-test-data.ts` + `reset-allow-indexing-off.ts`). `/tmp` bị xóa theo (probe viết lại). Build 07:41 bị cắt giữa chừng (thiếu `.next/standalone/server.js`) — build lại đầy đủ.
+- DB sau kiểm về đường chuẩn: **21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`, `email_outbox` 0 hàng, 3 khóa `notify.*` mặc định (enabled=false)**.

@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { MAX_CART_LINES, MAX_QTY } from "@/config/cart";
 import { deliveryConfig } from "@/config/delivery";
 import { getDisplayPrice } from "@/lib/pricing";
+import { enqueueOrderEmails } from "@/lib/email";
 
 export class EmptyCartError extends Error {
   constructor() {
@@ -197,6 +198,28 @@ export async function createOrder(input: CreateOrderInput): Promise<CreatedOrder
         },
       },
     });
+    // Thông báo email (Ngày 26 Phần C): ghi hàng outbox TRONG cùng
+    // giao dịch tạo đơn — tắt/chưa cấu hình thì không ghi hàng nào.
+    // Lỗi ở đây KHÔNG BAO GIỜ được chặn việc đặt hàng nên bọc
+    // try/catch: đơn vẫn tạo, chỉ mất email báo (ghi log đã che).
+    try {
+      await enqueueOrderEmails(tx, {
+        id: order.id,
+        code: order.code,
+        total: order.total,
+        itemCount: lines.length,
+        deliveryDate: order.deliveryDate,
+        deliverySlot: order.deliverySlot,
+        area: order.area,
+        deliveryMethod: order.deliveryMethod,
+        paymentMethod: order.paymentMethod,
+        senderEmail: order.senderEmail,
+      });
+    } catch (error) {
+      console.error(
+        `[order] Ghi hàng email lỗi (${error instanceof Error ? error.name : "unknown"}) — đơn vẫn tạo.`,
+      );
+    }
     return { code: order.code, id: order.id, total: order.total };
   });
 }
