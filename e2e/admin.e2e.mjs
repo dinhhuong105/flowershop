@@ -542,7 +542,8 @@ export async function run(ctx) {
           encoding: "utf8",
           timeout: 60000,
         });
-        dlDecryptOk = /phiên bản định dạng: 1/.test(out) && /tổng số hàng: \d+/.test(out);
+        // Ngày 28 C: định dạng v2 — dry-run in "phiên bản định dạng: 2".
+        dlDecryptOk = /phiên bản định dạng: 2/.test(out) && /tổng số hàng: \d+/.test(out);
       } catch (e) {
         ctx.log(`giải mã bản sao lưu e2e lỗi: ${String(e?.message ?? e).slice(0, 200)}`);
       } finally {
