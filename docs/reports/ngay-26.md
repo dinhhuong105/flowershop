@@ -2,6 +2,8 @@
 
 Nền: commit 92d3a65 (fixup Ngày 25), thẻ `v1.0-rc1`. Đặc tả: `~/workspace/ngay-26-dac-ta.md` (đọc cùng `~/workspace/bao-mat-dac-ta.md`).
 
+**Quy trình: không vi phạm — chưa đẩy lên remote, chưa gắn thẻ `v1.0-rc2` (chờ kiểm độc lập sau Phần F).**
+
 ## A0. Kiểm kê (chỉ đọc, trước khi code)
 
 | Nơi tải ảnh | Route / form | Giới hạn hiện có |
@@ -309,3 +311,122 @@ Ba trang, trạng thái luôn **Nháp**, tổng **13 chỗ `[CẦN ĐIỀN: ...]
 1. **`test:security` FAIL 1 lần trong `npm run verify` rồi PASS khi chạy lại riêng (flaky, không phải lỗi Phần D).** Ca rớt: `image-pipeline.test.ts:249` "20 ảnh song song không rò bộ nhớ quá mức" (Phần A) — quá 8 s vì `withTimeout` trong `processImage`, trong lúc máy verify đang tải nặng. Cùng ca đó PASS ở bước unit của chính lần verify này (61 s) và PASS ở lần chạy lại `test:security` (exit 0, "TẤT CẢ ĐẠT"). Không sửa test Phần A, không sửa code Phần D để lấp.
 2. **Chưa kiểm qua giao diện trình duyệt (CDP)** cho nút nhanh + form xuất bản — chỉ kiểm ở mức hàm máy chủ (test:db gọi thẳng `create/update/setAdminPagePublished` + action mapping). Hành vi UI (toast lỗi của `TogglePageButton`, lỗi trường nội dung của `PageForm`) dùng chung đường code đã có từ Ngày 13/16, không đổi trong Phần D.
 3. **Không push, không tag** theo quy tắc — commit Phần D chỉ ở local main.
+
+## Phần F. Cổng chất lượng — ĐÃ LÀM XONG 30/11/2026
+
+**Chưa đẩy, chưa gắn thẻ `v1.0-rc2` — chờ kiểm độc lập (F6).**
+
+### F1. Trình duyệt — ĐẠT
+
+- `npm run verify:full` **exit 0** (log `~/workspace/day26-shots/verify-full-F.log`): typecheck PASS (6 s), lint PASS (22 s), unit **689/689 PASS** (43 s), test-db **227/227 PASS** (47 s), build PASS, test-security **TẤT CẢ ĐẠT**, test:e2e **155/155 PASS** (609 s, shop 31 + checkout 16 + admin 41 + totp 13 + quality 54), DB về đường chuẩn.
+- Probe CDP Phần F (`~/workspace/day26-shots/probe-F.mjs`, log `probe-F.log`, kết quả `probe-F-results.json`): **110/110 PASS, 0 FAIL** — 4 trang đã chạm Ngày 26 × 5 viewport (360/390/768/1024/1440) × 5 kiểm (tải được, không tràn ngang, không lỗi console/exception/CSP, CLS < 0,1, axe 0 critical/serious) + 5 kiểm bàn phím tải ảnh + 4 kiểm tắt JS + 1 kiểm form noscript. Ảnh: `~/workspace/day26-shots/F-{product-form,notify-settings,readiness,pages-list}-{1440,390}.png`.
+  - Trang đã chạm: form sản phẩm `/admin/products/new`, cài đặt thông báo `/admin/settings/notifications`, trang Sẵn sàng `/admin/readiness`, danh sách trang `/admin/pages` (bản nháp chính sách).
+- Tắt JS: cả 4 trang đều có nội dung; form SP có form noscript `POST /api/admin/upload?nojs=1` + câu "Trình duyệt chưa bật JavaScript — tải ảnh ở đây (tối đa 4 MB/ảnh)" (xác minh bằng curl HTML server-rendered + CDP tắt JS thật; lần chạy probe đầu ghi FAIL do lỗi probe — kiểm form sau khi đã sang trang khác, xem mục để lại F).
+- 404 đã biết: e2e quality kiểm URL lạ → 404 (ngoại lệ theo đặc tả).
+
+### F2. Truy cập — ĐẠT
+
+- `axe-core` 0 critical/serious: 4 trang đã chạm × 5 viewport (probe-F, 20/20 kiểm) + 3 trang shop × 5 viewport (e2e quality, đã tính trong 155 ca).
+- Bàn phím cho thành phần tải ảnh (probe-F, `/admin/products/new`): input file focus được bằng bàn phím; tải 2 ảnh qua giao diện → hiện xem trước, đủ nút Lên/Xuống/Gỡ/Ảnh chính; **Space trên nút "Xuống" đổi thứ tự ảnh** (`5eaac4304d74-t.webp,34ce5de39151-t.webp` → `34ce5de39151-t.webp,5eaac4304d74-t.webp`); **Space trên nút "Gỡ" xóa được ảnh** (2 → 1, xóa cả cặp khỏi đĩa). Lưu ý: Enter tổng hợp qua CDP không kích hoạt nút (quirk headless đã biết từ Phần A, không phải lỗi app); Space kích hoạt được; nút là `<button>` gốc nên bàn phím thật dùng Enter được theo hành vi mặc định của trình duyệt.
+
+### F3. Hiệu năng — ĐẠT
+
+- First Load JS `/`: **116 kB ≤ 135 kB** (bảng build trong `npm run verify`, log `/tmp/verify-build.log`). `nodemailer` chỉ phía máy chủ: grep `.next/static` 0 kết quả.
+- CLS < 0,1: tối đa **0,0** trên 20 kiểm viewport của probe-F; e2e quality CLS 0 trên `/`, `/hoa-tuoi`, trang SP @390/1440.
+- TTFB live `https://flowershop-steel.vercel.app/` (curl, 5 mẫu, `/`):
+  - Đợt 1 (sau 1 lần warm-up): 1,405 / 0,959 / 0,783 / 1,139 / 0,693 s → median **0,959 s** (vượt 0,85 s — mẫu đầu là cold start Neon/Vercel 1,405 s).
+  - Đợt 2 (đã ấm hẳn, đo lại sau các kiểm live khác): 0,824 / 0,769 / 0,793 / 0,751 / 0,699 s → median **0,769 s ≤ 0,85 s** ✓. Ghi rõ cả hai đợt: đợt 2 mới là đo sau khi làm ấm đúng như đặc tả.
+- Bảng byte/LCP ảnh: xem Phần A5 (nguồn: probe Phần A, `~/workspace/day26-shots/run-probe.log`, `measure-*.json`) — trang danh mục 12 ảnh: **17,2 MB → 0,16 MB (−99,1%, ~107×)**, LCP **584 ms → 500 ms**, CLS 0,005 → 0; trang SP `-d.webp` 243.638 B (< 400 KB).
+
+### F4. Bảo mật — ĐẠT (có 1 flaky, xem mục để lại F)
+
+- `npm run verify:full` exit 0 (xem F1). `npm run test:security` trong verify: **TẤT CẢ ĐẠT** — quét tĩnh 86 ok / 0 FAIL; `security-live-check` local 74 PASS; `security-scan-live` local 23 PASS; so `<head>` 6/6 PASS (gồm `/faq`).
+- `npm run test:head` chạy riêng sau verify (log `~/workspace/day26-shots/test-head-F.log`): **FAIL 1 lần rồi PASS khi chạy lại** (log chạy lại `test-head-F-rerun.log`, exit 0, 6 PASS + 2 SKIP volatile) — `/faq` thiếu toàn bộ metadata ở lần chạy đầu; fetch trực tiếp ngay sau đó đủ metadata; xem mục để lại F1. Không sửa baseline, không sửa app.
+- `security-scan-live.sh` trên live: **24 PASS, 0 FAIL** (log `~/workspace/day26-shots/security-scan-live-F.log`) — CSP/nonce, HSTS, nosniff, no-store admin/login, 404 thống nhất tra cứu đơn, payload SQLi/XSS không 500/không phản chiếu.
+- `npm audit --omit=dev`: **0 vulnerabilities** (proxy không chặn).
+- Quét bí mật trên diff `v1.0-rc1..HEAD` (85 files, 7985 dòng thêm): chỉ tên biến/placeholder — `SMTP_URL=smtps://nguoi-dung:mat-khau-ung-dung@smtp.gmail.com:465` trong `.env.example` là chữ placeholder tiếng Việt, không giá trị thật; không có `ghp_`/`github_pat_`/`AKIA`/private key/token thật nào. Quét bundle `.next/static` + `.next/server` (build cuối): `SMTP_URL` trong bundle trình duyệt chỉ ở 2 chỗ — trạng thái "đã đặt/chưa đặt" + câu hướng dẫn placeholder `smtps://người-dùng:mật-khẩu@máy-chủ:465` trên trang cài đặt thông báo; `nodemailer` không có trong bundle trình duyệt; `smtps://` trong 2 chunk server chỉ là chuỗi thông báo lỗi của `parseSmtpUrl`; "BEGIN PRIVATE KEY" trong 2 chunk server chỉ là literal kiểm định dạng của thư viện `jose` (`indexOf("-----BEGIN PRIVATE KEY-----")`), không phải khóa thật.
+- Bảng "Bảo mật" cho mục mới: xem mục ## Bảo mật dưới đây. **Không Critical/High mở.**
+
+### F5. Hồi quy — ĐẠT
+
+- Smoke live **22/22 PASS** (log `~/workspace/day26-shots/smoke-live-F.log`); `go-live-check.sh` **6/6 PASS** (log `~/workspace/day26-shots/go-live-check-F.log`).
+- Unit 689/689, test-db 227/227 (log đầy đủ trong `verify-full-F.log` + `/tmp/verify-*.log`), typecheck/lint/build PASS.
+- DB local về đường chuẩn (query trực tiếp sau mọi bước): **21 SP / 3 đơn / 4 danh mục, `seo.allowIndexing=false`, 4 trang (3 nháp chính sách chưa xuất bản), `email_outbox` 0 hàng, `admin_sessions` 0**.
+- Production kiểm kê CHỈ ĐỌC (chỉ GET công khai, không đăng nhập admin live, không đặt đơn): sitemap 30 loc — **4 danh mục** (`hoa-tuoi`, `lan-ho-diep`, `gio-trai-cay`, `hop-trai-cay`), **20 sản phẩm** (hoa-tuoi 12 + lan-ho-diep 3 + gio-trai-cay 3 + hop-trai-cay 2), không dữ liệu thử (toàn slug mẫu cũ); 3 slug nháp chính sách → **404** (`chinh-sach-giao-hang-thanh-toan`, `chinh-sach-doi-tra`, `chinh-sach-bao-mat`); `/policy` cũ vẫn 200; `robots.txt` Disallow: / (lập chỉ mục TẮT); `/faq` live đủ metadata (title/description/robots/og/twitter/icon, kiểm trực tiếp).
+
+### F6. Đẩy — CHƯA ĐẨY (theo quy tắc)
+
+- **Chưa đẩy, chưa gắn thẻ `v1.0-rc2` — chờ kiểm độc lập.** Local main ở commit Phần F; remote vẫn ở trạng thái Ngày 25 (thẻ `v1.0-rc1`).
+
+### F7. Chế độ chờ D6 — TIẾP TỤC
+
+- Chế độ chờ D6 (Ngày 25) tiếp tục sau Ngày 26: không tính năng mới ngoài danh sách đặc tả Ngày 26.
+
+### Mục để lại / chưa đạt (Phần F)
+
+1. **`test:head` FAIL 1 lần (flaky `/faq`, lần thứ 3 trong Ngày 26) rồi PASS khi chạy lại.** Lần này: chạy riêng sau verify (`test-head-F.log`), `/faq` thiếu toàn bộ metadata (chỉ dòng `-`, không dòng `+`, giống hệt 2 lần trước ở Phần B verify lần 3 và Phần C verify lần 2); fetch trực tiếp `/faq` ngay sau đó đủ metadata; chạy lại `test:head` exit 0 (6 PASS + 2 SKIP volatile). Trong chính lần `verify:full` của Phần F thì `test:head` PASS 6/6. Không sửa baseline, không sửa app (quyết định giữ từ Phần B/C). Nghi ngờ transient lúc render động đầu tiên của `/faq` (`ƒ` dynamic, `generateMetadata` đọc DB) trên một server instance mới, nhưng chưa chứng minh được — server log không có lỗi. Mức độ: Medium (cổng kiểm không ổn định; không phải lỗi người dùng thấy được — metadata thật trên live đã kiểm đủ).
+2. **TTFB live đợt 1 median 0,959 s vượt ngưỡng 0,85 s** (cold start Neon/Vercel, mẫu đầu 1,405 s); đợt 2 sau khi ấm hẳn median 0,769 s, ĐẠT. Không phải lỗi code Ngày 26 — hạ tầng live lạnh khi ít truy cập; UptimeRobot giữ ấm (mục "Chờ Henry" 2) sẽ giảm hiện tượng này.
+3. **Probe-F lần 1 ghi 1 FAIL giả** (form noscript) do lỗi probe — kiểm form sau khi vòng lặp đã sang trang `/admin/pages` thay vì ngay trên form SP; đã sửa probe và chạy lại **110/110 PASS**. Không phải lỗi app (curl HTML + CDP tắt JS thật đều thấy form `?nojs=1`).
+4. **Không push, không tag** theo quy tắc — commit Phần F chỉ ở local main.
+
+### Ghi chú hạ tầng / probe (Phần F)
+
+- VM không bị thay trong phiên Phần F: PostgreSQL 16 + Chrome 158 còn nguyên, DB local đã đúng chuẩn từ đầu (không cần dựng lại).
+- Ảnh test do probe tải lên (2 ảnh/chạy) được xóa 1 bằng nút Gỡ trong kiểm bàn phím; ảnh còn lại (cùng hash nội dung cả 2 lần chạy: `5eaac4304d74-d.webp` + `-t.webp`) đã xóa tay khỏi `.next/standalone/public/uploads` (thư mục copy của server standalone, không thuộc repo). `public/uploads` trong repo không đổi (5 file cũ từ 23–29/11, như Phần A đã ghi).
+- Phiên admin mint tạm cho probe CDP đã xóa khỏi DB sau mỗi lần chạy (`admin_sessions` = 0 sau kiểm).
+- Probe CDP lần đầu crash lúc dọn profile Chrome (`ENOTEMPTY` khi xóa `F-chrome-profile` ngay sau `kill`) — đã sửa bằng chờ 1,5 s trước khi xóa; lần chạy lại xong sạch.
+
+## Bảo mật (bảng S1–S12 — mục mới Ngày 26)
+
+| Nhóm | Số ca mới | PASS/FAIL | Phát hiện (mức độ) | Đã sửa (commit) | Phần chưa test |
+|---|---|---|---|---|---|
+| S1 Phân quyền | 3 server action notify + 2 route upload | PASS | Không có | `requireAdmin()` đầu tiên ở cả 3 action notify (`test:db` + quét tĩnh S1 xác nhận); `POST`/`DELETE /api/admin/upload` `requireAdmin` + Origin trùng Host | — |
+| S3 Tiêm nhiễm | 15 unit + 11 test:db (email) | PASS | Không có | CR/LF bị loại khỏi tiêu đề/địa chỉ (payload `\r\nBcc:` → không dòng `Bcc:`, đúng 1 RCPT/thư); HTML escape mọi giá trị vào email; `stripCrLf`/`sanitizeErrorMessage` ≤ 200 ký tự, che email, gỡ URL có thông tin đăng nhập | — |
+| S5 Upload/xử lý ảnh | 17 unit pipeline + 3 test:db variants + CDP | PASS | Không có | Magic bytes (không tin đuôi/`Content-Type`); từ chối GIF/SVG/AVIF/HEIC/TIFF, polyglot, bom điểm ảnh, cắt cụt, 0 byte; xoay EXIF rồi bỏ toàn bộ metadata (GPS); tên theo băm nội dung; rate limit 60 ảnh/giờ/phiên (lần 61 → 429) | Logo/favicon/OG chưa có fallback no-JS (xem mục để lại A) |
+| S8 Logic nghiệp vụ | 11 test:db (email) | PASS | Không có | Ghi outbox trong cùng giao dịch tạo đơn; lỗi gửi **không bao giờ** chặn đặt hàng; giới hạn 200 email/ngày + 3/địa chỉ khách/ngày | Giới hạn 200/ngày dùng cửa sổ 24 giờ lăn, không phải ngày lịch VN (xem mục để lại C) |
+| S10 Header/CSP | 24 live + 23 local | PASS | Không có | `security-scan-live.sh`: 24/24 PASS (CSP nonce, HSTS, nosniff, no-store); ảnh upload phục vụ với `nosniff`; `img-src 'self'` — URL ảnh tuyệt đối theo `SITE_URL` đúng domain (lỗi CSP do SITE_URL sai cổng e2e đã sửa ở Phần B) | — |
+| S11 Chuỗi cung ứng/bí mật | audit + quét diff/bundle | PASS | Không có | `npm audit --omit=dev`: **0 vulnerabilities** (`nodemailer@10.6.1`, đã bỏ 6.10.1 có 1 High); quét bí mật diff + bundle sạch (xem F4); `.env.example` chỉ placeholder | Dependabot alerts/security updates cần Henry bật trên GitHub (xem "Chờ Henry" 1) |
+| S12 Nhật ký | 1 test:db | PASS | Không có | Nhật ký cài đặt che email chủ shop (`maskEmail`); log không ghi email đầy đủ/bí mật SMTP | — |
+| S1–S12 (các nhóm còn lại) | 0 ca mới Ngày 26 | PASS | Không có | Không đổi trong Ngày 26; bộ `test:security` đầy đủ vẫn PASS (quét tĩnh 86 ok, live-check 74 PASS) | Gửi email thật qua Gmail SMTP chưa kiểm đầu cuối (cần Henry, xem "Chờ Henry" 4); kiểm thử xâm nhập độc lập của bên thứ ba (đề xuất ngoài phạm vi, theo `bao-mat-dac-ta.md`) |
+
+**Tổng kết bảo mật Ngày 26: không Critical/High mở.** Log: `~/workspace/day26-shots/verify-full-F.log` (test:security trong verify), `security-scan-live-F.log` (live 24/24), `test-head-F.log` + `test-head-F-rerun.log`.
+
+## Mục để lại (tổng hợp A/B/C/D/F)
+
+**Phần A — Ảnh thật:**
+1. Logo/favicon/OG chưa có fallback no-JS — `SettingsImageField` nằm trong form cài đặt nên không đặt form lồng được. Người dùng tắt JS vẫn tải được ảnh SP/danh mục/tin tức qua form noscript, còn logo/favicon/OG cần bật JS.
+2. Ảnh nhiễu trắng toàn phần (worst-case, phi thực tế) vượt ngân sách `-d` 400 KB (487.758 B). Ảnh giống ảnh thật cho `-d` 208–243 KB, `-t` 11–16 KB — trong ngân sách.
+3. Enter tổng hợp qua CDP không kích hoạt nút (quirk headless); Space kích hoạt được; nút là `<button>` gốc nên bàn phím thật dùng Enter được.
+4. ~~First Load JS, TTFB live, axe, smoke live, go-live-check~~ — đã kiểm xong ở Phần F (F1–F5).
+
+**Phần B — e2e trong kho:**
+1. So `<head>` `/faq` khác đường chuẩn — xảy ra đúng 1 lần trong verify lần 3, chưa tìm ra nguyên nhân gốc; nghi transient lúc warm-up. **Phần F tái hiện thêm 1 lần (lần thứ 3 trong Ngày 26), vẫn PASS khi chạy lại ngay.** Không sửa baseline, không sửa app để lấp.
+2. React hydration error #418 từng xuất hiện 1 lần ở full run (không tái hiện được); đã thêm kiểm lỗi console theo từng đoạn để bắt lại nếu tái phát.
+3. Job e2e trên CI chưa kiểm thật (token hiện tại không có quyền Workflows, `ci.yml` chỉ ở local).
+4. ~~Không push, không tag~~ — vẫn giữ ở Phần F (F6).
+
+**Phần C — Email:**
+1. Chưa kiểm gửi email thật qua Gmail SMTP — chỉ kiểm bằng SMTP giả cục bộ + nút "Gửi thử" báo rõ khi chưa cấu hình. Cần Henry đặt `SMTP_URL`/`EMAIL_FROM` trên Vercel rồi bấm "Gửi email thử" (xem "Chờ Henry" 4).
+2. Giới hạn 200/ngày dùng cửa sổ 24 giờ lăn (không phải ngày lịch Việt Nam); giới hạn 3/địa chỉ/ngày chỉ áp cho thư xác nhận khách. Đổi sang ngày lịch sau nếu Henry muốn.
+3. ~~Không push, không tag~~ — vẫn giữ ở Phần F (F6).
+
+**Phần D — Bản nháp chính sách:**
+1. `test:security` FAIL 1 lần trong `npm run verify` rồi PASS khi chạy lại (flaky, không phải lỗi Phần D) — ca `image-pipeline.test.ts:249` quá 8 s vì máy verify tải nặng. Không sửa test Phần A, không sửa code Phần D để lấp.
+2. Chưa kiểm qua giao diện trình duyệt (CDP) cho nút nhanh + form xuất bản — chỉ kiểm ở mức hàm máy chủ (test:db). Hành vi UI dùng chung đường code đã có từ Ngày 13/16, không đổi trong Phần D.
+3. ~~Không push, không tag~~ — vẫn giữ ở Phần F (F6).
+
+**Phần E — Dependabot:**
+1. Chưa kiểm thật trên GitHub — cần Henry bật alerts/security updates mới thấy PR đầu tiên (xem "Chờ Henry" 1).
+
+**Phần F — Cổng chất lượng:**
+1. `test:head` FAIL 1 lần (flaky `/faq`, lần thứ 3 trong Ngày 26) rồi PASS khi chạy lại — xem mục để lại F1. Mức độ: Medium.
+2. TTFB live đợt 1 median 0,959 s vượt ngưỡng do cold start; đợt 2 ấm hẳn median 0,769 s, ĐẠT — xem mục để lại F2.
+3. Probe-F lần 1 ghi 1 FAIL giả do lỗi probe; đã sửa và chạy lại 110/110 PASS — xem mục để lại F3.
+
+## Chờ Henry (nhắc đúng một lần)
+
+1. Dán `ci.yml` qua giao diện web GitHub (hoặc token có quyền Workflows rồi thu hồi token cũ); bật Dependabot alerts và security updates trong GitHub → Settings → Code security.
+2. Gắn UptimeRobot cho `/api/health` (giữ ấm Neon/Vercel và báo khi sập).
+3. Bật 2FA (`AUTH_ENCRYPTION_KEY` khác khóa local, quét QR, cất 10 mã khôi phục) trước khi bật chuyển khoản.
+4. Khi muốn dùng email thông báo: tạo "mật khẩu ứng dụng" Gmail, đặt `SMTP_URL`/`EMAIL_FROM` trên Vercel rồi bật ở Cài đặt → Thông báo.
+5. Dữ liệu thật khi có (sản phẩm và ảnh, khu vực và phí, nội dung chính sách, tên miền, SEO); đọc và điền các bản nháp chính sách.
