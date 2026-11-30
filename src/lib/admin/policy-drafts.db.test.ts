@@ -31,6 +31,7 @@ import {
 import {
   UNFILLED_PLACEHOLDER_MESSAGE,
   createAdminPage,
+  seedDefaultPages,
   setAdminPagePublished,
   updateAdminPage,
 } from "./pages";
@@ -147,5 +148,51 @@ describe("bản nháp chính sách (Ngày 26 Phần D)", () => {
       check?.detail,
       "Đã có bản nháp, 13 chỗ cần điền — điền đủ các chỗ [CẦN ĐIỀN: ...] rồi mới xuất bản được.",
     );
+  });
+
+  it("seedDefaultPages tạo đủ trang còn thiếu khi bảng đã có sẵn 1 trang (migration chèn trước)", async () => {
+    // Hồi quy (fixup Pi Em, kiểm độc lập Ngày 26): bản cũ chỉ seed
+    // khi bảng trống — migration dữ liệu Phần D chèn sẵn 1 trang Bảo
+    // mật nên DB seed mới từ đầu chỉ còn 1/4 trang.
+    const DEFAULT_SLUGS = ["gioi-thieu", ...POLICY_DRAFT_SLUGS];
+    try {
+      await db.page.deleteMany({ where: { slug: { in: DEFAULT_SLUGS } } });
+      // Giả lập DB mới seed từ đầu: migration đã chèn sẵn 1 trang.
+      await db.page.create({
+        data: {
+          ...POLICY_DRAFTS["chinh-sach-bao-mat"]!,
+          isPublished: false,
+          showInFooter: false,
+        },
+      });
+      assert.equal(
+        await db.page.count({ where: { slug: { in: DEFAULT_SLUGS } } }),
+        1,
+      );
+      assert.equal(await seedDefaultPages(), 3);
+      const rows = await db.page.findMany({
+        where: { slug: { in: DEFAULT_SLUGS } },
+        select: { slug: true, content: true, isPublished: true },
+      });
+      assert.equal(rows.length, 4);
+      for (const slug of POLICY_DRAFT_SLUGS) {
+        const row = rows.find((r) => r.slug === slug);
+        assert.ok(row, `thiếu trang ${slug}`);
+        assert.equal(row?.content, POLICY_DRAFTS[slug]!.content);
+        assert.equal(row?.isPublished, false);
+      }
+      const intro = rows.find((r) => r.slug === "gioi-thieu");
+      assert.ok(intro && intro.content.includes("Chủ shop cần điền"));
+      assert.equal(intro?.isPublished, false);
+      // Gọi lần nữa: không tạo thêm (lũy đẳng theo slug).
+      assert.equal(await seedDefaultPages(), 0);
+      assert.equal(
+        await db.page.count({ where: { slug: { in: DEFAULT_SLUGS } } }),
+        4,
+      );
+    } finally {
+      // Khôi phục đúng 4 trang mặc định dù test rớt giữa chừng.
+      await seedDefaultPages();
+    }
   });
 });

@@ -150,15 +150,17 @@ export async function listFooterPages(): Promise<Array<{ slug: string; title: st
   });
 }
 
-// Seed các trang mẫu (Ngày 13 B4, nháp Phần D Ngày 26): CHỈ khi bảng
-// pages trống. Tất cả ở trạng thái NHÁP (chưa xuất bản). Trang Giới
-// thiệu vẫn giữ khung cũ ("chủ shop cần điền"); ba trang chính sách
-// (Giao hàng & thanh toán, Đổi trả, Bảo mật thông tin) dùng bản nháp
-// Phần D trong src/lib/policy-drafts.ts — nội dung đã đối chiếu với
-// cách hệ thống hoạt động, chỗ chưa có nguồn thì để [CẦN ĐIỀN: ...].
+// Seed các trang mẫu (Ngày 13 B4, nháp Phần D Ngày 26): tạo từng trang
+// mặc định còn thiếu theo slug, KHÔNG đụng trang đã có. Tất cả ở trạng
+// thái NHÁP (chưa xuất bản). Trang Giới thiệu vẫn giữ khung cũ ("chủ
+// shop cần điền"); ba trang chính sách (Giao hàng & thanh toán, Đổi
+// trả, Bảo mật thông tin) dùng bản nháp Phần D trong
+// src/lib/policy-drafts.ts — nội dung đã đối chiếu với cách hệ thống
+// hoạt động, chỗ chưa có nguồn thì để [CẦN ĐIỀN: ...].
+// (Fixup Pi Em, kiểm độc lập Ngày 26: bản cũ chỉ seed khi bảng trống —
+// migration dữ liệu Phần D đã chèn sẵn 1 trang Bảo mật nên DB seed mới
+// từ đầu chỉ còn 1/4 trang, thiếu Giới thiệu + 2 nháp chính sách.)
 export async function seedDefaultPages(): Promise<number> {
-  const count = await db.page.count();
-  if (count > 0) return 0;
   const seeds: Array<{
     slug: string;
     title: string;
@@ -177,10 +179,16 @@ export async function seedDefaultPages(): Promise<number> {
     },
     ...Object.values(POLICY_DRAFTS),
   ];
-  await db.page.createMany({
-    data: seeds.map((s) => ({ ...s, isPublished: false, showInFooter: false })),
-  });
-  return seeds.length;
+  let created = 0;
+  for (const s of seeds) {
+    const existing = await db.page.findUnique({ where: { slug: s.slug } });
+    if (existing) continue;
+    await db.page.create({
+      data: { ...s, isPublished: false, showInFooter: false },
+    });
+    created++;
+  }
+  return created;
 }
 export type PageSaveConflict = {
   field: "slug" | "legacyPath" | "confirmReplace" | "content";
