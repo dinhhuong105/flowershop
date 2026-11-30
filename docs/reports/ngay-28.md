@@ -203,6 +203,8 @@ Script riêng `.pi-tmp/pi-probe28.mjs` (đã xóa), log `day28-pi-shots/pi-probe
 
 - (Pi Em ghi sau khi đẩy xong: remote main, tag `v1.0-rc4`, kết quả live-check.)
 
+**Đã đẩy + tag 01/12 ~03:15 (giờ VN):** remote main `aae1faa` (9 commit: 8 của team + §8 của Pi Em; two-dot diff so với local main chỉ còn `ci.yml` local-only), tag **`v1.0-rc4` trên `aae1faa`**. Live-check sau đẩy: smoke **22/22**, go-live **6/6**, security-scan-live **24/24** (log `day28-pi-shots/pi-smoke-live28.log`, `pi-golive-live28.log`, `pi-security-live28.log`). `GET /api/cron/daily` live → **503** (chưa có `CRON_SECRET` — đúng kỳ vọng, code Ngày 28 đã live); `GET /api/health/backup` live → **503** `{"ok":false}` (chưa từng thành công — route mới này chứng tỏ code Ngày 28 đã deploy). Indexing vẫn TẮT (noindex + robots Disallow). **Sao lưu live vẫn CHƯA kiểm** — chờ Henry đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` trên Vercel + redeploy (Phần F).
+
 ## §F. Phần F — CHƯA LÀM (cần Henry)
 
 Henry đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` (Production) trên Vercel, cất khóa vào trình quản lý mật khẩu (mất khóa = mất mọi bản sao lưu), rồi **redeploy**; kiểm `BLOB_READ_WRITE_TOKEN` đã có. Sau lượt cron đầu: trang Sao lưu hiện thời điểm thành công; Blob có tệp trong `backups/`. Henry tải một bản từ admin, khôi phục vào DB local trên máy giữ khóa, đối chiếu số hàng. Không dán khóa, secret, URL Blob vào chat, log hay báo cáo.
