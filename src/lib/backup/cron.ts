@@ -60,6 +60,12 @@ function backupSkipReason(env: Record<string, string | undefined>): string | nul
 export async function runDailyJobs(opts: {
   env?: Record<string, string | undefined>;
   blobClient?: BlobBackupClient;
+  /**
+   * Hàm dọn dẹp thật chạy trong cron. Mặc định là runDailyCleanup().
+   * Chỉ dùng để test: truyền hàm ném lỗi để chứng minh sao lưu vẫn
+   * chạy khi dọn dẹp lỗi (và ngược lại) mà không cần phá DB thật.
+   */
+  runCleanup?: () => Promise<DailyCleanupResult>;
 } = {}): Promise<DailyJobsResult> {
   const env = opts.env ?? process.env;
   const result: DailyJobsResult = {
@@ -103,7 +109,7 @@ export async function runDailyJobs(opts: {
 
   // (b) Dọn dẹp — chạy kể cả khi sao lưu lỗi/bỏ qua.
   try {
-    const cleanup: DailyCleanupResult = await runDailyCleanup();
+    const cleanup: DailyCleanupResult = await (opts.runCleanup ?? runDailyCleanup)();
     result.cleanup = {
       status: "ok",
       rateLimitEventsDeleted: cleanup.rateLimitEventsDeleted,

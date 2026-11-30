@@ -151,6 +151,38 @@ describe("runDailyJobs — sao lưu tự động (DB + mock Blob)", () => {
     assert.equal(mock.deleted.length, 0, "tải lỗi thì không xóa gì");
     assert.equal(result.cleanup.status, "ok");
   });
+
+  it("dọn dẹp lỗi (mock ném) → backup vẫn ok, ghi mốc, cleanup báo error có số đếm 0", async () => {
+    const mock = mockBlobClient();
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+      runCleanup: async () => {
+        throw new Error("mock cleanup lỗi DB");
+      },
+    });
+    assert.equal(result.backup.status, "ok", "backup phải chạy dù cleanup lỗi");
+    assert.ok((result.backup.byteSize ?? 0) > 0);
+    assert.equal(mock.puts.length, 1, "bản sao lưu vẫn tải lên");
+    assert.ok(await getLastAutoBackupAt(), "mốc sao lưu vẫn được ghi");
+    assert.equal(result.cleanup.status, "error");
+    assert.equal(result.cleanup.rateLimitEventsDeleted, 0);
+    assert.equal(result.cleanup.cartsDeleted, 0);
+  });
+
+  it("cả hai cùng lỗi → backup error VÀ cleanup error (cả hai đều đã chạy, không nuốt nhau)", async () => {
+    const mock = mockBlobClient({ failPut: true });
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+      runCleanup: async () => {
+        throw new Error("mock cleanup lỗi DB");
+      },
+    });
+    assert.equal(result.backup.status, "error");
+    assert.equal(result.backup.reason, "backup-failed");
+    assert.equal(result.cleanup.status, "error");
+  });
 });
 
 describe("giữ 14 bản Blob mới nhất", () => {

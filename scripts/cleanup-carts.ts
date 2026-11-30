@@ -1,41 +1,31 @@
-// Script dọn giỏ hết hạn (mục 8 đặc tả Ngày 4).
-// Xóa các giỏ ACTIVE đã hết hạn VÀ chưa gắn đơn hàng nào (dòng giỏ bị
-// xóa theo nhờ onDelete: Cascade), in số giỏ đã xóa. Giỏ còn hạn và giỏ
-// đã gắn đơn (CONVERTED) không bị đụng tới.
-// Chạy: npm run cleanup:carts   (Ngày 10 sẽ đặt lịch chạy)
-import { PrismaClient } from "@prisma/client";
-import { existsSync, readFileSync } from "node:fs";
+// Script dọn giỏ hết hạn (mục 8 đặc tả Ngày 4; Ngày 27 Phần D:
+// DÙNG CHUNG logic với cron qua src/lib/cleanup.ts — script chỉ
+// còn là CLI mỏng gọi runDailyCleanup(), không chứa câu lệnh xóa
+// của riêng nó nữa, để hai đường (tay + cron) không lệch nhau
+// sau này).
+//
+// Xóa các giỏ ACTIVE đã hết hạn VÀ chưa gắn đơn hàng nào (dòng giỏ
+// bị xóa theo nhờ onDelete: Cascade), in số giỏ đã xóa. Giỏ còn
+// hạn và giỏ đã gắn đơn (CONVERTED) không bị đụng tới. Đồng thời
+// dọn rate_limit_events cũ hơn 24h (cùng hàm lib với cron).
+// Chạy: npm run cleanup:carts
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-// Nạp DATABASE_URL từ .env khi chạy ngoài Next (Prisma Client không tự
-// đọc .env). Khi chạy trong container, biến môi trường đã có sẵn thì
-// không đụng tới .env.
-function loadEnv(): void {
-  if (process.env.DATABASE_URL) return;
-  const envPath = join(process.cwd(), ".env");
-  if (!existsSync(envPath)) return;
-  for (const line of readFileSync(envPath, "utf8").split("\n")) {
-    const m = line.match(/^DATABASE_URL=(.*)$/);
-    if (m) {
-      process.env.DATABASE_URL = m[1].trim().replace(/^["']|["']$/g, "");
-      return;
-    }
-  }
+import { db } from "../src/lib/db";
+import { runDailyCleanup } from "../src/lib/cleanup";
+
+// Nạp DATABASE_URL từ .env khi chạy ngoài Next (Prisma Client không
+// tự đọc .env). Khi chạy trong container, biến môi trường đã có sẵn
+// thì không đụng tới .env.
+if (!process.env.DATABASE_URL && existsSync(join(process.cwd(), ".env"))) {
+  process.loadEnvFile(".env");
 }
 
-loadEnv();
-
-const db = new PrismaClient();
-
 async function main(): Promise<void> {
-  const result = await db.cart.deleteMany({
-    where: {
-      status: "ACTIVE",
-      expiresAt: { lte: new Date() },
-      order: { is: null },
-    },
-  });
-  console.log(`Đã xóa ${result.count} giỏ hết hạn.`);
+  const result = await runDailyCleanup();
+  console.log(`Đã xóa ${result.cartsDeleted} giỏ hết hạn.`);
+  console.log(`Đã xóa ${result.rateLimitEventsDeleted} sự kiện giới hạn tốc độ cũ hơn 24 giờ.`);
 }
 
 main()

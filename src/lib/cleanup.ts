@@ -1,6 +1,6 @@
 // Dọn dẹp định kỳ (Ngày 27 Phần C, dùng chung cho cron và — từ
-// Phần D — scripts/cleanup-carts.ts; script cũ KHÔNG sửa trong
-// phần C, nó sẽ được chuyển sang dùng chung sau).
+// Phần D — scripts/cleanup-carts.ts; script cũ đã chuyển sang gọi
+// runDailyCleanup() ở Phần D, không còn mệnh đề deleteMany riêng).
 //
 //   runDailyCleanup(): { rateLimitEventsDeleted, cartsDeleted }
 // - rate_limit_events cũ hơn 24h (y hệt pruneRateLimitEvents trong
