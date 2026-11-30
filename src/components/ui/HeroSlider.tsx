@@ -117,7 +117,12 @@ export default function HeroSlider({ slides }: { slides: HeroSlide[] }) {
       ))}
 
       <div className="shell relative flex min-h-[440px] items-center py-12 md:min-h-[520px]">
-        <div key={active} className="hero-anim max-w-2xl">
+        {/* Fixup Ngày 25 (verdict Claude): nút ‹ rộng 44px ở left-3
+            (tới 56px) đè lên chữ khi lề .shell < 56px, tức mọi cỡ màn
+            hình dưới ~1380px (ở 1280px lề chỉ ~38px). Thêm lề trái
+            64px cho khối chữ từ sm (nút chỉ hiện từ sm) tới 2xl; từ
+            2xl trở lên .shell đã căn giữa đủ xa nên bỏ lề thêm. */}
+        <div key={active} className="hero-anim max-w-2xl sm:pl-16 2xl:pl-0">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold-300">
             {slide.eyebrow}
           </p>

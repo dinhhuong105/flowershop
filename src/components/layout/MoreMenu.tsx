@@ -137,7 +137,7 @@ export default function MoreMenu({ items }: { items: NavCategory[] }) {
         id="more-menu-panel"
         data-testid="more-menu"
         onKeyDown={onPanelKeyDown}
-        className={`absolute right-0 top-full z-50 w-64 max-w-[90vw] pt-2 transition-[opacity,transform] duration-200 motion-reduce:transition-none ${
+        className={`absolute right-0 top-full z-50 w-80 max-w-[90vw] pt-2 transition-[opacity,transform] duration-200 motion-reduce:transition-none ${
           open
             ? "visible translate-y-0 opacity-100"
             : "invisible translate-y-2 opacity-0 pointer-events-none"
@@ -155,7 +155,7 @@ export default function MoreMenu({ items }: { items: NavCategory[] }) {
               onClick={() => setOpen(false)}
               className="flex min-h-11 items-center rounded-[3px] px-3 text-[15px] font-medium text-ink transition-colors duration-150 hover:bg-cream-100 hover:text-green-800"
             >
-              <span className="min-w-0 truncate">{c.name}</span>
+              <span className="min-w-0 line-clamp-2 break-words">{c.name}</span>
             </Link>
           ))}
         </div>

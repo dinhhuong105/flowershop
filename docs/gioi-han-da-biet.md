@@ -152,4 +152,24 @@ lại. Mỗi mục ghi rõ bằng chứng, nguyên nhân và điều kiện mở
 - **Mở lại khi:** có yêu cầu giới hạn riêng cho khối chạy
   (ví dụ đếm theo lô thay vì theo lần gọi).
 
-## 6. (Dự trữ — thêm mục mới vào đây khi phát hiện giới hạn khác)
+## 6. Tìm kiếm admin dùng GET nên tên/SĐT khách lọt vào URL (Ngày 25 delta B3, mức Low, 30/11)
+
+- **Hiện tượng:** form tìm kiếm/lọc ở khu vực admin (ví dụ
+  `/admin/orders?q=090…`) gửi bằng GET nên tên hoặc SĐT khách hàng
+  nằm trong URL — lưu vào lịch sử trình duyệt và nhật ký request
+  của máy chủ.
+- **Bằng chứng:** `src/app/admin/orders/page.tsx` dùng form GET
+  với ô `q` (thiết kế lọc bookmark được từ Ngày 10); kiểm tra
+  bằng soát code Ngày 25 delta (báo cáo delta §6/§9) — không
+  sửa code.
+- **Quyết định (Claude 30/11, verdict Ngày 25 delta): CHẤP NHẬN
+  MỨC LOW, ĐỂ NGUYÊN.** Chỉ Henry xem được nhật ký request
+  (người duy nhất có tài khoản quản trị và quyền truy cập máy
+  chủ/log); sửa đúng cách là chuyển lọc sang POST thì mất tính
+  bookmark được của bộ lọc (thiết kế từ Ngày 10). Không có
+  no-store thiếu: header no-store đã có cho khu vực admin và
+  tra cứu đơn.
+- **Mở lại khi:** có thêm người dùng admin ngoài Henry, hoặc
+  nhật ký request được chia sẻ cho bên thứ ba.
+
+## 7. (Dự trữ — thêm mục mới vào đây khi phát hiện giới hạn khác)
