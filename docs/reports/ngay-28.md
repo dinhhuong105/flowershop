@@ -1,0 +1,174 @@
+# Báo cáo Ngày 28 — Sao lưu đáng tin trên production: chạy được, hỏng thì biết, khôi phục được (30/11–01/12/2026)
+
+Nền: `v1.0-rc3` = `803391b`. Đặc tả: `~/workspace/ngay-28-dac-ta.md` (đọc cùng `~/workspace/bao-mat-dac-ta.md`). Đích: tag `v1.0-rc4`.
+
+**Quy trình: không vi phạm — chưa đẩy lên remote, chưa gắn thẻ `v1.0-rc4` (chờ kiểm độc lập, §7). `ci.yml` giữ local-only. Không thêm migration, không thêm dependency: diff `2fefda1..HEAD` trên `package.json` chỉ thêm 1 script (`backup:create`) + 1 file test vào danh sách `test:db`; `package-lock.json` không đổi. Không đổi luồng đặt hàng. Indexing vẫn TẮT, bank transfer vẫn TẮT.**
+
+**Sao lưu live CHƯA kiểm.** Phần F chưa làm (cần Henry đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` trên Vercel Production rồi redeploy — xem §F). Mọi khẳng định về sao lưu trong báo cáo này chỉ đúng ở mức local.
+
+## Phần A. Giới hạn thời gian transaction — ĐÃ LÀM XONG 30/11/2026
+
+- `BACKUP_TRANSACTION_OPTIONS` (maxWait 15 s, timeout 60 s, `RepeatableRead`) cho `createBackup`; `RESTORE_TRANSACTION_OPTIONS` (maxWait 30 s, timeout 300 s) cho `restoreBackup`; `wakeDatabase` (tối đa 3 lần, `SELECT 1 AS x`, backoff 250 ms × lần thử) trước sao lưu; `RESTORE_BATCH_SIZE = 500`; `export const maxDuration = 60` trên route cron và route tải.
+- Test đỏ trước, xanh sau (log `day28-shots/A-red.log` → `A-green.log`): test chèn độ trễ cho transaction vượt 5 s — A1 sao lưu/khôi phục đỏ với timeout mặc định 5 s của Prisma; A5 test chèn theo lô đỏ (`1 !== 3`). Sau sửa: sao lưu với độ trễ 7,0 s, `pg_sleep` 12,1 s, khôi phục với độ trễ 13,3 s — đều qua. Typecheck PASS, lint 0 lỗi / 4 cảnh báo (có sẵn), `backup.test.ts` 17/17.
+- Diễn tập A6 (xem §6.2): 5.001 hàng, có độ trễ 250 ms/truy vấn, vào DB trống.
+
+### Mục để lại / chưa đạt (Phần A)
+
+Không có.
+
+## Phần B. Sao lưu hỏng thì phải biết — ĐÃ LÀM XONG 30/11/2026
+
+- Cron: dọn dẹp vẫn chạy; sao lưu `error` → 500, `skipped` trên production (`VERCEL_ENV=production`) → 503, `ok` trong body khớp trạng thái. Ngoại lệ có ghi chú trong code và ở đây: dedup `recent-success` (thành công dưới 10 phút) trả 200/`ok:true` cả trên production — đó không phải lỗi, chỉ là "không cần tạo thêm bản".
+- `backup.lastAttempt` (thời điểm, trạng thái, mã lý do ngắn) ghi vào `site_settings` sau mỗi lần thử; trang Sao lưu hiện cả lần thử cuối và lần thành công cuối. `uploadBackupToBlob` trả `pruneError` riêng: tải lên thành công thì ghi `lastAutoSuccessAt`, lỗi xóa bản cũ chỉ là cảnh báo riêng (`pruneWarning: "prune-failed"`).
+- Trang Tổng quan admin hiện cảnh báo khi quá 36 giờ, hoặc đã cấu hình đủ biến mà chưa lần nào thành công (`data-testid="dashboard-backup-warning"`). Trường hợp sau cũng tính vào điểm Sẵn sàng: `backupConfigured` — đã cấu hình mà chưa thành công thì tính vào tổng (tổng 14 mục), chưa cấu hình mà chưa thành công vẫn loại như cũ.
+- `GET /api/health/backup`: 200 khi lần thành công cuối dưới 36 giờ, ngược lại 503; body chỉ `{"ok":...}`, `no-store`, giới hạn 60/phút/IP (fail-open, khóa `health-backup:ip:`), DB sập → 503. Đã khai báo trong danh sách route công khai của máy quét (`API_PUBLIC` trong `scripts/security-scan.mjs`). `docs/van-hanh.md` §7.1 hướng dẫn Henry gắn UptimeRobot vào URL này với từ khóa `"ok":true`.
+- Cron dedup 10 phút trong `runDailyJobs` (dọn dẹp vẫn chạy khi dedup).
+- Test đỏ trước, xanh sau (log `day28-shots/B-red.log`, `B4-red.log`, `B5-red.log` → `B-green.log`, `B4-green.log`, `B5-green.log`): B 8/8, B4 1/1, B5 3/3; `cron.db.test.ts` 17/17, `readiness.test.ts` 30/30. Hai sửa test trong lúc làm B: assertion B4 phân biệt hoa/thường (`Đã cấu hình` vs `đã cấu hình` — sửa bằng `.toLowerCase()`); `cron.db.test.ts` thêm `beforeEach` xóa `LAST_AUTO_BACKUP_KEY` + `LAST_ATTEMPT_KEY` vì dedup có trạng thái, các test dùng chung DB test.
+
+### Mục để lại / chưa đạt (Phần B)
+
+Không có. Lưu ý: trên local không có `BLOB_READ_WRITE_TOKEN` nên cron luôn `skipped/missing-blob-token` (xem §6.3) — dedup chỉ kiểm được qua route khi có token, đã kiểm bằng token giả (xem §6.3).
+
+## Phần D. Quy trình khôi phục làm theo được khi có sự cố — ĐÃ LÀM XONG 30/11/2026
+
+- `--clear-migration-rows`: `MIGRATION_INSERTED_ROWS` (hiện 1 trang `chinh-sach-bao-mat`), `findMigrationRows`, `assertOnlyMigrationRows`, `restoreBackup` nhận cờ `clearMigrationRows` — xóa đúng các hàng do migration chèn trong cùng transaction, `console.log` in ra trước khi xóa, trả `clearedMigrationRows` trong `RestoreResult`; dry-run báo sẽ xóa gì mà không xóa. Còn bất kỳ hàng nào khác → vẫn từ chối. Không còn bước gõ SQL tay trong tài liệu (không còn `DELETE FROM "pages"` ở đâu).
+- Test canh D2: DB vừa `migrate deploy` chỉ có đúng các hàng đã biết (mọi bảng 0 trừ Page 1, slug `chinh-sach-bao-mat`). Test đỏ trước, xanh sau (log `day28-shots/D-red.log` → `D-green.log` 4/4); `restore.db.test.ts` 17/17. Sửa phụ: `dropTestDbIfExists` chấm dứt session đang giữ DB test trước khi DROP (lỗi Postgres 55006 khi chạy cả file); test D1 dùng try/finally + `$disconnect()` để lỗi đỏ không rò kết nối.
+- `docs/van-hanh.md` §5.3 viết lại cho production: tạo DB mới **trống** (nhánh Neon tạo từ `main` có sẵn dữ liệu, không dùng làm đích); `migrate deploy` → dry-run → `--confirm` → kiểm số hàng; **sau đó mới** đổi `DATABASE_URL` trên Vercel và redeploy (build chạy `prisma db seed`; trỏ vào DB trống trước khi khôi phục thì seed chèn dữ liệu mẫu và lệnh khôi phục từ chối); bản sao lưu cũ hơn migration hiện tại: checkout đúng commit có migration đó rồi mới `migrate deploy`. Mục cất khóa giữ cả `BACKUP_ENCRYPTION_KEY` và `AUTH_ENCRYPTION_KEY` (bí mật 2FA trong bản sao lưu mã hóa bằng khóa AUTH).
+
+### D5. Diễn tập bởi người chưa viết tài liệu — ĐÃ LÀM XONG 30/11/2026
+
+Một subagent độc lập (không viết tài liệu) làm theo §5.3 từng bước trên DB scratch `hoa_shop_rehearsal_d5`: **69/69 hàng, 17/17 bảng khớp header, sequence đúng (SP mới id 22, đơn mới id 4), DB diễn tập đã xóa**. Kết quả giống hệt trên hai lần chạy độc lập dù giữa chừng VM bị thay 2 lần (subagent dựng lại DB theo §5.7). Log: `day28-shots/rehearsal-d5.log` (725 dòng); tệp sao lưu `day28-shots/rehearsal-d5-backup.bin` (6.490 byte, v1).
+
+Chỗ vướng tìm được và đã sửa (commit `36debad`):
+- **F1** — tài liệu không có cách lấy tệp sao lưu trên máy local → thêm `npm run backup:create` (`scripts/backup-create.ts`).
+- **F3** — mô tả dry-run sai (dry-run thường không nhắc cờ; cảnh báo "--confirm sẽ bị từ chối" hiện cả khi đã có cờ) → script in "[kiểm tra] DB đích chỉ có đúng 1 hàng do migration chèn…" khi có cờ và chỉ có hàng migration; tài liệu bước 5 hiện lệnh dry-run CÓ cờ.
+- **F2** — cách trỏ lệnh vào DB đích (truyền `DATABASE_URL` theo từng lệnh, không sửa `.env`) + lệnh `createdb` tương đương trên local.
+- **F5** — diễn tập local bỏ qua bước 1, lấy `createdAt` từ header.
+- **F6** — diễn tập local dừng ở bước 8; bước 10–12 chỉ dành cho cắt qua production.
+- **F4** — chứng minh sequence bằng Prisma trực tiếp được chấp nhận trên local, không cần trình duyệt.
+- Đã kiểm live: `backup:create` ghi 6.498 byte / 69 hàng; dry-run không cờ vẫn cảnh báo, có cờ in dòng kiểm tra mới; DB diễn tập đã xóa.
+- Lưu ý: subagent diễn tập có một lần in `DATABASE_URL` kèm mật khẩu ra lỗi shell (không lưu vào file log nào) — không bao giờ in `DATABASE_URL`.
+
+### Mục để lại / chưa đạt (Phần D)
+
+Không có.
+
+## Phần C. Định dạng tệp v2 — ĐÃ LÀM XONG 30/11/2026
+
+- `BACKUP_FORMAT_VERSION = "2"`, byte phiên bản `0x02`, `setAAD` trên magic + version + headerLen + header (byte thô từ tệp). v1 (`0x01`) vẫn đọc được, in cảnh báo "header của bản v1 không được xác thực" + `headerAuthenticated: false` (v2 là `true`); `RestoreResult` cũng mang `headerAuthenticated`; script khôi phục cảnh báo với tệp v1. Header thêm `commit` (`VERCEL_GIT_COMMIT_SHA`, `""` trên local). Hậu tố tên tệp 32 ký tự hex (`randomBytes(16)`).
+- Test đỏ trước, xanh sau (log `day28-shots/C-red.log` 4/4 đỏ → `C-green.log` 4/4, `C5-green.log` 1/1): sửa từng trường header → v2 từ chối; tệp v1 mẫu (dựng từ một bản v2 thật) khôi phục được vào DB trống: 21 SP / 3 đơn / 4 trang. Cập nhật `FORMAT.md`, docstring `index.ts`/`blob.ts`, mẫu tên tệp trong `van-hanh.md` §5.3 (32 hex).
+- Cập nhật assertion theo định dạng mới: `formatVersion "1"` → `"2"` trong `backup.db.test.ts`, `cron.db.test.ts`, `restore.db.test.ts`; test byte phiên bản `0x02` → `0x03`; regex hậu tố tên tệp `{6}` → `{32}`. Kiểm đầy đủ: `backup.test.ts` 21/21, backup+cron DB 42/42, `restore.db.test.ts` 18/18; typecheck + lint 0 lỗi.
+
+### Fixup e2e sau verify:full — ĐÃ SỬA XONG 30/11/2026 (commit `3d103c5`)
+
+- Lỗi duy nhất của e2e (159/160): test admin "tệp sao lưu tải về giải mã được bằng khóa local (dry-run)" (`e2e/admin.e2e.mjs:555`). Bước tải về PASS (200, size=12.302, magic `HFBK`); chỉ phần kiểm dry-run rớt. Nguyên nhân: assertion khớp cứng chuỗi `phiên bản định dạng: 1` trong output của `backup-restore` — dry-run với định dạng v2 in `2` nên rớt dù giải mã thành công (không có lỗi nào trong log e2e). Đây là lỗi test do đổi định dạng, không phải lỗi code sao lưu.
+- Sửa: regex `phiên bản định dạng: 1` → `2` (ghim đúng phiên bản hiện tại; đổi định dạng lần sau test sẽ đỏ lại đúng chỗ). Chạy lại suite admin: **46/46 PASS** (120 s), gồm cả ca này (size=13.638). Tổng e2e: 159/160 (chạy đủ) + suite admin chạy lại 46/46 → **160/160 ca đều đạt** (shop 31, checkout 16, admin 46, totp 13, quality 54).
+
+### Mục để lại / chưa đạt (Phần C)
+
+Không có.
+
+## Phần E. Sao lưu được ảnh của live — ĐÃ LÀM XONG 30/11/2026
+
+- `collectImageReferencesFromTables(tables)` dùng chung `collectFromPlainRows` với đường DB (`images.test.ts` 7/7, `images.db.test.ts` 1/1 — refactor không làm hỏng đường DB).
+- `npm run backup:images -- --from-backup=<tệp.bin>` bỏ qua kiểm `DATABASE_URL` production (không chạm DB), giải mã tệp, lấy tham chiếu ảnh từ các bảng trong tệp. Vẫn tải qua `safeFetch` (test chặn loopback + `169.254.169.254` giữ nguyên).
+- Kiểm live: tệp v2 → 20 tham chiếu, 1 URL duy nhất, tải 1, thiếu 0, exit 0; tệp v1 (tệp diễn tập D5) → kết quả tương tự; với `DATABASE_URL` production giả → vẫn thành công. `docs/van-hanh.md` §5.5 ghi chế độ `--from-backup`.
+- **E3: ảnh Blob của live CHƯA KIỂM** — sản phẩm live vẫn là 20 mẫu seed (ảnh giữ chỗ `/images/placeholder.svg`, không phải Blob; Henry chưa gửi ảnh thật); kiểm trực tiếp trang live bị chặn (HTTP 403 khi lấy `https://flowershop-steel.vercel.app/hoa-tuoi`) và không được thử lại qua công cụ/endpoint khác; đã ghi "chưa kiểm" trong `docs/van-hanh.md` §5.5.
+
+### Mục để lại / chưa đạt (Phần E)
+
+- E3 như trên — chỉ kiểm được khi live có ảnh Blob thật.
+
+## §6. Kiểm độc lập (team, chạy trên cây cuối `3d103c5`)
+
+### §6.1 Battery
+
+| Bước | Kết quả |
+|---|---|
+| typecheck | PASS |
+| lint | 0 lỗi / 4 cảnh báo (có sẵn) |
+| unit | **728/728** |
+| test:db | **275/275** |
+| build | PASS |
+| test:security | **PASS** — kiểm động 74/74, quét live 23/23 |
+| test:head | PASS (6 đạt, 2 bỏ qua volatile như thường; /faq đạt — flake không tái hiện) |
+| verify:full (trước fixup e2e) | các bước khác ALL PASS; e2e 159/160 (610 s); sau fixup, suite admin chạy lại 46/46 → **e2e 160/160** |
+
+Ghi chú: lần chạy `test:security` đầu tiên sau khi build lại báo 1 bước FAIL — kiểm động 73/74, ca "server action: Origin evil" không tìm thấy lý do chặn trong log server. Nguyên nhân là thứ tự chạy của chính mình, không phải lỗi code: `npm run build` đã xóa `.next/standalone-server.log` trong khi server cũ vẫn chạy và ghi vào inode đã xóa (đã xác nhận bằng `/proc/<pid>/fd`: `standalone-server.log (deleted)`). Khởi động lại server (log mới có mặt) rồi chạy lại `test:security`: **PASS toàn bộ** (log `day28-shots/final-security2.log`).
+
+### §6.2 Diễn tập vòng tròn (A6)
+
+Script `~/workspace/hoa-tuoi-demo/.pi-tmp/a6-rehearsal.mts` (1 danh mục + 5.000 SP, độ trễ 250 ms/truy vấn, DB scratch `hoa_shop_a6_rehearsal`, xóa sau khi xong). Log `day28-shots/A6-rehearsal.log`:
+
+- Bản sao lưu: **42.672 byte, 5.001 hàng**, định dạng 2, commit `''`.
+- Khôi phục vào DB trống trong **12,5 s** (mỗi truy vấn chậm 250 ms); hàng migration đã dọn: Page `chinh-sach-bao-mat` (id=1).
+- Đếm lại trong DB đích: Product=5.000, Category=1 — khớp. DB diễn tập đã xóa.
+
+### §6.3 Route cron/health (server standalone :3000)
+
+Log `day28-shots/route-check.log`, `dedup-route.log`:
+
+- cron không auth → **401**; sai secret → **401**; đúng secret → **200** (`backup skipped/missing-blob-token` — local không có token Blob, đúng kỳ vọng; `cleanup ok 0/0`).
+- `GET /api/health/backup`: chưa từng thành công → **503** `{"ok":false}`; vừa thành công → **200** `{"ok":true}`; thành công 40 giờ trước → **503** `{"ok":false}`.
+- Dedup qua route thật (server chạy với `BLOB_READ_WRITE_TOKEN` giả — dedup xảy ra TRƯỚC khi chạm Blob — đặt `lastAuto` = bây giờ rồi gọi cron): **200** `{"ok":true,"backup":{"status":"skipped","reason":"recent-success"}}`. Server đã khởi động lại bình thường sau đó (không còn token giả).
+
+### §6.4 Probe CDP các trang chạm tới (B2/B4)
+
+Log `day28-shots/probe28.log`, ảnh `day28-shots/probe28-dashboard.png`: **6/6 PASS** — Tổng quan có cảnh báo "quá 36 giờ" + banner `data-testid="dashboard-backup-warning"`; trang Sao lưu hiện "Lần thử gần nhất" + "lỗi (backup-failed)" và "Lần sao lưu tự động thành công gần nhất"; trang Sẵn sàng có mục "Sao lưu tự động" ghi "hơn 36 giờ". Phiên admin mint tạm qua DB rồi xóa sau probe; trạng thái `lastAuto`/`lastAttempt` đã khôi phục về trước khi probe.
+
+### §6.5 DB về đường chuẩn sau mọi lần chạy
+
+21 sản phẩm / 3 đơn / 4 danh mục / 4 trang / 28 siteSettings / 5 orderItems / 4 shippingZones, còn lại 0, `seo.allowIndexing=false`. Cặn do test để lại (1 giỏ + 1 hàng giỏ, `import_mappings` 3, `rate_limit_events` 32 từ e2e/test:security) đã dọn bằng script tạm (chỉ xóa 2 bảng telemetry/tra cứu, không đụng hàng nghiệp vụ) và kiểm lại bằng `dbcount28`.
+
+## §7. Đã kiểm / Chưa kiểm
+
+### Đã kiểm (số liệu thật, xem §6)
+
+- A1–A6 (trừ A6 đã chạy riêng, xem §6.2), B1–B6, C1–C5, D1–D5, E1–E2.
+- Battery đầy đủ trên cây cuối; e2e 160/160 (sau fixup); diễn tập vòng tròn D5 (69/69 hàng) và A6 (5.001 hàng); route cron/health + dedup; probe CDP 6/6; test:head.
+- Không thêm migration, không thêm dependency, không đổi luồng đặt hàng.
+
+### Chưa kiểm
+
+- **Sao lưu live CHƯA kiểm** (Phần F chưa làm — xem §F). Live vẫn chạy code `v1.0-rc3`, chưa có code Ngày 28.
+- **E3: ảnh Blob của live CHƯA KIỂM** (live chưa có ảnh Blob thật).
+- **`npm audit` CHƯA KIỂM** — thử lại 30/11 ~19:28 (log `day28-shots/npm-audit.log`): proxy chặn endpoint audit, 403 `policy_denied` (`POST /-/npm/v1/security/audits/quick`). Không khẳng định 0. Không đổi dependency trong Ngày 28 (chỉ thêm script + file test), nên trạng thái này không đổi so với Ngày 27.
+- **Kiểm độc lập của Pi Em (§7 trong quy trình Ngày 27) chưa chạy** — đây là báo cáo của team; Pi Em kiểm xong mới đẩy + gắn thẻ.
+- Live smoke / go-live / security-scan-live: chưa chạy (chỉ chạy sau khi đẩy).
+
+## §F. Phần F — CHƯA LÀM (cần Henry)
+
+Henry đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` (Production) trên Vercel, cất khóa vào trình quản lý mật khẩu (mất khóa = mất mọi bản sao lưu), rồi **redeploy**; kiểm `BLOB_READ_WRITE_TOKEN` đã có. Sau lượt cron đầu: trang Sao lưu hiện thời điểm thành công; Blob có tệp trong `backups/`. Henry tải một bản từ admin, khôi phục vào DB local trên máy giữ khóa, đối chiếu số hàng. Không dán khóa, secret, URL Blob vào chat, log hay báo cáo.
+
+## Commit local (chưa đẩy, chưa tag)
+
+| Commit | Nội dung |
+|---|---|
+| `3a0d244` | A: giới hạn thời gian transaction + đánh thức DB + chèn theo lô |
+| `9843e02` | B: sao lưu hỏng thì phải biết |
+| `36e13b9` | D: quy trình khôi phục làm theo được khi có sự cố |
+| `36debad` | D5: sửa chỗ vướng diễn tập §5.3 |
+| `79f8b14` | C: định dạng tệp v2, header được GCM xác thực |
+| `f2762d6` | E: sao lưu được ảnh của live từ tệp sao lưu |
+| `3d103c5` | C (fixup e2e): assertion phiên bản định dạng 1 → 2 |
+
+Local main `3d103c5`; remote main vẫn `803391b` (v1.0-rc3). Tag đích `v1.0-rc4` là việc của Pi Em sau kiểm độc lập.
+
+## Sự cố môi trường trong ngày
+
+- VM bị thay nhiều lần trong ngày 30/11 (lần cuối ~19:28, giữa lúc probe CDP): Postgres sập, Chrome mất. Đã dựng lại theo công thức: `pg_ctlcluster 16 main start`; gỡ mirror cogentco khỏi `/etc/apt/sources.list.d/ubuntu.sources` rồi `apt-get update`; `node ~/workspace/rebuild-flower-db.mjs` (tự cấp CREATEDB) + `prisma migrate deploy` + `npm run db:seed` + `recreate-test-data.ts` + `reset-allow-indexing-off.ts`; cài lại Chrome 158.0.8127.88 từ Google .deb. DB về đúng đường chuẩn; battery cuối chạy lại trên môi trường mới (xem §6.1).
+- Không bao giờ truyền `DATABASE_URL` thật làm `--shadow-database-url` cho `prisma migrate diff`.
+
+## Hàng đợi (chưa lấy — lấy theo thứ tự khi Pi Em kiểm xong hoặc khi bị chặn)
+
+1. Giữ thêm bản theo tuần (8 tuần) ngoài 14 bản ngày.
+2. Không xóa bản cũ khi số đơn hoặc sản phẩm của bản mới giảm trên 50% so với bản trước; ghi cảnh báo.
+3. `npm audit`: thử lại ở môi trường không bị chặn; không được thì ghi nguyên trạng.
+4. Sửa chú thích sai ở route tải (tệp vẫn nằm trọn trong RAM trước khi stream).
+5. Cập nhật `docs/go-live-checklist.md` mục 10 bằng câu trích từ trang gốc: "You shall only use the Services under a Hobby plan for your personal or non-commercial use." (https://vercel.com/terms, mục 4).
+6. Điều tra flake `/faq` và hydration #418.
+
+## Log / bằng chứng
+
+- `~/workspace/day28-shots/`: `verify-full.log`, `e2e.log`, `e2e-admin-rerun.log`, `A-*.log`, `B-*.log`, `B4-*.log`, `B5-*.log`, `C-*.log`, `C5-*.log`, `D-*.log`, `D5-*.log`, `E-*.log`, `rehearsal-d5.log`, `A6-rehearsal.log`, `route-check.log`, `dedup-route.log`, `probe28.log`, `probe28-dashboard.png`, `test-head.log`, `final-typecheck.log`, `final-lint.log`, `final-unit.log`, `final-testdb.log`, `final-build.log`, `final-security.log` (1 FAIL giả do log bị xóa), `final-security2.log` (PASS), `npm-audit.log`, `chrome-install.log`, `chrome-install2.log`, `apt-vm2.log`, `rebuild-vm2.log`, `migrate-vm2.log`, `seed-vm2.log`, `recreate-vm2.log`, `reset-index-vm2.log`, `standalone-*.log`.
+- Scratch trong repo (`~/workspace/hoa-tuoi-demo/.pi-tmp/`) đã xóa sau khi kiểm xong; server standalone đã dừng; cổng 3000 trống.
