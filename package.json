@@ -39,6 +39,7 @@
     "build": "next build",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "backup:create": "tsx scripts/backup-create.ts",
     "backup:images": "tsx scripts/backup-images.ts",
     "backup:restore": "tsx scripts/backup-restore.ts",
     "cleanup:carts": "tsx scripts/cleanup-carts.ts",

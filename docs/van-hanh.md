@@ -389,6 +389,19 @@ có snapshot thì script từ chối xóa. Đây là chốt chặn cuối cùng,
 - Bản tải tay: trong admin, **Cài đặt → Sao lưu** → nút **Tải
   bản sao lưu** (cần nhập lại mật khẩu quản trị, + mã 6 số nếu
   đã bật 2FA) — tệp tải về cũng là tệp mã hóa cùng định dạng.
+- **Diễn tập local (Ngày 28 D5):** hai nguồn trên đều không có
+  trên máy local — tạo tệp sao lưu bằng lệnh
+  `npm run backup:create` (tạo từ DB hiện tại trong `.env`,
+  ghi ra tệp `.bin` trong thư mục hiện tại; có thể đặt tên
+  riêng: `npm run backup:create -- <tên-tệp>`). Tệp này giống
+  hệt tệp cron tải lên Blob.
+
+**Cách trỏ lệnh sang DB đích (Ngày 28 D5):** KHÔNG sửa file
+`.env` (sửa rồi quên khôi phục là trỏ nhầm DB chính). Giữ
+nguyên `.env`, truyền `DATABASE_URL` của DB đích qua biến môi
+trường của từng lệnh — biến môi trường thắng `.env` (vì
+`loadEnvFile` không ghi đè biến đã có):
+`DATABASE_URL=<connection-string-của-DB-đích> <lệnh...>`
 
 **Khóa giải mã cất ở đâu — đọc kỹ trước khi làm gì khác (Ngày 28 D4):**
 
@@ -416,17 +429,21 @@ thẳng vào database production đang chạy):
 
 1. **Dừng nhận đơn mới** nếu có thể (tạm thời không xử lý đơn
    trong admin) để tránh ghi thêm dữ liệu lên nền dữ liệu lỗi.
+   (Diễn tập local, không có traffic: bỏ qua bước này.)
 2. Xác định thời điểm dữ liệu còn đúng lần cuối — đối chiếu nhật
    ký hoạt động (`/admin/activity`) và đơn gần nhất; chọn tệp
    sao lưu có `createdAt` trong header gần nhất TRƯỚC thời điểm
-   lỗi.
+   lỗi. (Diễn tập local: lấy luôn `createdAt` trong header của
+   bản vừa tạo bằng `npm run backup:create`.)
 3. **Tạo database MỚI, TRỐNG làm đích** (Neon dashboard → tạo
    database/branch mới). **CHÚ Ý: nhánh Neon tạo từ `main` CÓ
    SẴN dữ liệu của `main` — KHÔNG dùng làm đích khôi phục.**
    Đích phải là database trống hoàn toàn (branch mới tạo từ
-   "Empty" / database mới rỗng), lấy connection string của nó
-   đặt vào `.env` local (`DATABASE_URL`) trên máy khôi phục.
-4. **Migrate DB đích:** `npx prisma migrate deploy` (chỉ
+   "Empty" / database mới rỗng), lấy connection string của nó.
+   Trên máy local thì tạo bằng `createdb <tên-db-mới>` (vd
+   `createdb hoa_shop_rehearsal`) rồi ghép connection string
+   theo mẫu trong `.env` (chỉ đổi tên database).
+4. **Migrate DB đích:** `DATABASE_URL=<connection-string-của-DB-đích> npx prisma migrate deploy` (chỉ
    migrate, KHÔNG chạy seed). **Bản sao lưu cũ hơn migration
    hiện tại thì sao?** Migration trong header phải khớp
    migration mới nhất đã áp dụng ở DB đích, nếu không lệnh từ
@@ -435,17 +452,20 @@ thẳng vào database production đang chạy):
    trong header rồi tìm commit chứa nó), rồi mới chạy
    `migrate deploy` ở commit đó.
 5. **Xem trước (dry-run, mặc định — không ghi gì):**
-   `npm run backup:restore -- <tệp.bin>`
+   `DATABASE_URL=<connection-string-của-DB-đích> npm run backup:restore -- <tệp.bin> --clear-migration-rows`
    Lệnh giải mã, in header (thời điểm sao lưu, migration, số
    hàng từng bảng, checksum) và báo DB đích hiện có trống hay
    không. Đọc kỹ: migration trong header phải khớp migration mới
    nhất đã áp dụng ở DB đích, nếu không lệnh từ chối.
    DB vừa `migrate deploy` KHÔNG trống hẳn — migration Ngày 26
-   chèn sẵn 1 trang (`chinh-sach-bao-mat`); dry-run sẽ báo đúng
-   1 hàng đó và báo `--confirm --clear-migration-rows` sẽ dọn
-   nó. Nếu dry-run báo thêm hàng nào khác thì DỪNG — DB đích
-   không phải DB trống, xem lại bước 3.
-6. **Ghi thật:** `npm run backup:restore -- <tệp.bin> --confirm --clear-migration-rows`
+   chèn sẵn 1 trang (`chinh-sach-bao-mat`); dry-run kèm cờ sẽ
+   báo "DB đích chỉ có đúng 1 hàng do migration chèn — chạy
+   --confirm --clear-migration-rows sẽ dọn và khôi phục được".
+   Nếu dry-run báo thêm hàng nào khác thì DỪNG — DB đích
+   không phải DB trống, xem lại bước 3. (Chạy dry-run KHÔNG
+   kèm cờ thì chỉ thấy cảnh báo "DB đích hiện KHÔNG trống" —
+   đó là hành vi đúng khi chưa có cờ dọn.)
+6. **Ghi thật:** `DATABASE_URL=<connection-string-của-DB-đích> npm run backup:restore -- <tệp.bin> --confirm --clear-migration-rows`
    (đích không phải localhost thì thêm
    `--i-know-this-is-production`). Cờ `--clear-migration-rows`
    dọn trong cùng transaction ĐÚNG 1 hàng do migration chèn
@@ -458,8 +478,14 @@ thẳng vào database production đang chạy):
    Kiểm thêm bằng tay: số sản phẩm, số đơn, cài đặt ngân hàng.
 8. **Chứng minh sequence đúng:** đặt một đơn mới (COD) và tạo
    một sản phẩm mới trong admin — cả hai phải thành công, không
-   lỗi trùng ID. Xong thì xóa đơn/sản phẩm thử này.
-9. **Chỉ SAU KHI bước 6–8 đều đạt mới trỏ production sang DB
+   lỗi trùng ID. Xong thì xóa đơn/sản phẩm thử này. (Trên máy
+   local không mở được admin thì làm bằng Prisma trực tiếp trên
+   DB đích cũng được — chỉ cần chứng minh sequence, không cần
+   qua UI.)
+9. **Diễn tập local KẾT THÚC ở bước 8** (xóa database diễn tập
+   sau khi xong). Các bước 10–12 dưới đây CHỈ làm khi khôi phục
+   production thật — không làm trong diễn tập.
+10. **Chỉ SAU KHI bước 6–8 đều đạt mới trỏ production sang DB
    mới:** đổi `DATABASE_URL` trên Vercel (Dashboard → Project →
    Settings → Environment Variables → Production) sang
    connection string của DB đích vừa khôi phục, rồi **redeploy**
@@ -469,11 +495,11 @@ thẳng vào database production đang chạy):
    thì seed sẽ chèn dữ liệu mẫu (danh mục, sản phẩm mẫu, đơn
    mẫu) và lệnh khôi phục `--confirm` sẽ từ chối vì DB không
    còn trống.
-10. Sau khi trỏ production sang DB mới: mở trang chủ, trang danh
+11. Sau khi trỏ production sang DB mới: mở trang chủ, trang danh
     mục, trang chi tiết, đăng nhập admin, kiểm tra một đơn gần
     nhất còn đủ thông tin; chạy `bash scripts/smoke-live.sh
     https://flowershop-steel.vercel.app/` để kiểm nhanh.
-11. **Nhớ:** khôi phục từ tệp sao lưu sẽ mất mọi thay đổi sau thời
+12. **Nhớ:** khôi phục từ tệp sao lưu sẽ mất mọi thay đổi sau thời
     điểm sao lưu (đơn mới, sửa giá, cài đặt mới) — ghi lại những
     gì sẽ mất trước khi khôi phục, và nhập lại tay sau đó nếu cần.
     **Ảnh không nằm trong tệp này** — ảnh vẫn ở Blob, đường dẫn
@@ -481,6 +507,13 @@ thẳng vào database production đang chạy):
     trong Blob cũng đã mất thì khôi phục bằng bản sao ảnh từ
     `npm run backup:images` (mục 5.5), không phải bằng tệp sao
     lưu DB.
+
+**Kết quả diễn tập (Ngày 28 D5):** một agent chưa viết tài liệu
+này đã làm theo §5.3 từ đầu đến cuối trên máy local: 69/69 hàng,
+17/17 bảng khớp header, sequence đúng (SP mới id 22, đơn mới
+id 4), DB diễn tập đã xóa. Các chỗ vướng gặp trong diễn tập
+(thiếu cách lấy tệp local, cách trỏ DB đích, mô tả dry-run sai)
+đã sửa trong chính mục này.
 
 ### 5.4. Khôi phục từ nhánh snapshot Neon (phương án dự phòng)
 

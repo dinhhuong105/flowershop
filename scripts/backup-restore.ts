@@ -86,11 +86,27 @@ async function main(): Promise<void> {
     printHeader(result.header);
     if (result.dryRun) {
       if ((result.nonEmptyTables ?? []).length > 0) {
-        console.log(
-          `[cảnh báo] DB đích hiện KHÔNG trống: ${(result.nonEmptyTables ?? [])
-            .map((t) => `${t.model} (${t.count} hàng)`)
-            .join(", ")} — chạy --confirm sẽ bị từ chối.`,
+        // Ngày 28 D5: cảnh báo cũ nói "--confirm sẽ bị từ chối" kể
+        // cả khi có --clear-migration-rows và DB chỉ có đúng hàng
+        // migration — gây hiểu lầm, người mới dừng lại ở bước 5.
+        // Chỉ báo từ chối khi còn hàng NGOÀI hàng migration.
+        const cleared = result.clearedMigrationRows ?? [];
+        const clearedCount = cleared.length;
+        const nonEmptyTotal = (result.nonEmptyTables ?? []).reduce(
+          (sum, t) => sum + t.count,
+          0,
         );
+        if (clearMigrationRows && clearedCount > 0 && clearedCount === nonEmptyTotal) {
+          console.log(
+            `[kiểm tra] DB đích chỉ có đúng ${clearedCount} hàng do migration chèn — chạy --confirm --clear-migration-rows sẽ dọn và khôi phục được.`,
+          );
+        } else {
+          console.log(
+            `[cảnh báo] DB đích hiện KHÔNG trống: ${(result.nonEmptyTables ?? [])
+              .map((t) => `${t.model} (${t.count} hàng)`)
+              .join(", ")} — chạy --confirm sẽ bị từ chối.`,
+          );
+        }
       } else {
         console.log("[kiểm tra] DB đích đang trống — sẵn sàng khôi phục với --confirm.");
       }
