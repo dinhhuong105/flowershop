@@ -1,0 +1,324 @@
+// Test CÓ DB thật cho khôi phục (Ngày 27 Phần B) — chạy riêng
+// trong `npm run test:db`. Chỉ chạy khi DATABASE_URL trỏ localhost.
+// Các ca kiểm:
+//   - Từ chối B4: sai khóa, sửa 1 byte, cụt tệp, phiên bản lạ,
+//     migration không khớp — đều throw và DB không đổi.
+//   - Dry-run không ghi gì.
+//   - --confirm trên DB chính (không trống) → từ chối, liệt kê
+//     bảng + số hàng, DB không đổi.
+//   - --confirm trên DB PHỤ trống (tạo/xóa trong test): khôi phục
+//     đúng, giữ ID/thời gian, sequence đúng (SP mới lấy id tiếp
+//     nối), lỗi giữa chừng → rollback toàn bộ.
+// Khóa BACKUP chỉ sống trong tiến trình test này (sinh ngẫu nhiên,
+// khác AUTH trong .env); không ghi khóa ra đĩa/log.
+
+import { randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { describe, it, before, after } from "node:test";
+
+process.loadEnvFile(".env");
+
+const dbHost = (() => {
+  try {
+    return new URL((process.env.DATABASE_URL ?? "").trim()).hostname;
+  } catch {
+    return "";
+  }
+})();
+if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
+  throw new Error(
+    `[test:db] Từ chối chạy: DATABASE_URL không phải localhost (host: ${dbHost || "(trống)"}).`,
+  );
+}
+
+import { PrismaClient } from "@prisma/client";
+import { db } from "../db";
+import {
+  createBackup,
+  decryptBackup,
+  encryptBackupPayload,
+  EXPORTED_MODELS,
+} from "./index";
+import { restoreBackup, topoSortCategories, countExportedTables } from "./restore";
+
+const TEST_DB_NAME = "hoa_shop_backup_restore_test";
+
+let savedBackupKey: string | undefined;
+let backupBuffer: Buffer;
+let testDbUrl: string;
+let testClient: PrismaClient | null = null;
+
+function buildTestDbUrl(): string {
+  const url = new URL((process.env.DATABASE_URL ?? "").trim());
+  url.pathname = `/${TEST_DB_NAME}`;
+  return url.toString();
+}
+
+async function dropTestDbIfExists(): Promise<void> {
+  const maintenance = new URL((process.env.DATABASE_URL ?? "").trim());
+  maintenance.pathname = "/postgres";
+  const admin = new PrismaClient({ datasources: { db: { url: maintenance.toString() } } });
+  try {
+    await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${TEST_DB_NAME}"`);
+  } finally {
+    await admin.$disconnect();
+  }
+}
+
+async function createEmptyTestDb(): Promise<PrismaClient> {
+  const maintenance = new URL((process.env.DATABASE_URL ?? "").trim());
+  maintenance.pathname = "/postgres";
+  const admin = new PrismaClient({ datasources: { db: { url: maintenance.toString() } } });
+  try {
+    await admin.$executeRawUnsafe(`CREATE DATABASE "${TEST_DB_NAME}"`);
+  } finally {
+    await admin.$disconnect();
+  }
+  testDbUrl = buildTestDbUrl();
+  const migrated = spawnSync("node_modules/.bin/prisma", ["migrate", "deploy"], {
+    cwd: process.cwd(),
+    env: { ...process.env, DATABASE_URL: testDbUrl },
+    encoding: "utf8",
+  });
+  assert.equal(
+    migrated.status,
+    0,
+    `migrate deploy trên DB phụ thất bại: ${migrated.stdout}\n${migrated.stderr}`,
+  );
+  const client = new PrismaClient({ datasources: { db: { url: testDbUrl } } });
+  testClient = client;
+  return client;
+}
+
+before(async () => {
+  savedBackupKey = process.env.BACKUP_ENCRYPTION_KEY;
+  process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  const created = await createBackup(db);
+  backupBuffer = created.buffer;
+});
+
+after(async () => {
+  if (testClient) await testClient.$disconnect();
+  await dropTestDbIfExists();
+  if (savedBackupKey === undefined) delete process.env.BACKUP_ENCRYPTION_KEY;
+  else process.env.BACKUP_ENCRYPTION_KEY = savedBackupKey;
+  await db.$disconnect();
+});
+
+describe("topoSortCategories (thuần, không cần DB)", () => {
+  it("cha trước con sau; con không có cha trong danh sách vẫn giữ", () => {
+    const rows = [
+      { id: 3, name: "Con", parentId: 1 },
+      { id: 1, name: "Cha", parentId: null },
+      { id: 2, name: "Độc lập", parentId: null },
+      { id: 4, name: "Con của con", parentId: 3 },
+    ];
+    const sorted = topoSortCategories(rows);
+    const ids = sorted.map((r) => r.id);
+    assert.ok(ids.indexOf(1) < ids.indexOf(3));
+    assert.ok(ids.indexOf(3) < ids.indexOf(4));
+    assert.deepEqual([...ids].sort(), [1, 2, 3, 4]);
+  });
+
+  it("chu trình parentId → từ chối", () => {
+    assert.throws(
+      () => topoSortCategories([
+        { id: 1, parentId: 2 },
+        { id: 2, parentId: 1 },
+      ]),
+      /chu trình/,
+    );
+  });
+});
+
+describe("khôi phục: các ca từ chối (DB chính không đổi)", () => {
+  it("dry-run: giải mã + in đúng header, KHÔNG ghi gì", async () => {
+    const beforeCount = await db.product.count();
+    const result = await restoreBackup(db, backupBuffer, { dryRun: true });
+    assert.equal(result.dryRun, true);
+    assert.equal(result.header.formatVersion, "1");
+    assert.equal(result.counts.Product, 21);
+    assert.equal(result.counts.Order, 3);
+    assert.equal(await db.product.count(), beforeCount);
+  });
+
+  it("sai khóa → từ chối, DB không đổi", async () => {
+    const saved = process.env.BACKUP_ENCRYPTION_KEY;
+    process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+    try {
+      await assert.rejects(
+        restoreBackup(db, backupBuffer, { dryRun: false }),
+        /giải mã thất bại/,
+      );
+    } finally {
+      process.env.BACKUP_ENCRYPTION_KEY = saved;
+    }
+    assert.equal(await db.product.count(), 21);
+  });
+
+  it("sửa 1 byte (ciphertext) → từ chối, DB không đổi", async () => {
+    const tampered = Buffer.from(backupBuffer);
+    tampered[tampered.length - 1] ^= 0x01;
+    await assert.rejects(
+      restoreBackup(db, tampered, { dryRun: false }),
+      /giải mã thất bại/,
+    );
+    assert.equal(await db.product.count(), 21);
+  });
+
+  it("cụt tệp → từ chối, DB không đổi", async () => {
+    await assert.rejects(
+      restoreBackup(db, backupBuffer.subarray(0, backupBuffer.length - 10), { dryRun: false }),
+      /giải mã thất bại|cắt cụt/,
+    );
+    await assert.rejects(
+      restoreBackup(db, backupBuffer.subarray(0, 10), { dryRun: false }),
+      /quá ngắn|cắt cụt/,
+    );
+    assert.equal(await db.product.count(), 21);
+  });
+
+  it("phiên bản lạ (version byte 0x02 / sai magic) → từ chối", async () => {
+    const badVersion = Buffer.from(backupBuffer);
+    badVersion[4] = 0x02;
+    await assert.rejects(
+      restoreBackup(db, badVersion, { dryRun: false }),
+      /phiên bản/,
+    );
+    const badMagic = Buffer.from(backupBuffer);
+    badMagic[0] = 0x58;
+    await assert.rejects(
+      restoreBackup(db, badMagic, { dryRun: false }),
+      /sai magic/,
+    );
+    assert.equal(await db.product.count(), 21);
+  });
+
+  it("migration không khớp → từ chối rõ ràng, DB không đổi", async () => {
+    const { header } = decryptBackup(backupBuffer);
+    const foreign = encryptBackupPayload(
+      { Product: [], Category: [] },
+      "99999999999999_migration_khong_ton_tai",
+    );
+    assert.notEqual(foreign.header.migration, header.migration);
+    await assert.rejects(
+      restoreBackup(db, foreign.buffer, { dryRun: false }),
+      /migration không khớp/,
+    );
+    assert.equal(await db.product.count(), 21);
+  });
+
+  it("--confirm trên DB không trống → từ chối, liệt kê bảng + số hàng, DB không đổi", async () => {
+    await assert.rejects(
+      restoreBackup(db, backupBuffer, { dryRun: false }),
+      (err: unknown) => {
+        const msg = err instanceof Error ? err.message : "";
+        assert.match(msg, /không trống/);
+        assert.match(msg, /Product \(21 hàng\)/);
+        assert.match(msg, /Category \(4 hàng\)/);
+        assert.match(msg, /SiteSetting \(28 hàng\)/);
+        return true;
+      },
+    );
+    assert.equal(await db.product.count(), 21);
+    assert.equal(await db.order.count(), 3);
+  });
+});
+
+describe("khôi phục --confirm trên DB phụ trống", () => {
+  it("khôi phục đúng, giữ ID/thời gian, sequence đúng", async () => {
+    const client = await createEmptyTestDb();
+    // Bài học Ngày 26: migration Phần D tự chèn sẵn 1 trang
+    // ('chinh-sach-bao-mat') nên DB vừa migrate KHÔNG trống — quy
+    // tắc từ chối của restore vẫn giữ nghiêm (test trên đã kiểm).
+    // Để có DB TRỐNG thật cho ca --confirm này, xóa tường minh
+    // hàng do migration chèn (bản sao lưu chứa đủ 4 trang nên
+    // không mất gì — khôi phục sẽ ghi lại toàn bộ).
+    const seededPages = await client.page.deleteMany();
+    assert.equal(seededPages.count, 1, "kỳ vọng migration chèn sẵn đúng 1 trang");
+    const emptyCounts = await countExportedTables(client);
+    for (const model of EXPORTED_MODELS) {
+      assert.equal(emptyCounts[model], 0, `bảng ${model} phải trống trước khi --confirm`);
+    }
+    const originalProduct = await db.product.findUniqueOrThrow({ where: { id: 1 } });
+    const originalOrder = await db.order.findFirstOrThrow({ orderBy: { id: "asc" } });
+    const originalCategory = await db.category.findFirstOrThrow({ orderBy: { id: "asc" } });
+
+    const result = await restoreBackup(client, backupBuffer, { dryRun: false });
+    assert.equal(result.dryRun, false);
+    assert.deepEqual(result.verifiedCounts, { ...result.header.rowCounts });
+
+    // Số hàng từng bảng khớp header.
+    const delegates = client as unknown as Record<string, { count: () => Promise<number> }>;
+    for (const model of EXPORTED_MODELS) {
+      const delegate = model.charAt(0).toLowerCase() + model.slice(1);
+      assert.equal(
+        await delegates[delegate].count(),
+        result.header.rowCounts[model],
+        `số hàng ${model} sau khôi phục khác header`,
+      );
+    }
+    // Giữ nguyên ID + thời gian.
+    const restoredProduct = await client.product.findUniqueOrThrow({ where: { id: 1 } });
+    assert.equal(restoredProduct.name, originalProduct.name);
+    assert.equal(restoredProduct.slug, originalProduct.slug);
+    assert.equal(restoredProduct.price, originalProduct.price);
+    assert.equal(restoredProduct.createdAt.toISOString(), originalProduct.createdAt.toISOString());
+    assert.equal(restoredProduct.updatedAt.toISOString(), originalProduct.updatedAt.toISOString());
+    const restoredOrder = await client.order.findFirstOrThrow({ orderBy: { id: "asc" } });
+    assert.equal(restoredOrder.code, originalOrder.code);
+    assert.equal(restoredOrder.receiverName, originalOrder.receiverName);
+    assert.equal(restoredOrder.total, originalOrder.total);
+    assert.equal(restoredOrder.createdAt.toISOString(), originalOrder.createdAt.toISOString());
+    assert.equal(
+      restoredOrder.deliveryDate.toISOString(),
+      originalOrder.deliveryDate.toISOString(),
+    );
+    const restoredCategory = await client.category.findFirstOrThrow({ orderBy: { id: "asc" } });
+    assert.equal(restoredCategory.name, originalCategory.name);
+    assert.equal(restoredCategory.slug, originalCategory.slug);
+
+    // Sequence đúng: SP mới lấy id = max + 1 (không trùng).
+    const maxProduct = await client.product.findFirstOrThrow({ orderBy: { id: "desc" } });
+    const created = await client.product.create({
+      data: {
+        categoryId: restoredCategory.id,
+        name: "SP kiểm tra sequence",
+        slug: "sp-kiem-tra-sequence",
+        price: 100000,
+      },
+    });
+    assert.equal(created.id, maxProduct.id + 1);
+    const maxCategory = await client.category.findFirstOrThrow({ orderBy: { id: "desc" } });
+    const createdCat = await client.category.create({
+      data: { name: "Danh mục kiểm tra sequence", slug: "dm-kiem-tra-sequence" },
+    });
+    assert.equal(createdCat.id, maxCategory.id + 1);
+  });
+
+  it("lỗi giữa chừng (trùng slug) → rollback toàn bộ, DB phụ vẫn trống", async () => {
+    const client = testClient ?? (await createEmptyTestDb());
+    // Dọn DB phụ về trống (test trước đã ghi vào đây).
+    const delegates = client as unknown as Record<string, { deleteMany: () => Promise<unknown> }>;
+    for (const model of [...EXPORTED_MODELS].reverse()) {
+      const delegate = model.charAt(0).toLowerCase() + model.slice(1);
+      await delegates[delegate].deleteMany();
+    }
+    const { tables } = decryptBackup(backupBuffer);
+    const dupTables = JSON.parse(JSON.stringify(tables)) as typeof tables;
+    const catId = (dupTables.Category[0] as { id: number }).id;
+    dupTables.Product = [
+      { id: 9001, categoryId: catId, name: "A", slug: "trung-slug", price: 1000 },
+      { id: 9002, categoryId: catId, name: "B", slug: "trung-slug", price: 2000 },
+    ];
+    const bad = encryptBackupPayload(dupTables, "20261130170000_day26_d_policy_drafts");
+    await assert.rejects(restoreBackup(client, bad.buffer, { dryRun: false }));
+    // Rollback: mọi bảng vẫn trống (kể cả bảng đã chèn trước Product).
+    const counters = client as unknown as Record<string, { count: () => Promise<number> }>;
+    for (const model of EXPORTED_MODELS) {
+      const delegate = model.charAt(0).toLowerCase() + model.slice(1);
+      assert.equal(await counters[delegate].count(), 0, `bảng ${model} phải trống sau rollback`);
+    }
+  });
+});
