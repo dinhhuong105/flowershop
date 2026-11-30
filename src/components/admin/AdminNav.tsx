@@ -170,6 +170,7 @@ const ITEMS: NavItem[] = [
       p === "/admin/settings/bank" ||
       p === "/admin/settings/telegram" ||
       p === "/admin/settings/notifications" ||
+      p === "/admin/settings/backup" ||
       p === "/admin/security" ||
       p === "/admin/readiness",
     collapsible: true,
@@ -181,6 +182,7 @@ const ITEMS: NavItem[] = [
       { label: "Ngân hàng & QR", href: "/admin/settings/bank", match: (p) => p === "/admin/settings/bank" },
       { label: "Telegram", href: "/admin/settings/telegram", match: (p) => p === "/admin/settings/telegram" },
       { label: "Thông báo email", href: "/admin/settings/notifications", match: (p) => p === "/admin/settings/notifications" },
+      { label: "Sao lưu", href: "/admin/settings/backup", match: (p) => p === "/admin/settings/backup" },
       { label: "Bảo mật", href: "/admin/security", match: (p) => p === "/admin/security" },
       { label: "Sẵn sàng chạy thật", href: "/admin/readiness", match: (p) => p === "/admin/readiness" },
     ],

@@ -82,6 +82,10 @@ const API_PUBLIC = new Set([
   "src/app/api/quick-view/route.ts", // dữ liệu sản phẩm công khai
   "src/app/api/search/suggest/route.ts", // gợi ý tìm kiếm công khai
   "src/app/uploads/[name]/route.ts", // ảnh sản phẩm công khai (tên do server sinh)
+  // Ngày 27 Phần C — cron hằng ngày: Vercel cron không có cookie
+  // admin nên KHÔNG dùng phiên admin; xác thực bằng Bearer
+  // CRON_SECRET so sánh timing-safe (xem kiểm tĩnh bên dưới).
+  "src/app/api/cron/daily/route.ts",
 ]);
 const API_LOGIN = "src/app/api/admin/login/route.ts"; // tạo phiên — KHÔNG gọi requireAdmin
 const API_TOTP_VERIFY = "src/app/api/admin/totp-verify/route.ts"; // đổi phiên chờ xác minh thành phiên đầy đủ — KHÔNG gọi requireAdmin (Ngày 19 Phần C)
@@ -111,6 +115,23 @@ for (const f of apiRoutes) {
   } else {
     fail(`route handler không gọi requireAdmin(): ${r}`);
   }
+}
+
+// Ngày 27 Phần C — route cron thật sự kiểm secret: file phải
+// chứa timingSafeEqual + CRON_SECRET, và trả 503 khi thiếu env
+// (kiểm động 401/401/503 nằm trong test đơn vị cron-auth +
+// kiểm route thật; xem báo cáo Ngày 27 Phần C).
+const cronRouteSrc = readFileSync(path.join(ROOT, "src/app/api/cron/daily/route.ts"), "utf8");
+const cronLibSrc = readFileSync(path.join(ROOT, "src/lib/cron-auth.ts"), "utf8");
+if (!/timingSafeEqual/.test(cronLibSrc) || !/CRON_SECRET/.test(cronLibSrc)) {
+  fail("route cron không kiểm CRON_SECRET bằng timingSafeEqual (src/lib/cron-auth.ts)");
+} else {
+  ok("route cron kiểm CRON_SECRET bằng timingSafeEqual");
+}
+if (!/verifyCronSecret/.test(cronRouteSrc)) {
+  fail("route cron không gọi verifyCronSecret()");
+} else {
+  ok("route cron gọi verifyCronSecret() trước khi chạm DB");
 }
 
 // File "use server": từng hàm export phải gọi requireAdmin() trừ ngoại lệ.

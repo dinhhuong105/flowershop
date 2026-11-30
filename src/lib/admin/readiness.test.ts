@@ -298,6 +298,41 @@ describe("evaluateReadiness (Ngày 24 v2-C)", () => {
     assert.ok(detail.includes("Bó Hoa Mẫu Hồng"));
   });
 
+  it("sao lưu tự động (Ngày 27 Phần C): chưa từng sao lưu → warn nhưng KHÔNG tính vào tổng", () => {
+    const r = evaluateReadiness(baseInput());
+    assert.equal(statusOf(baseInput(), "auto-backup"), "warn");
+    assert.equal(r.totalCount, 13, "mục chưa có sao lưu thật không được tính vào tổng");
+    assert.equal(r.readyCount, 1);
+    assert.ok(
+      (detailOf(baseInput(), "auto-backup") ?? "").includes("Chưa có lần sao lưu tự động nào"),
+    );
+    // Mục chưa có sao lưu thật cũng không lọt vào ưu tiên.
+    assert.ok(!r.priorities.includes("Đặt sao lưu tự động"));
+  });
+
+  it("sao lưu tự động: mới dưới 36 giờ → pass VÀ tính vào tổng; cũ hơn 36 giờ → warn và tính vào tổng", () => {
+    const now = new Date("2026-11-30T12:00:00.000Z");
+    const recent = baseInput({
+      now,
+      lastAutoBackupAt: new Date(now.getTime() - 10 * 60 * 60 * 1000).toISOString(),
+    });
+    assert.equal(statusOf(recent, "auto-backup"), "pass");
+    const rRecent = evaluateReadiness(recent);
+    assert.equal(rRecent.totalCount, 14, "có sao lưu thật thì mục được tính vào tổng");
+    assert.equal(rRecent.readyCount, 2);
+    const stale = baseInput({
+      now,
+      lastAutoBackupAt: new Date(now.getTime() - 40 * 60 * 60 * 1000).toISOString(),
+    });
+    assert.equal(statusOf(stale, "auto-backup"), "warn");
+    const rStale = evaluateReadiness(stale);
+    assert.equal(rStale.totalCount, 14);
+    assert.equal(rStale.readyCount, 1);
+    assert.ok(
+      (detailOf(stale, "auto-backup") ?? "").includes("hơn 36 giờ"),
+    );
+  });
+
   it("KHÔNG lộ bí mật: báo cáo không chứa số tài khoản, mã ngân hàng hay token", () => {
     const r = evaluateReadiness(
       readyInput({ accountNumber: "999988887777", bankCode: "970499" }),

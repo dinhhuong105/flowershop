@@ -1,1 +1,1 @@
-{"regions":["sin1"]}
+{"crons":[{"path":"/api/cron/daily","schedule":"0 19 * * *"}],"regions":["sin1"]}

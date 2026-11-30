@@ -72,6 +72,8 @@ runStep("unit test bảo mật", npxBin, [
   // Ngày 26 C: thông báo email (chèn tiêu đề, HTML escape, TLS bắt
   // buộc, giới hạn gửi, không rò bí mật/PII).
   "src/lib/email.test.ts",
+  // Ngày 27 Phần C: xác thực cron (timing-safe, 503/401, không chạm DB).
+  "src/lib/cron-auth.test.ts",
 ]);
 
 // 2. Quét tĩnh.

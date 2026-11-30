@@ -17,6 +17,7 @@ import { getEmailEnvStatus } from "@/lib/email";
 import { getStorageStatus } from "@/lib/storage";
 import { POLICY_DRAFT_SLUGS, countPlaceholders } from "@/lib/policy-drafts";
 import { getTotpStatus } from "@/lib/admin/totp-store";
+import { getLastAutoBackupAt } from "@/lib/backup/cron";
 import { getLegacyReplacements } from "@/lib/admin/pages";
 import { isTotpEscapeHatchOn } from "@/lib/admin/totp-crypto";
 import { db } from "@/lib/db";
@@ -31,6 +32,11 @@ export type ReadinessCheck = {
   detail: string;
   fixHref: string;
   fixLabel: string;
+  // Ngày 27 Phần C — mục sao lưu tự động: khi chưa từng có lần
+  // sao lưu thật thì KHÔNG tính vào điểm readiness tổng (đặt true),
+  // dù trạng thái hiển thị là "warn" (Cần xem). Có sao lưu thật rồi
+  // thì tính như mục thường.
+  excludedFromTotal?: boolean;
 };
 
 export type ReadinessReport = {
@@ -132,6 +138,13 @@ export type ReadinessInput = {
   // tỉ lệ đạt (tùy chọn).
   emailNotifyEnabled: boolean;
   emailConfigured: boolean;
+  // Ngày 27 Phần C — lần sao lưu tự động thành công gần nhất
+  // (site_settings key "backup.lastAutoSuccessAt", ISO UTC).
+  // null/undefined = chưa từng sao lưu.
+  lastAutoBackupAt?: string | null;
+  // "Giờ" dùng để tính tuổi của lần sao lưu (mặc định = giờ hiện
+  // tại) — truyền vào để test được, không dùng giờ thật trong test.
+  now?: Date;
   testData: {
     products: number;
     categories: number;
@@ -445,6 +458,40 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
     fixLabel: "Cấu hình thông báo email",
   });
 
+  // 12c. Sao lưu tự động (Ngày 27 Phần C): lần sao lưu tự động
+  // thành công gần nhất dưới 36 giờ → đạt. Chưa từng sao lưu →
+  // "Cần xem" (warn) NHƯNG excludedFromTotal=true: KHÔNG tính vào
+  // điểm readiness tổng cho tới khi có sao lưu thật (tránh bắt
+  // shop "chưa đạt" vì một việc chỉ chạy được sau khi Henry đặt
+  // CRON_SECRET + BACKUP_ENCRYPTION_KEY trên Vercel). Có sao lưu
+  // thật rồi (dù cũ hơn 36h) thì tính như mục thường.
+  const lastBackupMs =
+    input.lastAutoBackupAt !== undefined && input.lastAutoBackupAt !== null
+      ? Date.parse(input.lastAutoBackupAt)
+      : NaN;
+  const lastBackupOk = !Number.isNaN(lastBackupMs);
+  const backupAgeMs = lastBackupOk
+    ? (input.now ?? new Date()).getTime() - lastBackupMs
+    : Number.POSITIVE_INFINITY;
+  const BACKUP_MAX_AGE_MS = 36 * 60 * 60 * 1000;
+  checks.push({
+    id: "auto-backup",
+    title: "Sao lưu tự động",
+    status: !lastBackupOk
+      ? "warn"
+      : backupAgeMs <= BACKUP_MAX_AGE_MS
+        ? "pass"
+        : "warn",
+    detail: !lastBackupOk
+      ? "Chưa có lần sao lưu tự động nào thành công — cần đặt CRON_SECRET và BACKUP_ENCRYPTION_KEY trên Vercel thì cron hằng ngày (~02:00 giờ VN) mới chạy."
+      : backupAgeMs <= BACKUP_MAX_AGE_MS
+        ? `Sao lưu tự động thành công gần nhất cách đây ${Math.max(0, Math.round(backupAgeMs / 3600000))} giờ (dưới 36 giờ).`
+        : `Lần sao lưu tự động thành công gần nhất đã cách đây hơn 36 giờ — kiểm tra cron và khóa sao lưu trên Vercel.`,
+    fixHref: "/admin/settings/backup",
+    fixLabel: "Đặt sao lưu tự động",
+    ...(lastBackupOk ? {} : { excludedFromTotal: true }),
+  });
+
   // 13. Dữ liệu thử còn sót: chỉ hiện số lượng + ví dụ tên (dữ liệu
   // thử, không phải dữ liệu thật); đơn hàng chỉ hiện số lượng, không
   // hiện tên người đặt.
@@ -473,7 +520,7 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
   }
   checks.push(testCheck);
 
-  const counted = checks.filter((c) => c.status !== "info");
+  const counted = checks.filter((c) => c.status !== "info" && !c.excludedFromTotal);
   const readyCount = counted.filter((c) => c.status === "pass").length;
   // Ngày 25 B2: sắp theo thứ tự phụ thuộc PRIORITY_ORDER, không theo
   // mức độ — mục có điều kiện tiên quyết chưa đạt luôn đứng sau điều
@@ -481,7 +528,7 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessReport {
   const priorities: string[] = [];
   for (const id of PRIORITY_ORDER) {
     const c = checks.find((x) => x.id === id);
-    if (c && (c.status === "fail" || c.status === "warn") && !priorities.includes(c.fixLabel)) {
+    if (c && !c.excludedFromTotal && (c.status === "fail" || c.status === "warn") && !priorities.includes(c.fixLabel)) {
       priorities.push(c.fixLabel);
     }
   }
@@ -507,7 +554,7 @@ async function readSettingsSafe() {
 }
 
 export async function getReadinessData(): Promise<ReadinessInput> {
-  const [settings, totp, productStats, policyPages, draftPages, zones, testData, legacyReplacements] = await Promise.all([
+  const [settings, totp, productStats, policyPages, draftPages, zones, testData, legacyReplacements, lastAutoBackupAt] = await Promise.all([
     readSettingsSafe(),
     getTotpStatus(),
     db.$queryRaw<
@@ -553,6 +600,7 @@ export async function getReadinessData(): Promise<ReadinessInput> {
         (SELECT COALESCE(ARRAY_AGG("name"), '{}') FROM (SELECT "name" FROM "products" WHERE ${Prisma.raw(TEST_LIKE_SQL(`"name"`))} OR "sku" ILIKE '%MAU-%' LIMIT 3) s) AS "examples"
     `,
     getLegacyReplacements(),
+    getLastAutoBackupAt(),
   ]);
   const storage = getStorageStatus();
   let siteHost = "";
@@ -597,6 +645,7 @@ export async function getReadinessData(): Promise<ReadinessInput> {
     allowIndexing: settings.allowIndexing,
     emailNotifyEnabled: settings.notifyEnabled,
     emailConfigured: getEmailEnvStatus().configured,
+    lastAutoBackupAt,
     testData: {
       products: td.products,
       categories: td.categories,

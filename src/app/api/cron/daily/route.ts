@@ -1,0 +1,42 @@
+// Cron hằng ngày (Ngày 27 Phần C): GET /api/cron/daily.
+// Vercel gọi theo lịch trong vercel.json (`0 19 * * *` — gói
+// Hobby chạy trong khoảng 19:00–19:59 UTC, tức ≈ 02:00–02:59
+// giờ VN, không đúng 02:00 từng phút).
+//
+// NGOẠI LỆ S1 CÓ CHỦ ĐÍCH (ghi trong scripts/security-scan.mjs):
+// route này KHÔNG yêu cầu phiên admin — Vercel cron không có
+// cookie admin. Xác thực bằng header `Authorization: Bearer
+// $CRON_SECRET`, so sánh timing-safe (xem src/lib/cron-auth.ts).
+// Thiếu env CRON_SECRET → 503, sai secret → 401, cả hai KHÔNG
+// chạm DB. Đúng secret → chạy sao lưu + dọn dẹp độc lập nhau.
+//
+// Phản hồi chỉ có trạng thái từng bên + số đếm: KHÔNG lộ URL
+// Blob, KHÔNG lộ lỗi chi tiết.
+
+import { NextResponse } from "next/server";
+import { verifyCronSecret } from "@/lib/cron-auth";
+import { runDailyJobs } from "@/lib/backup/cron";
+
+export const dynamic = "force-dynamic";
+
+const NO_STORE = { "Cache-Control": "no-store" };
+
+export async function GET(request: Request): Promise<NextResponse> {
+  // Kiểm secret TRƯỚC mọi lần chạm DB.
+  const auth = verifyCronSecret(request.headers.get("authorization"));
+  if (!auth.ok) {
+    return NextResponse.json(
+      { ok: false, error: auth.reason },
+      { status: auth.status, headers: NO_STORE },
+    );
+  }
+  const jobs = await runDailyJobs();
+  return NextResponse.json(
+    {
+      ok: true,
+      backup: jobs.backup,
+      cleanup: jobs.cleanup,
+    },
+    { headers: NO_STORE },
+  );
+}

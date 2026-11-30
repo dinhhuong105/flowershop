@@ -506,6 +506,58 @@ export async function run(ctx) {
   });
   checks.check("xuất CSV sai mật khẩu bị từ chối", expBad.status === 401 || expBad.status === 403, `status=${expBad.status}`);
 
+  // --- Tải bản sao lưu (Ngày 27 Phần C): chưa đăng nhập, sai mật khẩu, đúng mật khẩu ---
+  const dlNoAuth = await fetch(`${ctx.shared.base}/api/admin/backup/download`, {
+    method: "POST",
+    headers: { Origin: ctx.shared.base, "Content-Type": "application/json" },
+    body: JSON.stringify({ password: pw }),
+  });
+  checks.check("tải sao lưu chưa đăng nhập → 401, không có tệp", dlNoAuth.status === 401, `status=${dlNoAuth.status}`);
+  const dlBad = await fetch(`${ctx.shared.base}/api/admin/backup/download`, {
+    method: "POST",
+    headers: { Cookie: cookie, Origin: ctx.shared.base, "Content-Type": "application/json" },
+    body: JSON.stringify({ password: "sai-mat-khau" }),
+  });
+  checks.check("tải sao lưu sai mật khẩu → 401, không có tệp", dlBad.status === 401, `status=${dlBad.status}`);
+  const dlRes = await fetch(`${ctx.shared.base}/api/admin/backup/download`, {
+    method: "POST",
+    headers: { Cookie: cookie, Origin: ctx.shared.base, "Content-Type": "application/json" },
+    body: JSON.stringify({ password: pw }),
+  });
+  let dlDecryptOk = false;
+  let dlSize = 0;
+  if (dlRes.status === 200) {
+    const buf = Buffer.from(await dlRes.arrayBuffer());
+    dlSize = buf.length;
+    const isEncrypted = buf.subarray(0, 4).toString("ascii") === "HFBK";
+    checks.check("tải sao lưu đúng mật khẩu → 200 + tệp mã hóa (magic HFBK)", isEncrypted, `status=${dlRes.status} size=${dlSize}`);
+    // Giải mã được bằng khóa local: chạy dry-run của backup-restore
+    // (chỉ giải mã + in header, không ghi DB).
+    if (isEncrypted) {
+      const dlPath = path.join("/tmp", `e2e-backup-${Date.now()}.bin`);
+      fs.writeFileSync(dlPath, buf);
+      try {
+        const { execFileSync } = await import("node:child_process");
+        const out = execFileSync("npx", ["tsx", "scripts/backup-restore.ts", dlPath], {
+          encoding: "utf8",
+          timeout: 60000,
+        });
+        dlDecryptOk = /phiên bản định dạng: 1/.test(out) && /tổng số hàng: \d+/.test(out);
+      } catch (e) {
+        ctx.log(`giải mã bản sao lưu e2e lỗi: ${String(e?.message ?? e).slice(0, 200)}`);
+      } finally {
+        try { fs.rmSync(dlPath, { force: true }); } catch {}
+      }
+    }
+  } else {
+    checks.check("tải sao lưu đúng mật khẩu → 200 + tệp mã hóa (magic HFBK)", false, `status=${dlRes.status}`);
+  }
+  checks.check("tệp sao lưu tải về giải mã được bằng khóa local (dry-run)", dlDecryptOk, `size=${dlSize}`);
+  // Trang Cài đặt → Sao lưu mở được, có nút tải.
+  await ctx.nav("/admin/settings/backup");
+  t = await ctx.text();
+  checks.check("trang Cài đặt → Sao lưu mở được, có nút “Tải bản sao lưu”", /Sao lưu/.test(t) && /Tải bản sao lưu/.test(t));
+
   // --- Nhật ký + trang Sẵn sàng ---
   await ctx.nav("/admin/activity");
   t = await ctx.text();
