@@ -77,3 +77,18 @@ File tạm trong repo (`.pi-tmp/`) đã xóa; cây làm việc sạch trừ comm
 **Kiểm 5.001 đơn trên local (verdict yêu cầu, lần đầu tiên): PASS.** Tạo 5.001 đơn giả (code PI5001-*, NEW, tạo 29/11), POST xuất với khoảng 29–30/11: **400 sau 264ms**, đúng thông báo "Có hơn 5.000 đơn khớp bộ lọc — vượt tối đa 5.000 hàng/lần xuất, hãy thu hẹp bộ lọc (thêm khoảng ngày, trạng thái hoặc thanh toán) rồi xuất lại." Đã xóa sạch 5.001 đơn sau kiểm. Lưu ý: lần thử đầu FAIL với 403 "Yêu cầu không hợp lệ" — nguyên nhân là script test của Pi Em quên gửi header `Origin`; route chống CSRF (`originMatches`) chặn đúng thiết kế (trình duyệt thật luôn gửi Origin khi POST). Sửa script, chạy lại PASS. Đây cũng là bằng chứng phụ rằng lớp chống CSRF của endpoint xuất hoạt động.
 
 DB sau kiểm: 21 SP / 3 đơn / 4 danh mục, `pitmp-*` = 0, PI5001 = 0, TEST-001 `isFeatured=false`, `allowIndexing=false`; phiên admin tạm + server :3001 đã xóa/dừng. Không tìm thấy lỗi mới — fixup đạt, đủ điều kiện đẩy.
+
+## 6. Đẩy + kiểm live (Pi Em, 30/11 ~08:21–08:24)
+
+Đẩy theo mẫu cherry-pick (quy tắc §0): nhánh từ remote main `73672bf`, cherry-pick `2948d34` + `326c8f3` → `7cc4e81` + `2f92da1`, diff với local main = CHỈ `.github/workflows/ci.yml` (file local-only, token không có quyền Workflows), đẩy `push-fixup-25:main` → **remote main = `2f92da1`**; local main `326c8f3` (cùng nội dung, khác hash). Nhánh tạm + script askpass đã xóa. Không tạo tag mới — v1.0-rc1 vẫn ở `fa31dc7`, Claude không yêu cầu gắn lại tag cho fixup.
+
+Deploy xác nhận: HTML trang chủ live chứa `sm:pl-16` — class này chỉ có ở `HeroSlider.tsx:125` (dòng fixup), chứng tỏ bản mới đã lên.
+
+Kiểm live (base https://flowershop-steel.vercel.app, log `~/workspace/day25-delta-shots/live-fixup-pi.log`):
+- smoke-live **22/22 PASS**
+- go-live-check **6/6 PASS** (INFO: chưa có og:image — dữ liệu thật; noindex — đúng ý đồ)
+- security-scan-live **24/24 PASS**
+- export GET chưa đăng nhập **401**; robots.txt `Disallow: /`
+- TTFB: `/` 0,609 / 0,601 / 0,662s (trung vị 0,609s); `/hoa-tuoi` 0,664 / 0,738 / 0,737s (trung vị 0,737s) — đều ≤ 0,85s
+
+Không đặt đơn nào, không đổi gì trên live. **Fixup Ngày 25 xong, chuyển chế độ chờ D6** (không tính năng mới, chỉ kiểm sức khỏe nhẹ, báo bất thường).
