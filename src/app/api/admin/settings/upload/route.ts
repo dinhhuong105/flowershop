@@ -13,13 +13,19 @@ import { NextResponse } from "next/server";
 import { AdminNotConfiguredError, requireAdmin } from "@/lib/admin/auth";
 import {
   MAX_FAVICON_BYTES,
-  MAX_IMAGE_DIMENSION,
   MAX_LOGO_BYTES,
   checkUploadContentLength,
-  detectImageType,
-  imageDimensions,
 } from "@/lib/admin/upload-rules";
-import { StorageWriteError, saveImage } from "@/lib/storage";
+import {
+  ImagePipelineError,
+  StorageWriteError,
+  saveImageVariants,
+  type ImageKind,
+} from "@/lib/storage";
+import {
+  UPLOAD_RATE_LIMIT_MESSAGE,
+  checkImageUploadRateLimit,
+} from "@/lib/admin/image-upload-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +42,10 @@ function isRedirectError(error: unknown): boolean {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  let sessionId = 0;
   try {
-    await requireAdmin();
+    const session = await requireAdmin();
+    sessionId = session.id;
   } catch (error) {
     if (error instanceof AdminNotConfiguredError) {
       return NextResponse.json(
@@ -68,6 +76,15 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (originHost !== host) {
     return NextResponse.json({ ok: false, error: "Origin không hợp lệ." }, { status: 403 });
+  }
+
+  // Giới hạn 60 ảnh/giờ/phiên (Ngày 26 A3, fail-closed).
+  const limit = await checkImageUploadRateLimit(sessionId);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { ok: false, error: UPLOAD_RATE_LIMIT_MESSAGE },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+    );
   }
 
   // Từ chối sớm file > 1,5 MB (lớn hơn giới hạn logo 1 MB một chút
@@ -126,30 +143,15 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
   const buf = Buffer.from(await file.arrayBuffer());
-  const type = detectImageType(buf);
-  if (!type) {
-    return NextResponse.json(
-      { ok: false, error: "Chỉ nhận ảnh JPEG, PNG hoặc WebP." },
-      { status: 400 },
-    );
-  }
-  const dims = imageDimensions(buf);
-  if (!dims) {
-    return NextResponse.json(
-      { ok: false, error: "Không đọc được kích thước ảnh." },
-      { status: 400 },
-    );
-  }
-  if (dims.width > MAX_IMAGE_DIMENSION || dims.height > MAX_IMAGE_DIMENSION) {
-    return NextResponse.json(
-      { ok: false, error: "Ảnh quá lớn (tối đa 6000×6000 điểm ảnh)." },
-      { status: 400 },
-    );
-  }
   try {
-    const url = await saveImage(buf, type);
-    return NextResponse.json({ ok: true, url });
+    // Pipeline (Ngày 26 A1): logo giữ alpha ≤600, og JPEG 1200,
+    // favicon PNG/WebP ≤256 KB; xoay EXIF, bỏ metadata/GPS.
+    const saved = await saveImageVariants(purpose as ImageKind, buf);
+    return NextResponse.json({ ok: true, url: saved.url, thumbUrl: saved.thumbUrl });
   } catch (error) {
+    if (error instanceof ImagePipelineError) {
+      return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
+    }
     if (error instanceof StorageWriteError) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     }

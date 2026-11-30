@@ -10,6 +10,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import path from "node:path";
 import { db } from "../src/lib/db";
+import sharp from "sharp";
 import { generateTotpSecret, totpCodeAt } from "../src/lib/admin/totp";
 import { encryptTotpSecret } from "../src/lib/admin/totp-crypto";
 import { generateRecoveryCodes, normalizeRecoveryCodeInput } from "../src/lib/admin/totp-store";
@@ -545,10 +546,29 @@ async function main() {
     const r = await uploadProduct(bad, "anh.png");
     assertEq(r.status, 400);
   });
-  await check("ảnh > 2 MB → 400", async () => {
-    const big = Buffer.concat([tinyPng(), Buffer.alloc(3 * 1024 * 1024)]);
+  await check("ảnh > 4 MB → 400 (Ngày 26 A1/A2)", async () => {
+    const big = Buffer.alloc(5 * 1024 * 1024);
     const r = await uploadProduct(new Blob([new Uint8Array(big)], { type: "image/png" }), "lon.png");
     assert(r.status === 400 || r.status === 413, `status ${r.status}`);
+  });
+  await check("GIF / AVIF / TIFF → 400 (Ngày 26 A1)", async () => {
+    const gif = await sharp({
+      create: { width: 10, height: 10, channels: 3, background: { r: 1, g: 2, b: 3 } },
+    })
+      .gif()
+      .toBuffer();
+    const r1 = await uploadProduct(new Blob([new Uint8Array(gif)], { type: "image/gif" }), "a.gif");
+    assertEq(r1.status, 400);
+    const avif = Buffer.alloc(12);
+    avif.write("RIFF", 0, "ascii");
+    avif.write("ftyp", 4, "ascii");
+    avif.write("avif", 8, "ascii");
+    const r2 = await uploadProduct(new Blob([new Uint8Array(avif)], { type: "image/avif" }), "a.avif");
+    assertEq(r2.status, 400);
+  });
+  await check("ảnh 0 byte → 400", async () => {
+    const r = await uploadProduct(new Blob([]), "rong0.png");
+    assertEq(r.status, 400);
   });
   await check("ảnh PNG 7000×100 px → 400 (giới hạn điểm ảnh)", async () => {
     const r = await uploadProduct(new Blob([new Uint8Array(tinyPng(7000, 100))], { type: "image/png" }), "rong.png");
@@ -559,19 +579,54 @@ async function main() {
     const r = await uploadProduct(new Blob([new Uint8Array(truncated)], { type: "image/png" }), "hong.png");
     assertEq(r.status, 400);
   });
-  await check("PNG hợp lệ nhỏ → 200, tên theo băm nội dung", async () => {
-    const r = await uploadProduct(new Blob([new Uint8Array(tinyPng())], { type: "image/png" }), "../../evil.png");
+  await check("PNG hợp lệ nhỏ → 200, tên -d.webp theo băm bản đầu ra + có -t.webp (Ngày 26 A1)", async () => {
+    // PNG thật (header-only không còn qua được: pipeline giải mã
+    // bằng sharp nên file phải có dữ liệu pixel).
+    const realPng = await sharp({
+      create: { width: 20, height: 20, channels: 3, background: { r: 9, g: 9, b: 9 } },
+    })
+      .png()
+      .toBuffer();
+    const r = await uploadProduct(new Blob([new Uint8Array(realPng)], { type: "image/png" }), "../../evil.png");
     assertEq(r.status, 200);
-    const data = (await r.json()) as { url?: string };
-    assert(/^https?:\/\/.+\/uploads\/[a-f0-9]{12}\.png$/.test(data.url ?? ""), `url: ${data.url}`);
+    const data = (await r.json()) as { url?: string; thumbUrl?: string };
+    assert(/^https?:\/\/.+\/uploads\/[a-f0-9]{12}-d\.webp$/.test(data.url ?? ""), `url: ${data.url}`);
+    assert(/^https?:\/\/.+\/uploads\/[a-f0-9]{12}-t\.webp$/.test(data.thumbUrl ?? ""), `thumbUrl: ${data.thumbUrl}`);
+    assert((data.thumbUrl ?? "").replace("-t.webp", "-d.webp") === data.url, "thumbUrl phải cùng hash với url");
     const name = (data.url ?? "").split("/").pop()!;
     uploadedFiles.push(name);
+    uploadedFiles.push(name.replace("-d.webp", "-t.webp"));
+    // Bản thu nhỏ phục vụ được, đúng định dạng WebP.
+    const t = await fetch(data.thumbUrl ?? "");
+    assertEq(t.status, 200);
+    assertEq(t.headers.get("content-type"), "image/webp");
   });
   await check("ảnh đã tải phục vụ với nosniff", async () => {
     if (uploadedFiles.length === 0) throw new Error("không có file đã tải");
     const r = await fetch(`${BASE}/uploads/${uploadedFiles[0]}`);
     assertEq(r.status, 200);
     assertEq(r.headers.get("x-content-type-options"), "nosniff");
+  });
+  await check("DELETE ảnh: không đăng nhập → 401; có đăng nhập → xóa cả cặp (Ngày 26 A3)", async () => {
+    if (uploadedFiles.length < 2) throw new Error("không có cặp ảnh đã tải");
+    const displayName = uploadedFiles[0]!;
+    const displayUrl = `${BASE}/uploads/${displayName}`;
+    const noAuth = await fetch(`${BASE}/api/admin/upload`, {
+      method: "DELETE",
+      headers: { origin: BASE, "Content-Type": "application/json" },
+      body: JSON.stringify({ url: displayUrl }),
+    });
+    assertEq(noAuth.status, 401);
+    const ok = await fetch(`${BASE}/api/admin/upload`, {
+      method: "DELETE",
+      headers: { ...authHeaders, origin: BASE, "Content-Type": "application/json" },
+      body: JSON.stringify({ url: displayUrl }),
+    });
+    assertEq(ok.status, 200);
+    const thumbName = uploadedFiles[1]!;
+    assertEq((await fetch(`${BASE}/uploads/${displayName}`)).status, 404);
+    assertEq((await fetch(`${BASE}/uploads/${thumbName}`)).status, 404);
+    uploadedFiles.length = 0;
   });
 
   console.log("S10 — header (động):");

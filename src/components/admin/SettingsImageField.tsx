@@ -5,6 +5,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { uploadImageFile } from "@/components/admin/upload-client";
 
 export default function SettingsImageField({
   label,
@@ -32,6 +33,10 @@ export default function SettingsImageField({
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  // Logo/favicon/OG (Ngày 26 A2): thu nhỏ trong trình duyệt khi
+  // > 1,5 MB hoặc cạnh dài > 2200 px rồi gửi; máy chủ mã hóa lại
+  // theo purpose (logo giữ alpha ≤600, og JPEG 1200, favicon
+  // ≤256 KB) và vẫn kiểm giới hạn từng loại (1 MB / 256 KB).
   async function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -39,22 +44,15 @@ export default function SettingsImageField({
     setUploading(true);
     setError(null);
     try {
-      const form = new FormData();
-      form.append("purpose", purpose);
-      form.append("file", file);
-      const res = await fetch("/api/admin/settings/upload", {
-        method: "POST",
-        body: form,
+      const { result } = await uploadImageFile(file, "/api/admin/settings/upload", {
+        purpose,
       });
-      const data: { ok?: boolean; url?: string; error?: string } = await res.json();
-      if (!res.ok || !data.ok || typeof data.url !== "string") {
-        setError(data.error ?? "Không tải được ảnh, vui lòng thử lại.");
-        return;
-      }
-      setUrl(data.url);
-      onUrlChange?.(data.url);
-    } catch {
-      setError("Không tải được ảnh, vui lòng thử lại.");
+      setUrl(result.url);
+      onUrlChange?.(result.url);
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Không tải được ảnh, vui lòng thử lại.",
+      );
     } finally {
       setUploading(false);
     }

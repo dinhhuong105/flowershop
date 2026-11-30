@@ -17,6 +17,7 @@ export {
 } from "./upload-rules";
 export type { ImageType } from "./upload-rules";
 export {
+  MAX_CLIENT_UPLOAD_BYTES,
   MAX_IMAGES_PER_PRODUCT,
   MAX_IMAGE_DIMENSION,
   MAX_UPLOAD_BYTES,
@@ -42,10 +43,20 @@ export function uploadFileName(buf: Buffer, ext: ImageType): string {
   return `${hash.slice(0, 12)}.${ext}`;
 }
 
-export async function saveUpload(buf: Buffer, ext: ImageType): Promise<string> {
+export async function saveUpload(
+  buf: Buffer,
+  ext: ImageType,
+  // Tên file cho trước (Ngày 26 A1: <hash>-d.webp / <hash>-t.webp
+  // do pipeline sinh — phải khớp UPLOAD_NAME_RE); không truyền thì
+  // sinh từ băm nội dung như cũ.
+  fileName?: string,
+): Promise<string> {
   const dir = getUploadDir();
   await mkdir(dir, { recursive: true });
-  const name = uploadFileName(buf, ext);
+  const name = fileName ?? uploadFileName(buf, ext);
+  if (!UPLOAD_NAME_RE.test(name)) {
+    throw new Error(`saveUpload: tên file không hợp lệ: ${name}`);
+  }
   const dest = path.join(dir, name);
   try {
     await stat(dest);

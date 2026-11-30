@@ -1,5 +1,6 @@
 "use client";
 
+import { thumbUrl } from "@/lib/image-urls";
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -119,10 +120,12 @@ function Line({ item }: { item: CartLine }) {
               className="block h-[120px] w-24 shrink-0 overflow-hidden rounded-[3px] border border-line bg-cream-100"
             >
               <Image
-                src={item.image}
+                src={thumbUrl(item.image)}
                 alt={item.name}
                 width={96}
                 height={120}
+                sizes="96px"
+                decoding="async"
                 loading="lazy"
                 unoptimized
                 className="h-full w-full object-cover"

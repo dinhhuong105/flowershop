@@ -26,10 +26,9 @@ import {
   type ParseError,
 } from "@/lib/import/parse";
 import { SafeFetchError, safeFetch, HTML_NOT_DATA_MESSAGE } from "@/lib/safe-fetch";
-import { reencodeImportImage } from "@/lib/import/reencode-image";
 import { checkRateLimitFailClosed } from "@/lib/rate-limit";
 import { isReservedSlug } from "@/lib/reserved-slugs";
-import { deleteImage, saveImage, type ImageType } from "@/lib/storage";
+import { deleteImage, saveImageVariants, type ImageType } from "@/lib/storage";
 import { PRODUCT_SKU_RE, slugifyName, validateProductCore } from "./product-validation";
 import {
   lifecycleAuditRow,
@@ -1355,11 +1354,12 @@ async function fetchRowImages(
       const fetched = await safeFetch(url, { kind: "image", allowLoopbackForTest: isLoopbackTestAllowed() });
       const ext = imageExt(fetched.contentType.split(";")[0]?.trim().toLowerCase() ?? "");
       if (!ext) throw new Error(`Content-Type ảnh không hỗ trợ: ${fetched.contentType}`);
-      // A3e: mã hóa lại sang WebP (tối đa 1600 px, bỏ metadata)
-      // trước khi lưu — không lưu ảnh gốc chưa mã hóa.
-      const webp = await reencodeImportImage(fetched.body);
-      if (webp === null) throw new Error("không mã hóa lại được ảnh sang WebP");
-      return saveImage(webp, "webp");
+      // Ngày 26 A4: dùng cùng mô-đun pipeline với upload
+      // (xoay EXIF, bỏ metadata/GPS, WebP -d ≤1600 + -t ≤480).
+      // AVIF không còn nhận (pipeline chỉ JPEG/PNG/WebP) — ảnh đó
+      // lỗi, SP vẫn tạo nhưng thiếu ảnh (như mọi lỗi ảnh khác).
+      const saved = await saveImageVariants("product", fetched.body);
+      return saved.url;
     }),
   );
   const urls: string[] = [];

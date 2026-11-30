@@ -30,6 +30,8 @@ import {
   type ImageType,
 } from "./admin/upload-rules";
 import { getUploadDir, readUpload, saveUpload, uploadFileName } from "./admin/uploads";
+import { processImage, type ImageKind } from "./image-pipeline";
+import { thumbUrl, displayUrl } from "./image-urls";
 
 // Lỗi ghi ảnh với thông báo HẰNG cho người dùng (không lộ stack).
 // `code` là mã lỗi nội bộ (để test + đọc log), KHÔNG hiện cho người
@@ -114,8 +116,10 @@ export type StorageKind = "disk" | "blob";
 
 export type StorageAdapter = {
   kind: StorageKind;
-  /** Lưu file; disk trả đường dẫn tương đối (/uploads/...), blob trả URL tuyệt đối. */
-  save: (buf: Buffer, ext: ImageType) => Promise<string>;
+  /** Lưu file; disk trả đường dẫn tương đối (/uploads/...), blob trả URL tuyệt đối.
+   *  `fileName` cho trước (Ngày 26 A1: <hash>-d.webp / -t.webp); không
+   *  truyền thì sinh từ băm nội dung như cũ. */
+  save: (buf: Buffer, ext: ImageType, fileName?: string) => Promise<string>;
   /** Xóa theo URL (tuyệt đối hoặc tương đối). Trả true nếu đã xóa. */
   remove: (url: string) => Promise<boolean>;
 };
@@ -157,12 +161,20 @@ export function diskFileNameFromUrl(url: string): string | null {
     pathname = parsed.pathname;
   }
   // Ngày 24 E-F7: không nhận .svg (không có đường ghi nào tạo SVG).
-  const m = /^\/uploads\/([a-f0-9]{12}\.(?:jpg|png|webp))$/.exec(pathname);
+  // Ngày 26 A1: nhận cả tên biến thể -d/-t.
+  const m = /^\/uploads\/([a-f0-9]{12}(?:-(?:d|t))?\.(?:jpg|png|webp))$/.exec(pathname);
   return m ? m[1] : null;
 }
 
 function isBlobUrl(url: string): boolean {
   return /blob\.vercel-storage\.com/i.test(url);
+}
+
+// URL có phải ảnh upload do máy chủ sinh (đĩa /uploads/* hoặc
+// Blob) — dùng để chặn DELETE với URL lạ (Ngày 26 A3).
+export function isUploadUrl(url: string): boolean {
+  if (isBlobUrl(url)) return true;
+  return diskFileNameFromUrl(url) !== null;
 }
 
 // Adapter ĐĨA: ghi vào public/uploads (qua hàm saveUpload sẵn có
@@ -172,9 +184,9 @@ function isBlobUrl(url: string): boolean {
 export function createDiskAdapter(): StorageAdapter {
   return {
     kind: "disk",
-    save: async (buf, ext) => {
+    save: async (buf, ext, fileName) => {
       try {
-        return await saveUpload(buf, ext);
+        return await saveUpload(buf, ext, fileName);
       } catch (error) {
         const code = (error as NodeJS.ErrnoException | null)?.code;
         if (code === "EROFS" || code === "EACCES" || code === "ENOSPC") {
@@ -235,8 +247,8 @@ export function createBlobAdapter(
 ): StorageAdapter {
   return {
     kind: "blob",
-    save: async (buf, ext) => {
-      const name = uploadFileName(buf, ext);
+    save: async (buf, ext, fileName) => {
+      const name = fileName ?? uploadFileName(buf, ext);
       try {
         const result = await client.put(`uploads/${name}`, buf, {
           access: "public",
@@ -331,18 +343,63 @@ export async function saveImage(
 // Xóa ảnh: chọn adapter theo HÌNH DẠNG url (mạnh hơn theo env) —
 // URL Blob → blob; /uploads/* → disk. Không ném lỗi khi không xóa
 // được (file đã mất / URL lạ): trả false.
+//
+// Ngày 26 A1: xóa CẢ CẶP -d/-t — xóa URL hiển thị thì xóa luôn bản
+// thu nhỏ cùng hash (và ngược lại). Trả true nếu xóa được ít nhất
+// một file.
 export async function deleteImage(
   url: string,
   blobClient?: BlobClient,
 ): Promise<boolean> {
-  if (isBlobUrl(url)) {
-    return createBlobAdapter(blobClient, process.env.BLOB_READ_WRITE_TOKEN).remove(url);
+  const counterpart = thumbUrl(url) !== url ? thumbUrl(url) : displayUrl(url);
+  const urls = counterpart !== url ? [url, counterpart] : [url];
+  let deleted = false;
+  for (const u of urls) {
+    let ok = false;
+    if (isBlobUrl(u)) {
+      ok = await createBlobAdapter(blobClient, process.env.BLOB_READ_WRITE_TOKEN).remove(u);
+    } else {
+      ok = await createDiskAdapter().remove(u);
+    }
+    deleted = deleted || ok;
   }
-  return createDiskAdapter().remove(url);
+  return deleted;
+}
+
+// Lưu ảnh qua pipeline (Ngày 26 A1): mã hóa lại theo kind rồi lưu
+// bản hiển thị (+ bản thu nhỏ nếu có) qua adapter đang chọn; trả
+// URL TUYỆT ĐỐI của bản hiển thị và của bản thu nhỏ (null khi kind
+// chỉ có một bản). Lỗi pipeline (ảnh không hợp lệ) ném
+// ImagePipelineError; lỗi ghi ném StorageWriteError.
+export async function saveImageVariants(
+  kind: ImageKind,
+  bytes: Buffer,
+  blobClient?: BlobClient,
+): Promise<{ url: string; thumbUrl: string | null }> {
+  const processed = await processImage(kind, bytes);
+  const adapter = getStorageAdapter(blobClient);
+  const displayPath = await adapter.save(
+    processed.display.buffer,
+    processed.display.ext,
+    processed.display.fileName,
+  );
+  let thumb: string | null = null;
+  if (processed.thumb) {
+    const thumbPath = await adapter.save(
+      processed.thumb.buffer,
+      processed.thumb.ext,
+      processed.thumb.fileName,
+    );
+    thumb = toAbsoluteImageUrl(thumbPath);
+  }
+  return { url: toAbsoluteImageUrl(displayPath), thumbUrl: thumb };
 }
 
 // Đọc file upload từ đĩa (dùng cho route /uploads/[name] — chỉ disk
 // mới có file local; ảnh Blob phục vụ thẳng từ CDN của Vercel).
 export { readUpload };
 export { UPLOAD_NAME_RE, contentTypeForImage };
+export { thumbUrl, displayUrl } from "./image-urls";
+export { ImagePipelineError, processImage } from "./image-pipeline";
+export type { ImageKind } from "./image-pipeline";
 export type { ImageType };

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import { siteConfig } from "@/config/site";
+import { thumbUrl } from "@/lib/image-urls";
 
 // Thư viện ảnh trang chi tiết (mục 5.2 đặc tả Ngày 4 + Ngày 22 C1):
 // ảnh chính tỉ lệ cố định 4/5 (chống CLS), ảnh đầu `priority`, dải
@@ -65,6 +66,8 @@ export default function Gallery({
           alt={total > 1 ? `${name} — ảnh ${active + 1} trên ${total}` : name}
           width={800}
           height={1000}
+          sizes="(max-width: 768px) 100vw, 800px"
+          decoding="async"
           priority
           unoptimized
           style={{ transformOrigin: origin }}
@@ -104,10 +107,12 @@ export default function Gallery({
               }`}
             >
               <Image
-                src={src}
+                src={thumbUrl(src)}
                 alt=""
                 width={96}
                 height={120}
+                sizes="96px"
+                decoding="async"
                 loading="lazy"
                 unoptimized
                 className="h-full w-full object-cover"

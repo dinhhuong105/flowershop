@@ -56,6 +56,8 @@ runStep("unit test bảo mật", npxBin, [
   "src/lib/security-headers.test.ts",
   "src/lib/markdown.test.ts",
   "src/lib/admin/uploads.test.ts",
+  "src/lib/image-pipeline.test.ts",
+  "src/lib/client-image.test.ts",
   "src/lib/admin/news-validation.test.ts",
   "src/lib/news-jsonld.test.ts",
   "src/lib/storage.test.ts",

@@ -2,16 +2,26 @@
 // nên dùng được cả trong component client (ProductForm) và server.
 // Phần đọc/ghi đĩa nằm ở ./uploads.ts.
 
-export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB/ảnh sản phẩm (Ngày 17 S5; trước đây 5 MB)
-export const MAX_UPLOAD_CONTENT_LENGTH = 2.5 * 1024 * 1024; // từ chối sớm
-export const MAX_IMAGES_PER_PRODUCT = 6; // ≤ 8 theo S5 — giữ 6 như cũ (chặt hơn)
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB/ảnh sản phẩm (Ngày 26 A1/A2: sau khi trình duyệt thu nhỏ, hoặc file gốc khi không có JS; trước đây 2 MB)
+export const MAX_UPLOAD_CONTENT_LENGTH = 4.5 * 1024 * 1024; // từ chối sớm (trần Vercel ~4,5 MB)
+export const MAX_IMAGES_PER_PRODUCT = 8; // ≤ 8 theo S5 (Ngày 26 A3; trước đây 6)
+// Thu nhỏ phía trình duyệt (Ngày 26 A2): file > 1,5 MB hoặc cạnh
+// dài > 2200 px thì thu về cạnh dài ≤ 2000 px trước khi gửi;
+// trình duyệt nhận tối đa 20 MB.
+export const CLIENT_DOWNSCALE_BYTES = 1.5 * 1024 * 1024;
+export const CLIENT_DOWNSCALE_DIMENSION = 2200;
+export const CLIENT_DOWNSCALE_MAX_EDGE = 2000;
+export const MAX_CLIENT_UPLOAD_BYTES = 20 * 1024 * 1024;
+// Giới hạn tốc độ tải ảnh (Ngày 26 A3): 60 ảnh/giờ/phiên.
+export const MAX_UPLOADS_PER_HOUR_PER_SESSION = 60;
+export const UPLOAD_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 // Kích thước điểm ảnh tối đa (Ngày 17 S5, chống bom giải nén):
 // mỗi chiều ≤ 6000 px (ảnh 6000×6000 RGBA ~144 MB khi giải nén).
 export const MAX_IMAGE_DIMENSION = 6000;
 // Logo shop (Ngày 11 B2): tối đa 1 MB; favicon: tối đa 256 KB.
 export const MAX_LOGO_BYTES = 1 * 1024 * 1024;
 export const MAX_FAVICON_BYTES = 256 * 1024;
-export const UPLOAD_NAME_RE = /^[a-f0-9]{12}\.(jpg|png|webp|avif)$/;
+export const UPLOAD_NAME_RE = /^[a-f0-9]{12}(?:-(?:d|t))?\.(jpg|png|webp|avif)$/;
 
 export type ImageType = "jpg" | "png" | "webp" | "avif";
 
@@ -142,13 +152,13 @@ export function isSafeSvgText(text: string): boolean {
 
 // Kiểm Content-Length trước khi đọc body (Ngày 8 K-2): thiếu hoặc
 // không phải số (body chunked) → 411, KHÔNG đọc hết body vào RAM;
-// > 2,5 MB → 413. Trả null khi qua được kiểm tra.
+// > 4,5 MB → 413. Trả null khi qua được kiểm tra.
 export function checkUploadContentLength(
   header: string | null,
-  // Giới hạn trần cho lần kiểm sớm (mặc định 2,5 MB của ảnh sản phẩm;
+  // Giới hạn trần cho lần kiểm sớm (mặc định 4,5 MB của ảnh sản phẩm;
   // upload logo/favicon Ngày 11 truyền trần riêng nhỏ hơn).
   maxBytes: number = MAX_UPLOAD_CONTENT_LENGTH,
-  maxLabel: string = "2 MB/ảnh",
+  maxLabel: string = "4 MB/ảnh",
 ): { status: 411 | 413; error: string } | null {
   if (header === null || header.trim() === "") {
     return { status: 411, error: "Thiếu Content-Length." };

@@ -1,3 +1,4 @@
+import { thumbUrl } from "@/lib/image-urls";
 import Image from "next/image";
 import Link from "next/link";
 import Reveal from "@/components/ui/Reveal";
@@ -33,10 +34,12 @@ export default function LatestNews({ news }: { news: HomeNewsItem[] }) {
               <Link href={`/tin-tuc/${a.slug}`} className="block" aria-label={a.title}>
                 <span className="relative block aspect-[16/10] w-full overflow-hidden bg-cream-100">
                   <Image
-                    src={a.coverImage || "/images/placeholder.svg"}
+                    src={thumbUrl(a.coverImage || "/images/placeholder.svg")}
                     alt=""
                     width={600}
                     height={375}
+                    sizes="(max-width: 768px) 100vw, 600px"
+                    decoding="async"
                     loading="lazy"
                     unoptimized
                     className="h-full w-full object-cover"

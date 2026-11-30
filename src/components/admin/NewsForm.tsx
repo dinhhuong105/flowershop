@@ -5,7 +5,8 @@
 // sửa tay. Nội dung Markdown có bộ đếm ký tự + xem trước trực tiếp
 // (renderMarkdown — đã thoát HTML nên an toàn). Ảnh đại diện tải lên
 // qua đúng route /api/admin/upload của sản phẩm (Blob ở production,
-// đĩa ở local; ≤ 2 MB, chỉ jpeg/png/webp, kiểm magic bytes, KHÔNG
+// đĩa ở local; ≤ 4 MB (ảnh lớn tự thu nhỏ trong trình duyệt),
+// chỉ jpeg/png/webp, mã hóa lại WebP -d/-t, KHÔNG
 // nhận SVG) rồi ghi URL trả về vào ô ảnh — không có route upload
 // riêng cho tin tức.
 //
@@ -25,7 +26,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { slugifyName } from "@/lib/admin/product-validation";
 import { renderMarkdown } from "@/lib/markdown";
-import { MAX_UPLOAD_BYTES } from "@/lib/admin/upload-rules";
+import { uploadImageFile } from "@/components/admin/upload-client";
+import NoJsUploadForm from "@/components/admin/NoJsUploadForm";
 import {
   MAX_NEWS_AUTHOR_LENGTH,
   MAX_NEWS_CONTENT_LENGTH,
@@ -123,38 +125,24 @@ export default function NewsForm({
   // (/api/admin/upload): máy chủ kiểm magic bytes/kích thước/
   // điểm ảnh rồi lưu (Blob ở production, đĩa ở local); URL trả về
   // ghi vào ô ảnh. Không có route upload riêng cho tin tức.
+  // Ảnh bìa tin tức (Ngày 26 A2): thu nhỏ trong trình duyệt khi
+  // cần rồi gửi lên /api/admin/upload?kind=article; máy chủ mã hóa
+  // lại WebP -d/-t.
   async function handleUpload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     setUploadError(null);
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setUploadError("File quá lớn (tối đa 2 MB/ảnh).");
-      return;
-    }
     setUploading(true);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/admin/upload", { method: "POST", body: form });
-      const data: unknown = await res.json().catch(() => null);
-      if (
-        res.ok &&
-        data &&
-        typeof data === "object" &&
-        (data as { ok?: unknown }).ok === true &&
-        typeof (data as { url?: unknown }).url === "string"
-      ) {
-        setCoverImageValue((data as { url: string }).url);
-      } else {
-        const message =
-          data && typeof data === "object" && typeof (data as { error?: unknown }).error === "string"
-            ? (data as { error: string }).error
-            : "Không tải được ảnh, vui lòng thử lại.";
-        setUploadError(message);
-      }
-    } catch {
-      setUploadError("Không kết nối được máy chủ, vui lòng thử lại.");
+      const { result } = await uploadImageFile(file, "/api/admin/upload", {
+        kind: "article",
+      });
+      setCoverImageValue(result.url);
+    } catch (error) {
+      setUploadError(
+        error instanceof Error ? error.message : "Không tải được ảnh, vui lòng thử lại.",
+      );
     } finally {
       setUploading(false);
     }
@@ -174,6 +162,7 @@ export default function NewsForm({
     mode === "edit" && originalSlug !== undefined && slugValue !== originalSlug;
 
   return (
+    <>
     <form ref={formRef} onSubmit={handleSubmit} className="space-y-5">
       {state.formError ? (
         <p role="alert" className="rounded-lg border border-danger/40 bg-danger/5 px-4 py-3 text-sm font-medium text-danger">
@@ -343,7 +332,7 @@ export default function NewsForm({
                 Gỡ ảnh
               </button>
             ) : null}
-            <span className="text-sm text-slate-500">JPEG, PNG hoặc WebP, tối đa 2 MB.</span>
+            <span className="text-sm text-slate-500">JPEG, PNG hoặc WebP, tối đa 4 MB (ảnh lớn tự thu nhỏ).</span>
           </div>
           {uploadError ? (
             <p role="alert" className="mt-1 text-sm font-medium text-danger">
@@ -481,5 +470,8 @@ export default function NewsForm({
         )}
       </div>
     </form>
+      {/* Dự phòng không JS (Ngày 26 A2): form native gửi file gốc. */}
+      <NoJsUploadForm kind="article" inputId="nf-upload-nojs" />
+    </>
   );
 }

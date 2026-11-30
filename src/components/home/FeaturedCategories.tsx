@@ -1,3 +1,4 @@
+import { thumbUrl } from "@/lib/image-urls";
 import Image from "next/image";
 import Link from "next/link";
 import Reveal from "@/components/ui/Reveal";
@@ -28,10 +29,12 @@ export default function FeaturedCategories({
             >
               <span className="relative block aspect-[4/3] w-full overflow-hidden bg-cream-100">
                 <Image
-                  src={c.image}
+                  src={thumbUrl(c.image)}
                   alt={c.name}
                   width={600}
                   height={450}
+                  sizes="(max-width: 768px) 50vw, 600px"
+                  decoding="async"
                   loading="lazy"
                   unoptimized
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"

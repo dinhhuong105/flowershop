@@ -27,6 +27,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { slugifyName } from "@/lib/admin/product-validation";
 import { MAX_IMAGES_PER_PRODUCT } from "@/lib/admin/upload-rules";
+import { thumbUrl } from "@/lib/image-urls";
+import { uploadImageFile } from "@/components/admin/upload-client";
+import NoJsUploadForm from "@/components/admin/NoJsUploadForm";
 import { FilterSelectField, StyledCheckbox } from "@/components/admin/filter-controls";
 import SeoFieldsSection from "@/components/admin/SeoFieldsSection";
 import {
@@ -62,8 +65,6 @@ export type ProductFormInitial = {
     importedAt: string | null;
   } | null;
 };
-
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 const inputClass =
   "mt-1 block w-full min-h-11 rounded-lg border border-slate-200 bg-white px-3 text-base text-slate-900";
@@ -118,8 +119,20 @@ export default function ProductForm({
   // Tên hiện tại để xem trước SEO (theo dõi khi gõ — xem SeoFieldsSection).
   const [nameValue, setNameValue] = useState(saved?.name ?? initial.name);
   const [images, setImages] = useState<string[]>(initial.images);
-  const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  // Tiến độ từng ảnh đang tải (Ngày 26 A3): mỗi file một dòng —
+  // tên, % tiến độ, ghi chú thu nhỏ ("2,4 MB → 310 KB"), lỗi riêng.
+  type UploadItem = {
+    id: number;
+    name: string;
+    status: "uploading" | "done" | "error";
+    progress: number;
+    note: string | null;
+    error: string | null;
+  };
+  const [uploads, setUploads] = useState<UploadItem[]>([]);
+  const uploadSeq = useRef(0);
+  const uploading = uploads.some((u) => u.status === "uploading");
 
   const err = (field: keyof AdminProductState["fieldErrors"]) =>
     state.fieldErrors[field] ?? null;
@@ -155,52 +168,109 @@ export default function ProductForm({
     });
   }
 
-  async function handleUpload(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
+  function setAsMain(index: number) {
+    setImages((prev) => {
+      if (index <= 0 || index >= prev.length) return prev;
+      const next = [...prev];
+      const [url] = next.splice(index, 1);
+      next.unshift(url!);
+      return next;
+    });
+  }
+
+  // Gỡ ảnh khỏi sản phẩm (Ngày 26 A3): xóa luôn file trên máy chủ
+  // (cả cặp -d/-t) qua DELETE /api/admin/upload; máy chủ chặn khi
+  // ảnh còn dùng ở nơi khác (409) thì giữ ảnh trong danh sách và
+  // báo lỗi.
+  async function handleRemoveImage(index: number, url: string) {
     setUploadError(null);
-    if (images.length >= MAX_IMAGES_PER_PRODUCT) {
-      setUploadError("Tối đa 6 ảnh cho một sản phẩm.");
-      return;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setUploadError("File quá lớn (tối đa 2 MB/ảnh).");
-      return;
-    }
-    setUploading(true);
     try {
-      const form = new FormData();
-      if (productId !== undefined) form.append("productId", String(productId));
-      form.append("file", file);
-      const res = await fetch("/api/admin/upload", { method: "POST", body: form });
+      const res = await fetch("/api/admin/upload", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url,
+          ...(productId !== undefined ? { productId } : {}),
+        }),
+      });
       const data: unknown = await res.json().catch(() => null);
-      if (
-        res.ok &&
-        data &&
-        typeof data === "object" &&
-        (data as { ok?: unknown }).ok === true &&
-        typeof (data as { url?: unknown }).url === "string"
-      ) {
-        const url = (data as { url: string }).url;
-        setImages((prev) => (prev.includes(url) ? prev : [...prev, url]));
-      } else {
+      if (!res.ok) {
         const message =
           data && typeof data === "object" && typeof (data as { error?: unknown }).error === "string"
             ? (data as { error: string }).error
-            : "Không tải được ảnh, vui lòng thử lại.";
+            : "Không xóa được ảnh, vui lòng thử lại.";
         setUploadError(message);
+        return;
       }
     } catch {
       setUploadError("Không kết nối được máy chủ, vui lòng thử lại.");
-    } finally {
-      setUploading(false);
+      return;
+    }
+    setImages((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  // Tải nhiều ảnh một lần (Ngày 26 A2/A3): từng file thu nhỏ
+  // trong trình duyệt khi > 1,5 MB hoặc cạnh dài > 2200 px rồi gửi
+  // lần lượt (giữ đúng thứ tự đã chọn); lỗi từng file hiện riêng,
+  // file đã tải xong vẫn giữ khi file khác lỗi.
+  async function handleUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (files.length === 0) return;
+    setUploadError(null);
+    const slotsLeft = MAX_IMAGES_PER_PRODUCT - images.length;
+    const queue = files.slice(0, Math.max(0, slotsLeft));
+    const overflow = files.slice(queue.length);
+    const now = Date.now();
+    const overflowItems: UploadItem[] = overflow.map((f, i) => ({
+      id: now + 1000 + i,
+      name: f.name,
+      status: "error",
+      progress: 0,
+      note: null,
+      error: `Tối đa ${MAX_IMAGES_PER_PRODUCT} ảnh cho một sản phẩm.`,
+    }));
+    if (overflowItems.length > 0) {
+      setUploads((prev) => [...prev, ...overflowItems]);
+    }
+    for (const file of queue) {
+      const id = ++uploadSeq.current;
+      setUploads((prev) => [
+        ...prev,
+        { id, name: file.name, status: "uploading", progress: 0, note: null, error: null },
+      ]);
+      try {
+        const { result, note } = await uploadImageFile(
+          file,
+          "/api/admin/upload",
+          productId !== undefined ? { productId: String(productId) } : {},
+          (percent) =>
+            setUploads((prev) =>
+              prev.map((u) => (u.id === id ? { ...u, progress: percent } : u)),
+            ),
+        );
+        setImages((prev) => (prev.includes(result.url) ? prev : [...prev, result.url]));
+        setUploads((prev) =>
+          prev.map((u) =>
+            u.id === id ? { ...u, status: "done", progress: 100, note } : u,
+          ),
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Không tải được ảnh, vui lòng thử lại.";
+        setUploads((prev) =>
+          prev.map((u) =>
+            u.id === id ? { ...u, status: "error", progress: 0, error: message } : u,
+          ),
+        );
+      }
     }
   }
 
   const slugChanged = mode === "edit" && originalSlug !== undefined && slugValue !== originalSlug;
 
   return (
+    <>
     <form action={dispatch} className="space-y-5">
       {state.formError ? (
         <p role="alert" className="rounded-lg border border-danger/40 bg-danger/5 px-4 py-3 text-sm font-medium text-danger">
@@ -443,7 +513,9 @@ export default function ProductForm({
       <section aria-label="Ảnh sản phẩm" className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-base font-bold text-slate-900">Ảnh sản phẩm</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Ảnh đầu tiên là ảnh chính. Chỉ nhận JPEG, PNG, WebP, tối đa 2 MB/ảnh, tối đa 6 ảnh.
+          Ảnh đầu tiên là ảnh chính. Chỉ nhận JPEG, PNG, WebP; ảnh lớn
+          tự thu nhỏ trong trình duyệt trước khi gửi (tối đa 4 MB/ảnh),
+          tối đa {MAX_IMAGES_PER_PRODUCT} ảnh.
         </p>
         {images.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">Chưa có ảnh nào.</p>
@@ -452,7 +524,7 @@ export default function ProductForm({
             {images.map((url, index) => (
               <li key={url} className="rounded-lg border border-slate-200 bg-slate-50 p-2">
                 <div className="relative aspect-square w-full overflow-hidden rounded bg-slate-100">
-                  <Image src={url} alt={`Ảnh ${index + 1}`} width={300} height={300} unoptimized className="h-full w-full object-cover" />
+                  <Image src={thumbUrl(url)} alt={`Ảnh ${index + 1}`} width={300} height={300} unoptimized decoding="async" className="h-full w-full object-cover" />
                   {index === 0 ? (
                     <span className="absolute left-2 top-2 rounded bg-blue-600 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
                       Ảnh chính
@@ -460,7 +532,7 @@ export default function ProductForm({
                   ) : null}
                 </div>
                 <p className="mt-2 break-all text-xs text-slate-500">{url}</p>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={index === 0}
@@ -479,9 +551,19 @@ export default function ProductForm({
                   >
                     ↓ Xuống
                   </button>
+                  {index !== 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setAsMain(index)}
+                      aria-label={`Đặt ảnh ${index + 1} làm ảnh chính`}
+                      className="flex min-h-11 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-900"
+                    >
+                      Ảnh chính
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() => setImages((prev) => prev.filter((_, i) => i !== index))}
+                    onClick={() => void handleRemoveImage(index, url)}
                     aria-label={`Gỡ ảnh ${index + 1} khỏi sản phẩm`}
                     className="flex min-h-11 flex-1 items-center justify-center rounded-lg border border-danger/40 bg-white text-sm font-bold text-danger"
                   >
@@ -506,13 +588,46 @@ export default function ProductForm({
             id="pf-upload"
             type="file"
             accept="image/jpeg,image/png,image/webp"
+            multiple
             disabled={uploading || images.length >= MAX_IMAGES_PER_PRODUCT}
             onChange={handleUpload}
             className="sr-only"
           />
           <p className="mt-2 text-xs text-slate-500">
-            File trên đĩa vẫn giữ lại khi gỡ khỏi sản phẩm; file không còn dùng sẽ được dọn sau 24 giờ.
+            Chọn được nhiều ảnh một lần. Gỡ ảnh khỏi sản phẩm sẽ xóa
+            luôn file ảnh (cả bản thu nhỏ) trên máy chủ.
           </p>
+          {uploads.length > 0 ? (
+            <ul aria-label="Tiến độ tải ảnh" className="mt-3 space-y-2">
+              {uploads.map((u) => (
+                <li key={u.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                  <p className="break-all font-medium text-slate-900">
+                    {u.name}
+                    {u.status === "uploading" ? ` — Đang tải… ${u.progress}%` : null}
+                    {u.status === "done" ? " — Đã tải lên" : null}
+                    {u.note ? ` (${u.note})` : null}
+                  </p>
+                  {u.status === "uploading" ? (
+                    <div
+                      className="mt-1 h-2 overflow-hidden rounded bg-slate-200"
+                      role="progressbar"
+                      aria-valuenow={u.progress}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label={`Tiến độ tải ${u.name}`}
+                    >
+                      <div className="h-full bg-blue-600" style={{ width: `${u.progress}%` }} />
+                    </div>
+                  ) : null}
+                  {u.status === "error" && u.error ? (
+                    <p role="alert" className="mt-1 font-medium text-danger">
+                      {u.error}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {uploadError ? (
             <p role="alert" className="mt-2 text-sm font-medium text-danger">
               {uploadError}
@@ -560,5 +675,8 @@ export default function ProductForm({
         )}
       </div>
     </form>
+      {/* Dự phòng không JS (Ngày 26 A2): form native gửi file gốc. */}
+      <NoJsUploadForm kind="product" productId={productId} inputId="pf-upload-nojs" />
+    </>
   );
 }

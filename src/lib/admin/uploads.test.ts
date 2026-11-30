@@ -54,16 +54,16 @@ describe("checkUploadContentLength (K-2)", () => {
     assert.equal(checkUploadContentLength("abc")?.status, 411);
     assert.equal(checkUploadContentLength("-5")?.status, 411);
   });
-  it("> 2,5 MB → 413 (Ngày 17 S5: ảnh sản phẩm tối đa 2 MB)", () => {
-    assert.deepEqual(checkUploadContentLength(String(3 * 1024 * 1024)), {
+  it("> 4,5 MB → 413 (Ngày 26 A2: ảnh sản phẩm tối đa 4 MB)", () => {
+    assert.deepEqual(checkUploadContentLength(String(5 * 1024 * 1024)), {
       status: 413,
-      error: "File quá lớn (tối đa 2 MB/ảnh).",
+      error: "File quá lớn (tối đa 4 MB/ảnh).",
     });
   });
   it("trong giới hạn → null (qua kiểm tra)", () => {
     assert.equal(checkUploadContentLength("0"), null);
     assert.equal(checkUploadContentLength("1024"), null);
-    assert.equal(checkUploadContentLength(String(2 * 1024 * 1024)), null);
+    assert.equal(checkUploadContentLength(String(4 * 1024 * 1024)), null);
   });
 });
 
@@ -84,6 +84,11 @@ describe("uploadFileName / UPLOAD_NAME_RE", () => {
     assert.equal(UPLOAD_NAME_RE.test("0123456789ab.jpeg"), false);
     assert.equal(UPLOAD_NAME_RE.test("0123456789ab.gif"), false);
     assert.equal(UPLOAD_NAME_RE.test("0123456789ab.jpg"), true);
+  });
+  it("tên biến thể -d/-t (Ngày 26 A1) khớp regex", () => {
+    assert.equal(UPLOAD_NAME_RE.test("0123456789ab-d.webp"), true);
+    assert.equal(UPLOAD_NAME_RE.test("0123456789ab-t.webp"), true);
+    assert.equal(UPLOAD_NAME_RE.test("0123456789ab-x.webp"), false);
   });
 });
 

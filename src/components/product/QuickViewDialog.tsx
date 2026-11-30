@@ -214,6 +214,8 @@ export default function QuickViewDialog({
                 alt={data.name}
                 width={600}
                 height={750}
+                sizes="(max-width: 768px) 100vw, 600px"
+                decoding="async"
                 unoptimized
                 className="h-full w-full object-cover"
               />

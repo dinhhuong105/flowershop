@@ -1,5 +1,6 @@
 "use client";
 
+import { thumbUrl } from "@/lib/image-urls";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -197,10 +198,12 @@ export default function SearchSuggestions({
                 >
                   {item.image ? (
                     <Image
-                      src={item.image}
+                      src={thumbUrl(item.image)}
                       alt=""
                       width={48}
                       height={48}
+                      sizes="48px"
+                      decoding="async"
                       unoptimized
                       className="h-12 w-12 shrink-0 rounded-[2px] object-cover"
                     />

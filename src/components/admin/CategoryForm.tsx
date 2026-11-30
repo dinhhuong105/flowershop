@@ -19,7 +19,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { slugifyName } from "@/lib/admin/product-validation";
-import { MAX_UPLOAD_BYTES } from "@/lib/admin/upload-rules";
+import { uploadImageFile } from "@/components/admin/upload-client";
+import NoJsUploadForm from "@/components/admin/NoJsUploadForm";
 import SeoFieldsSection from "@/components/admin/SeoFieldsSection";
 import {
   initialAdminCategoryState,
@@ -101,38 +102,24 @@ export default function CategoryForm({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
+  // Ảnh đại diện danh mục (Ngày 26 A2): thu nhỏ trong trình duyệt
+  // khi > 1,5 MB hoặc cạnh dài > 2200 px rồi gửi lên
+  // /api/admin/upload?kind=category; máy chủ mã hóa lại WebP -d/-t.
   async function handleCoverUpload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     setUploadError(null);
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setUploadError("File quá lớn (tối đa 2 MB/ảnh).");
-      return;
-    }
     setUploading(true);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/admin/upload", { method: "POST", body: form });
-      const data: unknown = await res.json().catch(() => null);
-      if (
-        res.ok &&
-        data &&
-        typeof data === "object" &&
-        (data as { ok?: unknown }).ok === true &&
-        typeof (data as { url?: unknown }).url === "string"
-      ) {
-        setCoverImage((data as { url: string }).url);
-      } else {
-        const message =
-          data && typeof data === "object" && typeof (data as { error?: unknown }).error === "string"
-            ? (data as { error: string }).error
-            : "Không tải được ảnh, vui lòng thử lại.";
-        setUploadError(message);
-      }
-    } catch {
-      setUploadError("Không kết nối được máy chủ, vui lòng thử lại.");
+      const { result } = await uploadImageFile(file, "/api/admin/upload", {
+        kind: "category",
+      });
+      setCoverImage(result.url);
+    } catch (error) {
+      setUploadError(
+        error instanceof Error ? error.message : "Không tải được ảnh, vui lòng thử lại.",
+      );
     } finally {
       setUploading(false);
     }
@@ -163,6 +150,7 @@ export default function CategoryForm({
   const slugChanged = mode === "edit" && originalSlug !== undefined && slugValue !== originalSlug;
 
   return (
+    <>
     <form action={dispatch} className="space-y-5">
       {state.formError ? (
         <p role="alert" className="rounded-lg border border-danger/40 bg-danger/5 px-4 py-3 text-sm font-medium text-danger">
@@ -386,5 +374,8 @@ export default function CategoryForm({
         )}
       </div>
     </form>
+      {/* Dự phòng không JS (Ngày 26 A2): form native gửi file gốc. */}
+      <NoJsUploadForm kind="category" inputId="cf-upload-nojs" />
+    </>
   );
 }

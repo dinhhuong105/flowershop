@@ -178,11 +178,11 @@ describe("validateProductForm", () => {
     assert.deepEqual(errors, {});
     assert.equal(values?.name, "<b>x</b> Hoa");
   });
-  it("quá 6 ảnh hoặc URL ảnh lạ → lỗi", () => {
-    const six = Array.from({ length: 6 }, () => "/uploads/0123456789ab.jpg");
-    assert.equal(validateProductForm(baseInput({ images: six })).values?.images.length, 6);
-    const seven = [...six, "/uploads/0123456789ab.jpg"];
-    assert.ok(validateProductForm(baseInput({ images: seven })).errors.images);
+  it("quá 8 ảnh hoặc URL ảnh lạ → lỗi (Ngày 26 A3)", () => {
+    const eight = Array.from({ length: 8 }, () => "/uploads/0123456789ab-d.webp");
+    assert.equal(validateProductForm(baseInput({ images: eight })).values?.images.length, 8);
+    const nine = [...eight, "/uploads/0123456789ab-d.webp"];
+    assert.ok(validateProductForm(baseInput({ images: nine })).errors.images);
     assert.ok(
       validateProductForm(baseInput({ images: ["https://example.com/x.jpg"] })).errors.images,
     );

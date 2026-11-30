@@ -6,6 +6,7 @@ import { buyNow } from "@/app/actions/cart";
 import { asFormAction } from "@/lib/form-action";
 import type { FeaturedProduct } from "@/lib/queries";
 import { getHoverImage, getProductBadges } from "@/lib/product-card";
+import { thumbUrl } from "@/lib/image-urls";
 import QuickViewButton from "./QuickViewButton";
 
 // Thẻ sản phẩm (Ngày 4, theo M12/M14 + mục 3.3 phụ lục; Ngày 21 B3;
@@ -50,8 +51,9 @@ export default function ProductCard({
   // Phòng thủ: cột images nullable, $queryRaw trả null khi DB là NULL
   // (Prisma findMany che thành []) — xem catalog.ts.
   const images = product.images ?? [];
-  const image = images[0] ?? "/images/placeholder.svg";
-  const secondImage = getHoverImage(images);
+  // Ngày 26 A4: lưới dùng bản thu nhỏ (-t.webp, ≤480 px).
+  const image = thumbUrl(images[0] ?? "/images/placeholder.svg");
+  const secondImage = thumbUrl(getHoverImage(images) ?? "");
   const detailHref = `/${product.categorySlug}/${product.slug}`;
   // Huy hiệu (Ngày 21 B3, màu Ngày 22 A5): chỉ 3 loại từ dữ liệu
   // thật, tối đa 2, ưu tiên Hết hàng → -X% → Mới.
@@ -71,6 +73,8 @@ export default function ProductCard({
           alt={product.name}
           width={400}
           height={500}
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 400px"
+          decoding="async"
           loading="lazy"
           unoptimized
           className="product-card-img animate-fade-in h-full w-full object-cover"
@@ -82,6 +86,8 @@ export default function ProductCard({
             aria-hidden="true"
             width={400}
             height={500}
+            sizes="400px"
+            decoding="async"
             loading="lazy"
             unoptimized
             className="product-card-img absolute inset-0 hidden h-full w-full object-cover opacity-0 transition-opacity duration-300 group-hover:opacity-100 lg:block"

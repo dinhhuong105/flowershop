@@ -4,14 +4,16 @@
 // (slug, SKU, danh mục tồn tại) nằm ở src/lib/admin/products.ts.
 
 import { siteConfig } from "@/config/site";
+import { MAX_IMAGES_PER_PRODUCT } from "./upload-rules";
 
 // URL ảnh upload hợp lệ (Ngày 11 B1.3 — URL lưu/trả về là tuyệt
 // đối): đường dẫn tương đối /uploads/<hash>.<ext> do máy chủ sinh,
 // hoặc URL tuyệt đối trỏ đúng domain shop (disk) hoặc host Blob
 // của Vercel (production). URL ngoài khác vẫn bị từ chối.
+// Ngày 26 A1: nhận cả tên biến thể <hash>-d.webp / <hash>-t.webp.
 export function isServerImageUrl(u: string): boolean {
   const t = u.trim();
-  const rel = /^\/uploads\/[a-f0-9]{12}\.(jpg|png|webp)$/;
+  const rel = /^\/uploads\/[a-f0-9]{12}(?:-(?:d|t))?\.(jpg|png|webp)$/;
   if (rel.test(t)) return true;
   try {
     const parsed = new URL(t);
@@ -295,14 +297,15 @@ export function validateProductForm(
     errors.sortOrder = "Thứ tự sắp xếp phải từ 0 đến 9999.";
   }
 
-  // Ảnh: mỗi URL phải đúng dạng /uploads/<12 ký tự hex>.<ext> do máy
-  // chủ sinh (tương đối, hoặc tuyệt đối với domain shop / host Blob —
-  // xem isServerImageUrl), hoặc là ảnh đã có của sản phẩm đang sửa;
-  // tối đa 6 ảnh. URL ngoài khác bị từ chối.
+  // Ảnh: mỗi URL phải đúng dạng /uploads/<12 ký tự hex>[-d|-t].<ext>
+  // do máy chủ sinh (tương đối, hoặc tuyệt đối với domain shop /
+  // host Blob — xem isServerImageUrl), hoặc là ảnh đã có của sản
+  // phẩm đang sửa; tối đa 8 ảnh (Ngày 26 A3). URL ngoài khác bị
+  // từ chối.
   const images = input.images.filter((u) => u.trim() !== "");
   const allowedExisting = new Set(existingImages);
-  if (images.length > 6) {
-    errors.images = "Tối đa 6 ảnh cho một sản phẩm.";
+  if (images.length > MAX_IMAGES_PER_PRODUCT) {
+    errors.images = `Tối đa ${MAX_IMAGES_PER_PRODUCT} ảnh cho một sản phẩm.`;
   } else if (
     images.some((u) => !isServerImageUrl(u) && !allowedExisting.has(u))
   ) {
