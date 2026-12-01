@@ -306,6 +306,55 @@ Ba lần chạy battery trước đó KHÔNG đạt và đều có nguyên nhân
 
 Local main `29b4fad`; remote main vẫn `9e8ff6f`; tag `v1.0-rc4` giữ nguyên trên `aae1faa`. Không thêm migration, không thêm dependency, không đổi luồng đặt hàng. Indexing vẫn TẮT, bank transfer vẫn TẮT. `ci.yml` local-only (không nằm trong các commit fixup).
 
+## §10. Kiểm độc lập của Pi Em cho fixup (01/12/2026, trên cây cuối `94a9bcf`)
+
+### §10.1 Đọc code đối chiếu đặc tả fixup của Claude
+
+- `deserializeRow` (`src/lib/backup/restore.ts`): field `type === "Json"` mà giá trị null → `Prisma.DbNull`; các cột khác null trần vẫn đúng (String?/Int?/DateTime? → SQL NULL). Khớp R2.
+- `FORMAT.md`: ghi đúng cơ chế đã kiểm chứng (JSON null và SQL NULL đều đọc về thành `null` thuần nên trong tệp JSONL cả hai đều là `null`; khôi phục map null ở cột `Json` thành `DbNull`; không phân biệt được hai trạng thái sau một vòng tròn). Khớp R2.
+- `.gitignore`: thêm `backup-*.bin` (R3). Đã kiểm `git check-ignore backup-123.bin` → chặn đúng.
+- Test mới (`src/lib/backup/restore.db.test.ts`, describe "Fixup Ngày 28 R1/R2"): hàng kiểm cho mọi model trong `EXPORTED_MODELS` (17 bảng) theo đúng thứ tự khóa ngoại; R1 kiểm `mappingJson`/`payload` NULL + JSON thật + `JsonNull`; R2 (test canh) duyệt DMMF, mọi cột nullable kiểm bằng SQL `IS NULL` (không so giá trị đọc về — đúng bài học "xanh giả"). Khớp R1/R2.
+- Diff fixup (04c9376..94a9bcf): 5 tệp, 429 thêm / 1 xóa — chỉ `restore.ts` (11 dòng), `FORMAT.md`, `.gitignore`, test, báo cáo. Không chạm `index.ts` (không đổi định dạng), không migration, không dependency.
+
+### §10.2 Diễn tập vòng tròn riêng của Pi Em — PASSED
+
+Script riêng `.pi-tmp/pi-fixup-rehearsal.mts` (log `~/workspace/day28-fixup-pi-shots/pi-rehearsal-fixup.log`, tệp sao lưu `pi-fixup-backup-v2.bin` 2.528 byte — khóa ngẫu nhiên chỉ sống trong tiến trình, đã mất, không giải mã lại được):
+
+- **Cơ chế (DB riêng, kiểm bằng SQL `IS NULL`):** null trần → `IS NULL=false` (JSON null); `Prisma.DbNull` → `IS NULL=true` (SQL NULL); `Prisma.JsonNull` → `IS NULL=false` (JSON null). Prisma client đọc cả ba về đều thành JS `null` — xác nhận độc lập kết luận §9.1, và xác nhận Claude sai về cơ chế (null trần không bị từ chối) nhưng đúng về lỗi (SQL NULL bị biến thành JSON null lặng lẽ).
+- **Cleanup đúng hàm thật:** `cleanupStaleImportRowPayloads()` (chạy trong tiến trình riêng với `DATABASE_URL` trỏ sang DB nguồn — `db` toàn cục tạo lúc load module nên không import trực tiếp trong tiến trình chính) dọn đúng **2 hàng** lô cũ 8 ngày; kiểm SQL: hàng cũ `payload IS NULL` = true, hàng mới còn JSON nguyên vẹn.
+- **Sao lưu v2:** 2.528 byte, `formatVersion="2"` (chuỗi, không phải số — lần chạy đầu của script Pi Em FAIL tại assertion `=== 2` do lỗi script của Pi Em, đã sửa thành `"2"` rồi chạy lại; không phải lỗi code).
+- **Khôi phục:** dry-run không cờ → trả báo cáo (ghi `Page` 1 hàng đã có dữ liệu), không xóa gì; dry-run có cờ → báo sẽ dọn 1 hàng migration, vẫn chưa xóa; `--confirm` không cờ → từ chối; `--confirm` có cờ → **17/17 bảng** khớp header, `verifiedCounts` khớp; sau khôi phục hàng lô cũ `payload IS NULL` = true (kiểm bằng SQL), hàng lô mới JSON nguyên vẹn, `mappingJson`/`payload` lô cũ nguyên vẹn; sequence đúng: SP mới id **2**, đơn mới id **2**.
+- **Đính chính §8 (Ngày 28):** báo cáo Ngày 28 ghi "dry-run không cờ → từ chối" — diễn đạt chưa chính xác. Sự thật (đã kiểm lại cả ở code `fc3edf0` lẫn code hiện tại): dry-run KHÔNG bao giờ từ chối — nó chỉ báo cáo bảng đã có dữ liệu và không ghi gì; chỉ `--confirm` mới từ chối. Hành vi đúng, chỉ lời ghi trong §8 là lỏng.
+- **ALL PI FIXUP REHEARSAL CHECKS PASSED.**
+
+### §10.3 Đối chiếu log của team (không tin mù)
+
+- `R1-red2.log`: đỏ thật — R1 rớt tại `false !== true` ở kiểm `mappingJson IS NULL`; R2 canh rớt tại `ImportBatch.mappingJson sau khôi phục phải là SQL NULL`.
+- `R1-green.log`: pass 2, fail 0 (sau sửa).
+- `pi-json-mech-check.log`: khớp bảng cơ chế §9.1 (null trần → JSON null, `DbNull` → SQL NULL, `JsonNull` → JSON null).
+- `fixup-verify-full.log` (team, lần 4): e2e 160/160 (shop 31, checkout 16, admin 46, totp 13, quality 54), `VERIFY_FULL_EXIT=0`.
+- `fixup-test-head.log` (team): TẤT CẢ ĐẠT (news-detail SKIP 404 như thường).
+- `fixup-rehearsal.log` (team): ALL FIXUP REHEARSAL CHECKS PASSED — 17/17 bảng, `payload IS NULL` đúng, SP id 2, đơn id 2.
+
+### §10.4 Battery của Pi Em trên cây cuối — `VERIFY_FULL_EXIT=0`
+
+Log: `~/workspace/day28-fixup-pi-shots/pi-verify-full-fixup.log` (chạy trên cây `94a9bcf`, 01/12 ~09:07–09:22).
+
+| Bước | Kết quả |
+|---|---|
+| typecheck | PASS (6s) |
+| lint | PASS (17s) |
+| unit | **728/728** (chạy lại riêng, log `pi-unit-fixup.log`) |
+| test-db | **277/277** (chạy lại riêng, log `pi-test-db-fixup.log`) |
+| build | PASS (96s) |
+| test-security | PASS (36s) |
+| e2e | **160/160** (shop 31, checkout 16, admin 46, totp 13, quality 54; 615s) |
+| test:head (chạy riêng, sau khi dựng lại hạ tầng) | **TẤT CẢ ĐẠT** — log `pi-test-head-fixup.log` (6 pass, 2 skip volatile như thường) |
+
+Ghi chú trung thực: log `/tmp/verify-*.log` của lần chạy battery bị mất khi VM thay (tmpfs) nên số đếm unit/test-db không trích lại được từ log battery — đã chạy lại riêng hai bước đó trên cùng cây `94a9bcf` (exit 0 cả hai) để có số liệu. Lần chạy test:head đầu FAIL 6/6 với HTTP 500 — do Postgres chưa chạy sau khi VM thay (server trả lỗi `Can't reach database server at localhost:5432`), không phải lỗi code; sau khi dựng lại hạ tầng (gỡ mirror cogentco, kill đúng PID 811 apt-get update kẹt của replay, cài lại postgresql-16, `pg_ctlcluster 16 main start`, rebuild DB + migrate + seed + recreate-test-data + reset `allowIndexing=false`, cài lại Chrome 158.0.8127.88) và khởi động lại server, chạy lại thì TẤT CẢ ĐẠT. Battery chạy trên cây `94a9bcf`; commit §10 này chỉ thêm nội dung báo cáo, code không đổi so với cây đã kiểm.
+
+§10.5 (đẩy remote + tag v1.0-rc5 + live-check) sẽ bổ sung sau khi đẩy/tag xong.
+
 ## §F. Phần F — CHƯA LÀM (cần Henry)
 
 Henry đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` (Production) trên Vercel, cất khóa vào trình quản lý mật khẩu (mất khóa = mất mọi bản sao lưu), rồi **redeploy**; kiểm `BLOB_READ_WRITE_TOKEN` đã có. Sau lượt cron đầu: trang Sao lưu hiện thời điểm thành công; Blob có tệp trong `backups/`. Henry tải một bản từ admin, khôi phục vào DB local trên máy giữ khóa, đối chiếu số hàng. Không dán khóa, secret, URL Blob vào chat, log hay báo cáo.
