@@ -745,6 +745,12 @@ describe("Fixup Ngày 28 R1/R2 — Json NULL qua vòng tròn sao lưu/khôi ph�
     await source.importRow.create({
       data: { batchId: batchJsonId, rowIndex: 2, externalId: "guard-json-null", payload: Prisma.JsonNull },
     });
+    // Ngày 29 E: cột Json BẮT BUỘC (ImportMapping.mappingJson) chứa
+    // JSON null — khôi phục phải giữ JSON null, không được ghi SQL
+    // NULL (cột NOT NULL) cũng không được lỗi.
+    await source.importMapping.create({
+      data: { sourceName: "guard-json-null", mappingJson: Prisma.JsonNull },
+    });
     const created = await createBackup(source);
     fixupBuffer = created.buffer;
   });
@@ -824,6 +830,27 @@ describe("Fixup Ngày 28 R1/R2 — Json NULL qua vòng tròn sao lưu/khôi ph�
         assert.equal(rows[0].is_null, true, `${model}.${f.name} sau khôi phục phải là SQL NULL`);
       }
     }
+    await target.$disconnect();
+    target = null;
+  });
+
+  it("Ngày 29 E: cột Json bắt buộc có JSON null khôi phục được, không thành SQL NULL", async () => {
+    // Dùng lại DB đích ở test trước nếu còn, không thì khôi phục lại.
+    if (!target) {
+      target = await createFixupDb(FIXUP_TARGET_DB);
+      await restoreBackup(target, fixupBuffer, { dryRun: false, clearMigrationRows: true });
+    }
+    // JSON null phải ở lại dạng JSON null: SQL IS NULL = false.
+    const rows = (await target.$queryRawUnsafe(
+      `SELECT "mappingJson" IS NULL AS is_null FROM "import_mappings" WHERE "sourceName" = $1`,
+      "guard-json-null",
+    )) as { is_null: boolean }[];
+    assert.equal(rows.length, 1, "import_mappings: không tìm thấy hàng kiểm JsonNull");
+    assert.equal(rows[0].is_null, false, "mappingJson bắt buộc không được thành SQL NULL");
+    const restored = await target.importMapping.findUniqueOrThrow({
+      where: { sourceName: "guard-json-null" },
+    });
+    assert.equal(restored.mappingJson, null, "JSON null đọc về thành JS null");
     await target.$disconnect();
     target = null;
   });

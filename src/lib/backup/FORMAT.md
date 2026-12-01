@@ -46,8 +46,37 @@ thực" và trả `headerAuthenticated: false` (v2 trả `true`).
 
 ## Tên tệp
 
-`backup-<yyyyMMdd-HHmmss>-<32 ký tự hex>.bin` (16 byte ngẫu nhiên;
-v1 chỉ có 6 ký tự hex).
+`backup-<yyyyMMdd-HHmmss>-o<đơn>-p<sản phẩm>-<32 ký tự hex>.bin`
+(16 byte ngẫu nhiên; v1 chỉ có 6 ký tự hex). Số đơn/SP trong tên
+là **mốc so sánh** (Ngày 29 A): mốc = giá trị lớn nhất từng chỉ số
+trong các bản đang có trên Blob; tên cũ không có số thì bỏ qua khi
+tính mốc nhưng vẫn theo luật giữ.
+
+## Giữ bản (Ngày 29 A + B)
+
+- Giữ **14 bản mới nhất** + **bản mới nhất mỗi tuần** (tuần ISO,
+  giờ VN) cho **8 tuần gần nhất nằm hoàn toàn ngoài 14 bản đó** —
+  tối đa 22 bản. Việc chọn bản xóa là hàm thuần
+  `selectBackupsToDelete` trong `retention.ts` (dùng chung cho cả
+  hai luật, test mô phỏng 120 ngày trong `retention.test.ts`).
+- **Giữ lại toàn bộ khi số mới giảm mạnh:** nếu bản mới có số đơn
+  hoặc SP < 50% mốc (mốc ≥ 10) hoặc về 0 khi mốc > 0 thì KHÔNG
+  XÓA bản cũ nào; bản mới vẫn tải lên + tính thành công,
+  `/api/health/backup` giữ 200. Tổng quan + trang Sao lưu cảnh báo
+  "đang tạm giữ bản cũ" kèm số mốc + số mới. Mở khóa bằng nút
+  "Xác nhận số liệu giảm là đúng" (xác thực lại như nút tải, ghi
+  `settings_audit`, lưu thời điểm xác nhận; mốc chỉ tính bản từ đó
+  trở đi; mất xác nhận thì quay về giữ).
+
+## Dấu vết khi bị ngắt (Ngày 29 C)
+
+Trước khi tạo bản, cron ghi `backup.lastAttempt` trạng thái
+`running`; khi kết thúc ghi đè bằng `ok`/`error` kèm `durationMs`
+(thời gian chạy, ms). Lần thử `running` quá 10 phút mà chưa kết
+thúc thì coi là **bị ngắt giữa chừng** — Tổng quan + trang Sao lưu
+cảnh báo. Route cron + route tải đặt `maxDuration = 300` (cần
+project bật fluid compute trên Vercel; nếu chưa bật thì deploy
+lỗi giới hạn và phải quay về 60, xem `docs/van-hanh.md` §5).
 
 ## JSONL (sau giải mã + gunzip)
 
@@ -69,10 +98,13 @@ hai đều là `null`. Khi khôi phục, `deserializeRow` map `null` ở cột
 `Json` thành `Prisma.DbNull` (không đưa null trần: null trần vào
 `createMany` ở cột `Json?` Prisma ghi thành JSON null, không phải SQL
 NULL — chỉ phân biệt được bằng SQL `IS NULL`, vì Prisma client đọc cả
-hai về đều thành JS `null`). Nhờ đó JSON null và SQL NULL đều khôi
-phục thành SQL NULL; không phân biệt được hai trạng thái sau một vòng
-tròn sao lưu/khôi phục (test canh R1/R2 trong `restore.db.test.ts`
-kiểm điều này bằng `IS NULL`). `Prisma.DbNull`/`JsonNull` không xuất
+hai về đều thành JS `null`). **Ngoại lệ Ngày 29 E:** cột `Json` BẮT
+BUỘC (`ImportMapping.mappingJson`, cột Json bắt buộc duy nhất) thì
+`null` map thành `Prisma.JsonNull` — DbNull là SQL NULL, vi phạm
+NOT NULL khi khôi phục. Nhờ đó JSON null và SQL NULL đều khôi
+phục thành SQL NULL ở cột nullable; không phân biệt được hai trạng
+thái sau một vòng tròn sao lưu/khôi phục (test canh R1/R2 trong
+`restore.db.test.ts` kiểm điều này bằng `IS NULL`). `Prisma.DbNull`/`JsonNull` không xuất
 hiện trong dữ liệu đọc từ DB nên `serializeValue` không cần xử lý
 riêng hai giá trị này.
 

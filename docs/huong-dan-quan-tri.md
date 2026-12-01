@@ -162,7 +162,8 @@ Muốn hiểu sâu hơn từng phần, xem `docs/van-hanh.md`.
 - **Cài đặt → SEO:** mô tả mặc định, ảnh đại diện khi chia sẻ link,
   mẫu tiêu đề, bật/tắt lập chỉ mục.
 - **Cài đặt → Sao lưu:** xem lần sao lưu tự động gần nhất (chạy
-  hằng ngày khoảng 02:00 giờ VN, giữ 14 bản) và tải một bản sao lưu
+  hằng ngày khoảng 02:00 giờ VN, giữ 14 bản mới nhất + 8 bản tuần)
+  và tải một bản sao lưu
   mã hóa về máy — cần nhập lại mật khẩu quản trị (thêm mã 6 số nếu
   đã bật 2FA). Ảnh không nằm trong tệp sao lưu này; quy trình khôi
   phục từng bước xem `docs/van-hanh.md` mục 5.

@@ -59,11 +59,14 @@ export function deserializeRow(
       // Prisma ghi thành JSON null, KHÔNG phải SQL NULL (kiểm bằng
       // SQL IS NULL mới thấy — Prisma client đọc cả hai về đều thành
       // JS null). Cột Json? mà null thì phải dùng Prisma.DbNull để
-      // giữ đúng SQL NULL (vd ImportRow.payload đã dọn). Các cột
-      // khác null trần vẫn đúng (String?/Int?/DateTime? → SQL NULL).
+      // giữ đúng SQL NULL (vd ImportRow.payload đã dọn). Ngày 29 E:
+      // cột Json BẮT BUỘC (ImportMapping.mappingJson) thì ngược lại
+      // — DbNull là SQL NULL, vi phạm NOT NULL khi khôi phục; phải
+      // dùng Prisma.JsonNull để giữ JSON null. Các cột khác null
+      // trần vẫn đúng (String?/Int?/DateTime? → SQL NULL).
       const field = fields.get(key);
       if (field?.type === "Json") {
-        out[key] = Prisma.DbNull;
+        out[key] = field.isRequired ? Prisma.JsonNull : Prisma.DbNull;
         continue;
       }
       out[key] = null;

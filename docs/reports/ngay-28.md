@@ -232,7 +232,7 @@ Và một bài học kiểm thử quan trọng: **Prisma client đọc cả SQL 
 Test mới trong `src/lib/backup/restore.db.test.ts` (describe "Fixup Ngày 28 R1/R2 — Json NULL qua vòng tròn sao lưu/khôi phục", 2 test):
 
 - **R1:** DB nguồn có 1 ImportBatch `mappingJson`/`payload` NULL + 1 ImportRow `payload` NULL, cùng 1 lô có JSON thật và 1 ImportRow `payload = Prisma.JsonNull`; sao lưu rồi khôi phục vào DB trống; kiểm JSON thật còn nguyên, các trường NULL đúng là SQL NULL.
-- **R2 (test canh):** duyệt DMMF — mỗi model trong `EXPORTED_MODELS` (17 bảng) có 1 hàng kiểm: mọi cột nullable → NULL, cột bắt buộc điền dummy theo kiểu, enum lấy từ DMMF, FK giải quyết theo tên quan hệ hoặc quy ước `<Model>Id`; sau khôi phục kiểm từng cột bằng SQL `IS NULL`. Thêm cột nullable mới mà fixture chưa phủ thì test đỏ.
+- **R2 (test canh):** duyệt DMMF — mỗi model trong `EXPORTED_MODELS` (17 bảng) có 1 hàng kiểm: mọi cột nullable → NULL, cột bắt buộc điền dummy theo kiểu, enum lấy từ DMMF, FK giải quyết theo tên quan hệ hoặc quy ước `<Model>Id`; sau khôi phục kiểm từng cột bằng SQL `IS NULL`. **Sửa Ngày 29 E (theo verdict Claude):** câu cũ "thêm cột nullable mới mà fixture chưa phủ thì test đỏ" là sai — test canh tự điền NULL cho cột nullable mới nên nó KHÔNG tự đỏ khi thêm cột; nó đỏ khi khôi phục xử lý sai cột đó (vd ghi JSON null thay vì SQL NULL như lỗi fixup) hoặc khi gặp kiểu/khóa ngoại mà builder không dựng được.
 
 Diễn biến (log `day28-fixup-shots/`):
 

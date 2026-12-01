@@ -118,7 +118,8 @@ Xem `docs/van-hanh.md` (tiếng Việt): quản lý đơn/sản phẩm, cài đ�
 sao lưu/khôi phục, xử lý sự cố, theo dõi đơn mới khi không có thông
 báo đẩy. Tóm tắt: sao lưu tự động ĐÃ CÓ trong repo từ Ngày 27 —
 cron Vercel hằng ngày `0 19 * * *` (≈ 02:00–02:59 giờ VN), tệp mã
-hóa AES-256-GCM lên Blob, giữ 14 bản; nhánh Neon snapshot
+hóa AES-256-GCM lên Blob, giữ 14 bản mới nhất + 8 bản tuần (tối đa
+22 bản); nhánh Neon snapshot
 `snapshot-2026-11-26` (Henry tạo 26/11) chỉ còn là điểm khôi phục
 thủ công cũ, phương án dự phòng — gói Neon Free chỉ giữ lịch sử
 6 giờ, không có sao lưu tự động 7 ngày. Sao lưu live CHƯA kiểm

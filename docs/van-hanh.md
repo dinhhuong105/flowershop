@@ -334,10 +334,30 @@ Lưu ý:
 - Mỗi lần chạy tạo một **tệp sao lưu mã hóa AES-256-GCM**
   (khóa `BACKUP_ENCRYPTION_KEY`, định dạng xem
   `src/lib/backup/FORMAT.md`), tải lên **Vercel Blob, prefix
-  `backups/`**, giữ **14 bản mới nhất** (bản cũ chỉ xóa sau khi
-  bản mới đã lên thành công). Cùng cron còn dọn `rate_limit_events`
-  cũ hơn 24 giờ và giỏ ACTIVE đã hết hạn (xem
+  `backups/`**, giữ **14 bản mới nhất + bản mới nhất mỗi tuần
+  trong 8 tuần (tối đa 22 bản, Ngày 29 B)** (bản cũ chỉ xóa sau
+  khi bản mới đã lên thành công). Cùng cron còn dọn
+  `rate_limit_events` cũ hơn 24 giờ và giỏ ACTIVE đã hết hạn (xem
   `src/lib/cleanup.ts`).
+- **Giữ bản cũ khi số liệu giảm mạnh (Ngày 29 A):** tên tệp mang
+  số đơn/SP (`backup-<stamp>-o<đơn>-p<sp>-<32 hex>.bin`); mốc =
+  giá trị lớn nhất từng chỉ số trong các bản đang có. Bản mới có
+  đơn/SP dưới 50% mốc (mốc ≥ 10) hoặc về 0 khi mốc > 0 thì hệ
+  thống **không xóa bản cũ nào** — bản mới vẫn lên, Tổng quan +
+  trang Sao lưu cảnh báo "đang tạm giữ bản cũ" kèm số mốc + số
+  mới. Mở khóa bằng nút **"Xác nhận số liệu giảm là đúng"** trong
+  trang Sao lưu (nhập lại mật khẩu quản trị + mã 6 số nếu đã bật
+  2FA; ghi nhật ký `backup:counts-confirmed`). Dọn dữ liệu mẫu
+  trước khi mở bán sẽ kích hoạt luật này — xác nhận sau khi dọn
+  xong để lần sau dọn lại bình thường.
+- **Lần sao lưu bị ngắt giữa chừng (Ngày 29 C):** cron ghi trạng
+  thái `running` trước khi tạo bản, ghi đè bằng `ok`/`error` kèm
+  thời gian chạy khi kết thúc. Lần thử `running` quá 10 phút mà
+  chưa xong thì Tổng quan + trang Sao lưu cảnh báo "bị ngắt giữa
+  chừng" — kiểm tra log trên Vercel. Route cron + route tải đặt
+  `maxDuration = 300` (cần project bật fluid compute; nếu deploy
+  báo lỗi giới hạn thì quay về 60 và hạ `maxWait`/timeout cho vừa
+  — xem `src/lib/backup/cron.ts`).
 - Kiểm lần sao lưu tự động gần nhất: vào **Cài đặt → Sao lưu**
   (`/admin/settings/backup`) — trang này hiện thời gian lần sao
   lưu tự động thành công gần nhất VÀ lần thử gần nhất (kể cả
@@ -355,7 +375,8 @@ Free chỉ giữ lịch sử 6 giờ**, không có sao lưu tự động 7 ngày
 nào trên Neon. Nhánh snapshot Neon `snapshot-2026-11-26`
 (Henry tạo ngày 26/11/2026 lúc ~20:44) chỉ là **một điểm khôi
 phục thủ công cũ**, không phải sao lưu tự động — phương án chính
-từ nay là **tệp sao lưu mã hóa** (Blob, giữ 14 bản); nhánh
+từ nay là **tệp sao lưu mã hóa** (Blob, giữ 14 bản mới nhất + 8 bản
+tuần, tối đa 22 bản — Ngày 29 B); nhánh
 snapshot Neon chỉ còn là **phương án dự phòng** (xem mục 5.4).
 
 **Ảnh Blob KHÔNG nằm trong tệp sao lưu** (tệp chỉ chứa dữ liệu
@@ -384,8 +405,8 @@ có snapshot thì script từ chối xóa. Đây là chốt chặn cuối cùng,
 
 - Bản tự động: Vercel Dashboard → project `flowershop` →
   Storage → Blob store → thư mục `backups/` (tên tệp dạng
-  `backup-<yyyyMMdd-HHmmss>-<32 ký tự hex>.bin`). Tải tệp `.bin`
-  về máy.
+  `backup-<yyyyMMdd-HHmmss>-o<đơn>-p<sp>-<32 ký tự hex>.bin`,
+  Ngày 29 A). Tải tệp `.bin` về máy.
 - Bản tải tay: trong admin, **Cài đặt → Sao lưu** → nút **Tải
   bản sao lưu** (cần nhập lại mật khẩu quản trị, + mã 6 số nếu
   đã bật 2FA) — tệp tải về cũng là tệp mã hóa cùng định dạng.

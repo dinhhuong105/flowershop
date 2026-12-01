@@ -7,9 +7,13 @@
 // nội dung, không ghi mật khẩu/mã).
 //
 // Tạo backup TƯƠI tại thời điểm bấm (không trả bản cũ trên Blob).
-// Phản hồi STREAM: buffer mã hóa được đẩy qua ReadableStream theo
-// từng khối 64 KiB, không giữ toàn bộ tệp trong RAM rồi mới trả
-// (kiểm với bộ dữ liệu stress — xem scripts/seed-stress.ts).
+// Ngày 29 E — sửa chú thích sai ở đây: createBackup đã tạo TRỌN
+// buffer mã hóa trong RAM rồi mới trả (xem src/lib/backup/index.ts),
+// việc stream theo từng khối 64 KiB chỉ là cách đẩy buffer đó ra
+// phản hồi, không phải "không giữ toàn bộ tệp trong RAM". Với dữ
+// liệu hiện tại (vài chục KB) điều này không thành vấn đề; nếu sau
+// này tệp lớn tới mức RAM là vấn đề thì phải viết lại createBackup
+// thành streaming thật, không chỉ đổi chú thích.
 // GET → 405 (mật khẩu không bao giờ đi qua URL).
 
 import { db } from "@/lib/db";
@@ -148,7 +152,8 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  // Stream từng khối 64 KiB thay vì giữ toàn bộ tệp trong RAM.
+  // Stream từng khối 64 KiB từ buffer đã tạo sẵn trong RAM (không
+  // phải streaming thật — xem chú thích đầu tệp).
   const buffer = backup.buffer;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {

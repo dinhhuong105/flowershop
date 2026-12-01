@@ -101,12 +101,16 @@ không bật sớm hơn.
 - Gói **Hobby** của Vercel chỉ dành cho mục đích cá nhân hoặc phi
   thương mại — shop bán hoa thật (nhận đơn, thu tiền) nhiều khả
   năng **cần gói Pro hoặc chuyển nơi host** trước khi mở bán.
-- **Nguồn của lưu ý này:** bản trích Điều khoản của bên thứ ba mà
-  Claude (người quản lý dự án) dựa vào — **chưa mở được trang gốc
-  của Vercel để kiểm chứng**, nên đây là cảnh báo cần xác nhận,
-  không phải sự thật đã kiểm chứng. Henry cần **tự mở trang Điều
-  khoản/Giá của Vercel và xác nhận** gói nào được phép dùng cho
-  shop thương mại trước khi nhận đơn thật.
+- **Trích đúng điều khoản Vercel (§4, bản cập nhật 19/10/2026 —
+  đã đọc ngày 01/12/2026):** "You shall only use the Services under
+  a Hobby plan for your personal or non-commercial use." — xem
+  https://vercel.com/legal/terms. Shop bán hoa thật (nhận đơn, thu
+  tiền) nhiều khả năng **cần gói Pro hoặc chuyển nơi host** trước
+  khi mở bán.
+- Henry đọc thêm **toàn bộ điều khoản huấn luyện ở §3** của trang
+  Điều khoản trên trước khi quyết định — §3 nói Vercel được dùng
+  nội dung trên gói Hobby để huấn luyện như thế nào; đó là điều
+  cần biết trước khi đưa dữ liệu thật của shop lên gói này.
 - Kiểm: Henry xác nhận đã đọc điều khoản gói đang dùng và quyết
   định giữ Hobby / nâng Pro / chuyển host, ghi quyết định vào sổ
   vận hành.
