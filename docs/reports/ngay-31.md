@@ -96,3 +96,9 @@ Kịch bản khác team (mốc 80/80, xác nhận 80/30), chạy qua `runDailyJo
 ### §10.7 Kết luận kiểm độc lập
 
 Code A + B đúng đặc tả Ngày 31; battery riêng trên đúng cây sẽ đẩy (`c742fd5`) exit 0 (unit 754/754, test-db 299/299, e2e 164/164); test:head riêng đạt; diễn tập riêng với số khác team đạt cả 3 lớp (từ chối holdAt thiếu/rỗng/sai kiểu, xác nhận đúng, ngày 0/0 sau xác nhận vẫn giữ xóa 0). **Sẵn sàng đẩy + tag v1.0-rc8.**
+
+### §10.8 Đẩy + tag + live-check (01/12 ~19:5x)
+
+- Đẩy theo quy tắc nhánh + cherry-pick (token qua env + askpass #180, đã xóa sau khi đẩy): nhánh `rc8-push` từ remote main `f46a63c`, cherry-pick 4 commit (`d4a491f`, `cb1ea35`, `c742fd5`, `ec083b3`) → `8a09663`; diff cây nhánh vs local main = **chỉ ci.yml** (local-only, token không có quyền workflow nên không đẩy — đúng quy tắc). **Remote main `8a09663`, tag `v1.0-rc8` trên `8a09663`** (ls-remote xác nhận). Không vi phạm quy tắc không-đẩy-trước-khi-kiểm: đẩy sau khi battery riêng + diễn tập riêng đạt trên đúng cây được đẩy.
+- Live-check trên deployment mới (id `8bdv9-1796126243474`): smoke **22/22**, go-live **6/6**, security-scan-live **24/24**; trang chủ 200; cron live 503, health/backup live `{"ok":false}` (code Ngày 31 đã lên live, chưa có env — chờ Phần F của Henry); lập chỉ mục vẫn TẮT (noindex + robots Disallow: /).
+- §10.8 này là commit follow-up sau tag (remote main sẽ hơn tag 1 commit, như các ngày 29/30).
