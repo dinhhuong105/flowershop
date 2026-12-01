@@ -49,3 +49,8 @@ e2e/.chrome-profile/
 
 # Sao lưu ảnh local (Ngày 27 Phần E): thư mục đích của npm run backup:images.
 backup-images/
+
+# Tệp sao lưu mã hóa (Fixup Ngày 28 R3): npm run backup:create ghi
+# tệp backup-*.bin vào thư mục hiện tại; repo public nên không được
+# để git nhận nhầm tệp chứa dữ liệu khách đã mã hóa.
+backup-*.bin
