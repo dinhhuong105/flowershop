@@ -35,6 +35,7 @@ import {
   getBackupHold,
   getLastAutoBackupAt,
   getLastBackupAttempt,
+  isBackupAttemptInterrupted,
   runDailyJobs,
 } from "./cron";
 
@@ -470,5 +471,79 @@ describe("Ngày 29 A — tên tệp + giữ bản tốt (DB + mock Blob)", () =>
     assert.equal(confirmed.ok, false);
     const row = await db.siteSetting.findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } });
     assert.equal(row, null, "không giữ thì không được ghi mốc xác nhận");
+  });
+});
+
+// Ngày 29 C — dấu vết khi bị ngắt: running trước khi tạo bản,
+// durationMs khi kết thúc, running quá 10 phút = bị ngắt.
+describe("Ngày 29 C — lastAttempt running + durationMs + bị ngắt", () => {
+  it("chạy ok → lần thử cuối có durationMs (số, ≥ 0)", async () => {
+    const mock = mockBlobClient();
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(result.backup.status, "ok");
+    const attempt = await getLastBackupAttempt();
+    assert.ok(attempt, "phải ghi lastAttempt");
+    assert.equal(attempt.status, "ok");
+    assert.equal(typeof attempt.durationMs, "number", "lần thử ok phải ghi durationMs");
+    assert.ok((attempt.durationMs ?? -1) >= 0, "durationMs phải ≥ 0");
+  });
+
+  it("đang tạo bản sao lưu thì lastAttempt là running (ghi TRƯỚC khi tạo)", async () => {
+    let seenDuringPut: unknown = null;
+    const mock = mockBlobClient();
+    const capturingClient = {
+      ...mock.client,
+      put: async (pathname: string, body: Buffer) => {
+        seenDuringPut = await getLastBackupAttempt();
+        return mock.client.put(pathname, body);
+      },
+    };
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: capturingClient as never,
+    });
+    assert.equal(result.backup.status, "ok");
+    const seen = seenDuringPut as { status?: string } | null;
+    assert.ok(seen, "phải đọc được lastAttempt trong lúc put");
+    assert.equal(seen.status, "running", "trước khi tạo xong, lastAttempt phải là running");
+    // Kết thúc: ghi đè bằng ok + durationMs.
+    const after = await getLastBackupAttempt();
+    assert.equal(after?.status, "ok");
+    assert.equal(typeof after?.durationMs, "number");
+  });
+
+  it("sao lưu lỗi → lần thử cuối là error + durationMs", async () => {
+    const mock = mockBlobClient({ failPut: true });
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(result.backup.status, "error");
+    const attempt = await getLastBackupAttempt();
+    assert.equal(attempt?.status, "error");
+    assert.equal(typeof attempt?.durationMs, "number");
+  });
+
+  it("isBackupAttemptInterrupted: running quá 10 phút → true; mới chạy / đã xong → false", async () => {
+    const now = Date.now();
+    assert.equal(
+      isBackupAttemptInterrupted({ at: new Date(now - 11 * 60 * 1000).toISOString(), status: "running", reason: "running" }, now),
+      true,
+      "running 11 phút = bị ngắt giữa chừng",
+    );
+    assert.equal(
+      isBackupAttemptInterrupted({ at: new Date(now - 5 * 60 * 1000).toISOString(), status: "running", reason: "running" }, now),
+      false,
+      "running 5 phút vẫn đang chạy bình thường",
+    );
+    assert.equal(
+      isBackupAttemptInterrupted({ at: new Date(now - 60 * 60 * 1000).toISOString(), status: "ok", reason: "ok" }, now),
+      false,
+      "đã xong thì không tính là ngắt",
+    );
+    assert.equal(isBackupAttemptInterrupted(null, now), false);
   });
 });

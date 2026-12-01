@@ -13,7 +13,7 @@ import { formatVND } from "@/lib/format";
 import { formatVnDateTime } from "@/lib/vn-datetime";
 import { orderStatusLabel } from "@/lib/order-labels";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
-import { getLastAutoBackupAt, isBackupConfigured } from "@/lib/backup/cron";
+import { getBackupHold, getLastAutoBackupAt, getLastBackupAttempt, isBackupAttemptInterrupted, isBackupConfigured } from "@/lib/backup/cron";
 
 export const dynamic = "force-dynamic";
 
@@ -109,12 +109,16 @@ export default async function AdminDashboardPage() {
   // 3 lần trong 24 giờ — chạy nền sau khi trả trang, không chặn
   // tổng quan; tắt/chưa cấu hình thì không làm gì.
   after(() => retryFailedOutbox());
-  const [stats, statusCounts, recentOrders, lastAutoBackup] = await Promise.all([
+  const [stats, statusCounts, recentOrders, lastAutoBackup, backupHold, lastBackupAttempt] = await Promise.all([
     getAdminDashboardStats(),
     getOrderStatusCounts(),
     getRecentOrders(5),
     getLastAutoBackupAt(),
+    getBackupHold(),
+    getLastBackupAttempt(),
   ]);
+  // Ngày 29 C: lần thử "running" quá 10 phút = bị ngắt giữa chừng.
+  const backupInterrupted = isBackupAttemptInterrupted(lastBackupAttempt);
   // Ngày 28 B4: cảnh báo sao lưu trên Tổng quan — lần thành công
   // gần nhất quá 36 giờ, hoặc đã cấu hình đủ biến mà chưa từng
   // thành công lần nào. Chưa cấu hình thì không cảnh báo (cron
@@ -221,6 +225,39 @@ export default async function AdminDashboardPage() {
       <p className="mt-2 text-sm text-slate-600">
         Cập nhật lúc {formatVnDateTime(new Date())}.
       </p>
+
+      {/* Ngày 29 A: đang tạm giữ bản cũ (số mới giảm mạnh so với
+          mốc) — cảnh báo kèm số mốc + số mới, dẫn sang trang Sao
+          lưu để xác nhận. */}
+      {backupHold ? (
+        <div
+          data-testid="dashboard-backup-hold"
+          className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <strong>Đang tạm giữ bản cũ: </strong>
+          bản sao lưu mới có {backupHold.newOrders} đơn / {backupHold.newProducts} sản phẩm — dưới
+          50% mốc ({backupHold.baselineOrders} đơn / {backupHold.baselineProducts} sản phẩm) nên
+          chưa xóa bản cũ nào.{" "}
+          <Link href="/admin/settings/backup" className="font-semibold underline">
+            Xem trang Sao lưu →
+          </Link>
+        </div>
+      ) : null}
+
+      {/* Ngày 29 C: lần sao lưu gần nhất bị ngắt giữa chừng. */}
+      {backupInterrupted ? (
+        <div
+          data-testid="dashboard-backup-interrupted"
+          className="mt-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900"
+        >
+          <strong>Sao lưu bị ngắt giữa chừng: </strong>
+          lần sao lưu tự động gần nhất bắt đầu chạy mà quá 10 phút vẫn chưa xong — kiểm tra log
+          trên Vercel.{" "}
+          <Link href="/admin/settings/backup" className="font-semibold underline">
+            Xem trang Sao lưu →
+          </Link>
+        </div>
+      ) : null}
 
       {showBackupWarning ? (
         <div

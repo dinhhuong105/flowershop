@@ -247,7 +247,8 @@ export async function writeExportAuthFailureAudit(): Promise<void> {
   }
 }
 
-// --- Kiểm tra truy cập cho route xuất (dùng chung 2 route) ---
+// --- Kiểm tra truy cập cho route xuất (dùng chung các route
+// xuất/tải/xác nhận: xuất CSV, tải sao lưu, xác nhận số liệu giảm) ---
 // Thứ tự: phiên admin (S1) → giới hạn tốc độ (fail-closed).
 // Chưa đăng nhập → 401 (không tiêu hao lượt giới hạn); quá giới hạn
 // hoặc bộ đếm lỗi → 429 kèm Retry-After. Phiên "chờ xác minh" 2FA

@@ -23,9 +23,11 @@ import { hashIp } from "@/lib/admin/rate-limit";
 
 export const dynamic = "force-dynamic";
 
-// Ngày 28 A3: tạo bản sao lưu tươi có thể chạy lâu (đọc toàn bộ
-// DB) — Vercel cho phép tối đa 60s trên gói Hobby.
-export const maxDuration = 60;
+// Ngày 29 C: tạo bản sao lưu tươi có thể chạy lâu (đọc toàn bộ
+// DB) — tối đa 300s khi project đã bật fluid compute (xem chú
+// thích ở route cron; nếu chưa bật thì deploy lỗi giới hạn và phải
+// quay về 60).
+export const maxDuration = 300;
 
 const NO_STORE = { "Cache-Control": "no-store" };
 

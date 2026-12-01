@@ -141,13 +141,31 @@ export function isBackupConfigured(
   );
 }
 
-export type BackupAttemptStatus = "ok" | "skipped" | "error";
+export type BackupAttemptStatus = "ok" | "skipped" | "error" | "running";
 
 export type BackupAttempt = {
   at: string;
   status: BackupAttemptStatus;
   reason: string;
+  /** Ngày 29 C: thời gian chạy (ms) khi lần thử kết thúc (ok/error). */
+  durationMs?: number;
 };
+
+// Ngày 29 C: lần thử "running" quá 10 phút mà chưa kết thúc thì
+// coi là bị ngắt giữa chừng (hàm bị kill nên không kịp ghi kết
+// quả — maxDuration 60s cũ còn nhỏ hơn tổng maxWait + timeout nên
+// trường hợp này từng xảy ra lặng lẽ).
+export const BACKUP_INTERRUPTED_AFTER_MS = 10 * 60 * 1000;
+
+export function isBackupAttemptInterrupted(
+  attempt: BackupAttempt | null,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!attempt || attempt.status !== "running") return false;
+  const atMs = Date.parse(attempt.at);
+  if (Number.isNaN(atMs)) return false;
+  return nowMs - atMs > BACKUP_INTERRUPTED_AFTER_MS;
+}
 
 export type DailyBackupStatus = {
   status: "ok" | "skipped" | "error";
@@ -205,12 +223,19 @@ export async function getLastBackupAttempt(): Promise<BackupAttempt | null> {
     const parsed = JSON.parse(row.value) as Partial<BackupAttempt>;
     if (
       typeof parsed.at !== "string" ||
-      !["ok", "skipped", "error"].includes(parsed.status ?? "") ||
-      typeof parsed.reason !== "string"
+      !["ok", "skipped", "error", "running"].includes(parsed.status ?? "") ||
+      typeof parsed.reason !== "string" ||
+      (parsed.durationMs !== undefined &&
+        (typeof parsed.durationMs !== "number" || parsed.durationMs < 0))
     ) {
       return null;
     }
-    return { at: parsed.at, status: parsed.status as BackupAttemptStatus, reason: parsed.reason };
+    return {
+      at: parsed.at,
+      status: parsed.status as BackupAttemptStatus,
+      reason: parsed.reason,
+      ...(parsed.durationMs !== undefined ? { durationMs: parsed.durationMs } : {}),
+    };
   } catch {
     return null;
   }
@@ -292,6 +317,15 @@ export async function runDailyJobs(opts: {
         reason: "recent-success",
       });
     } else {
+      // Ngày 29 C: ghi trạng thái "running" TRƯỚC khi tạo bản —
+      // nếu hàm bị ngắt giữa chừng (hết maxDuration, crash), lần
+      // thử vẫn để lại dấu vết thay vì lặng lẽ mất hút.
+      const attemptStartedAt = Date.now();
+      await recordAttemptBestEffort({
+        at: new Date(attemptStartedAt).toISOString(),
+        status: "running",
+        reason: "running",
+      });
       try {
         const backup = await createBackup();
         // Kiểm lại: nội dung tải lên phải là buffer mã hóa (magic
@@ -355,6 +389,7 @@ export async function runDailyJobs(opts: {
           at: new Date().toISOString(),
           status: "ok",
           reason: uploaded.pruneError ? "ok-prune-failed" : "ok",
+          durationMs: Date.now() - attemptStartedAt,
         });
       } catch (error) {
         console.error(
@@ -366,6 +401,7 @@ export async function runDailyJobs(opts: {
           at: new Date().toISOString(),
           status: "error",
           reason: "backup-failed",
+          durationMs: Date.now() - attemptStartedAt,
         });
       }
     }

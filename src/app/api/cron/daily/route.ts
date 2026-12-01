@@ -19,9 +19,12 @@ import { dailyJobsHttpStatus, runDailyJobs } from "@/lib/backup/cron";
 
 export const dynamic = "force-dynamic";
 
-// Ngày 28 A3: cron có thể chạy lâu (sao lưu + dọn dẹp) — Vercel
-// cho phép tối đa 60s trên gói Hobby.
-export const maxDuration = 60;
+// Ngày 29 C: cron có thể chạy lâu (sao lưu + dọn dẹp) — tối đa
+// 300s khi project đã bật fluid compute (gói Hobby cho phép tới
+// 300s khi fluid compute bật; nếu chưa bật, deploy sẽ lỗi giới
+// hạn — khi đó giữ 60 và hạ maxWait/timeout cho vừa, xem
+// docs/van-hanh.md §5). Giữ timeout transaction sao lưu 60s.
+export const maxDuration = 300;
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
