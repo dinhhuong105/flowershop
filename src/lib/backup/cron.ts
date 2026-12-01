@@ -32,6 +32,103 @@ export const LAST_ATTEMPT_KEY = "backup.lastAttempt";
 // không tạo thêm bản (không tốn suất trong 14 bản giữ).
 export const BACKUP_DEDUP_WINDOW_MS = 10 * 60 * 1000;
 
+// Ngày 29 A: trạng thái "đang tạm giữ bản cũ" — ghi khi một lần
+// sao lưu mới có số đơn/SP giảm mạnh so với mốc (xem retention.ts).
+// Tổng quan + trang Sao lưu đọc khóa này để cảnh báo kèm số mốc +
+// số mới. An toàn không phụ thuộc vào bản ghi này: quyết định giữ
+// nằm trong selectBackupsToDelete (không xóa gì khi giữ), bản ghi
+// chỉ để hiển thị — ghi lỗi thì chỉ log.
+export const BACKUP_HOLD_KEY = "backup.hold";
+// Ngày 29 A: thời điểm admin xác nhận "số liệu giảm là đúng" —
+// mốc chỉ tính các bản tải lên từ thời điểm này trở đi. Mất bản
+// ghi này thì quay về giữ (phía an toàn).
+export const BACKUP_COUNTS_CONFIRMED_AT_KEY = "backup.countsConfirmedAt";
+
+export type BackupHold = {
+  at: string;
+  baselineOrders: number;
+  baselineProducts: number;
+  newOrders: number;
+  newProducts: number;
+};
+
+export async function getBackupHold(): Promise<BackupHold | null> {
+  const row = await db.siteSetting.findUnique({
+    where: { key: BACKUP_HOLD_KEY },
+    select: { value: true },
+  });
+  if (!row) return null;
+  try {
+    const parsed = JSON.parse(row.value) as Partial<BackupHold>;
+    if (
+      typeof parsed.at !== "string" ||
+      typeof parsed.baselineOrders !== "number" ||
+      typeof parsed.baselineProducts !== "number" ||
+      typeof parsed.newOrders !== "number" ||
+      typeof parsed.newProducts !== "number"
+    ) {
+      return null;
+    }
+    return {
+      at: parsed.at,
+      baselineOrders: parsed.baselineOrders,
+      baselineProducts: parsed.baselineProducts,
+      newOrders: parsed.newOrders,
+      newProducts: parsed.newProducts,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function recordBackupHold(hold: BackupHold): Promise<void> {
+  await db.siteSetting.upsert({
+    where: { key: BACKUP_HOLD_KEY },
+    update: { value: JSON.stringify(hold) },
+    create: { key: BACKUP_HOLD_KEY, value: JSON.stringify(hold) },
+  });
+}
+
+async function clearBackupHold(): Promise<void> {
+  await db.siteSetting.deleteMany({ where: { key: BACKUP_HOLD_KEY } });
+}
+
+export async function getBackupCountsConfirmedAt(): Promise<string | null> {
+  const row = await db.siteSetting.findUnique({
+    where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
+    select: { value: true },
+  });
+  return row?.value ?? null;
+}
+
+// Admin xác nhận số liệu giảm là đúng (nút mở khóa ở trang Sao
+// lưu, sau khi xác thực lại). Chỉ chạy khi đang có trạng thái giữ:
+// ghi mốc xác nhận = bây giờ, xóa trạng thái giữ, ghi settings_audit.
+// Mốc chỉ tính các bản từ thời điểm này trở đi, nên lần sao lưu sau
+// đó dọn lại bình thường. Trả ok:false khi không có gì để xác nhận.
+export async function confirmBackupCountsDrop(): Promise<
+  { ok: true; confirmedAt: string } | { ok: false; reason: string }
+> {
+  const hold = await getBackupHold();
+  if (!hold) return { ok: false, reason: "no-hold" };
+  const confirmedAt = new Date().toISOString();
+  await db.siteSetting.upsert({
+    where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
+    update: { value: confirmedAt },
+    create: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY, value: confirmedAt },
+  });
+  await clearBackupHold();
+  await db.settingsAudit.create({
+    data: {
+      key: "backup:counts-confirmed",
+      oldValue: `Giữ bản cũ: mốc ${hold.baselineOrders} đơn/${hold.baselineProducts} SP, bản mới ${hold.newOrders} đơn/${hold.newProducts} SP.`,
+      newValue: `Đã xác nhận số liệu giảm là đúng lúc ${confirmedAt} (giờ UTC) — mốc từ đây chỉ tính các bản tải lên sau thời điểm này.`,
+      updatedBy: "admin",
+    },
+  });
+  return { ok: true, confirmedAt };
+}
+
 // Ngày 28 B4: "đã cấu hình đủ biến" = cả ba biến sao lưu đều có
 // (cron mới chạy được khi đủ cả ba).
 export function isBackupConfigured(
@@ -60,6 +157,8 @@ export type DailyBackupStatus = {
   deletedOldBackups?: number;
   /** Ngày 28 B3: xóa bản cũ lỗi nhưng tải thành công — cảnh báo riêng. */
   pruneWarning?: string;
+  /** Ngày 29 A: true khi số mới giảm mạnh → không xóa bản cũ nào. */
+  held?: boolean;
 };
 
 export type DailyJobsResult = {
@@ -205,10 +304,40 @@ export async function runDailyJobs(opts: {
           fileName: backup.fileName,
           token: (env.BLOB_READ_WRITE_TOKEN ?? "").trim(),
           client: opts.blobClient,
+          // Ngày 29 A: số đơn/SP của bản mới (từ header) để xét giữ
+          // + mốc xác nhận (nếu admin đã xác nhận số liệu giảm).
+          newCounts: {
+            orders: backup.header.rowCounts.Order ?? 0,
+            products: backup.header.rowCounts.Product ?? 0,
+          },
+          confirmedAtMs: await getBackupCountsConfirmedAt()
+            .then((v) => (v ? Date.parse(v) : undefined))
+            .catch(() => undefined),
         });
         // Ngày 28 B3: tải thành công thì ghi mốc thành công NGAY CẢ
         // KHI xóa bản cũ lỗi — lỗi xóa chỉ là cảnh báo riêng.
         await recordLastAutoBackupAt(new Date());
+        // Ngày 29 A: giữ thì ghi trạng thái giữ (để Tổng quan +
+        // trang Sao lưu cảnh báo); không giữ nữa mà trước đó đang
+        // giữ (số liệu đã hồi) thì xóa trạng thái giữ. Ghi/xóa lỗi
+        // thì chỉ log — an toàn giữ/xóa đã nằm trong quyết định
+        // selectBackupsToDelete, không phụ thuộc bản ghi này.
+        if (uploaded.held) {
+          await recordBackupHold({
+            at: new Date().toISOString(),
+            baselineOrders: uploaded.baseline.orders,
+            baselineProducts: uploaded.baseline.products,
+            newOrders: backup.header.rowCounts.Order ?? 0,
+            newProducts: backup.header.rowCounts.Product ?? 0,
+          }).catch((error) => {
+            console.error(
+              "[cron:daily] Không ghi được trạng thái giữ bản cũ:",
+              error instanceof Error ? error.message : error,
+            );
+          });
+        } else {
+          await clearBackupHold().catch(() => undefined);
+        }
         if (uploaded.pruneError) {
           console.error(
             "[cron:daily] Xóa bản cũ lỗi (bản mới đã lên):",
@@ -220,6 +349,7 @@ export async function runDailyJobs(opts: {
           byteSize: backup.byteSize,
           deletedOldBackups: uploaded.deletedCount,
           ...(uploaded.pruneError ? { pruneWarning: "prune-failed" } : {}),
+          ...(uploaded.held ? { held: true } : {}),
         };
         await recordAttemptBestEffort({
           at: new Date().toISOString(),

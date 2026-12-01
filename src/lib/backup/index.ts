@@ -36,8 +36,10 @@
 //       "commit": "<VERCEL_GIT_COMMIT_SHA, trống nếu không có>"
 //     }
 //
-//   Tên tệp: backup-<yyyyMMdd-HHmmss>-<32 ký tự hex>.bin
-//   (16 byte ngẫu nhiên — v1 chỉ có 6 ký tự hex).
+//   Tên tệp: backup-<yyyyMMdd-HHmmss>-o<đơn>-p<sp>-<32 ký tự hex>.bin
+//   (Ngày 29 A: số đơn/SP ghi TRONG TÊN TỆP — mốc so sánh khi xét
+//   giữ phải nằm ở Blob, vì DB bị xóa là mất luôn mốc; tên cũ
+//   không có số thì bỏ qua khi tính mốc nhưng vẫn theo luật giữ).
 //
 //   JSONL (nội dung đã giải nén, trước khi gzip): một dòng một hàng,
 //   theo đúng thứ tự `models` trong header, trong mỗi bảng sắp xếp
@@ -274,12 +276,15 @@ function buildJsonl(tables: BackupTables): string {
   return lines.length === 0 ? "" : lines.join("\n") + "\n";
 }
 
-function backupFileName(createdAt: Date): string {
+function backupFileName(
+  createdAt: Date,
+  counts: { orders: number; products: number },
+): string {
   const p = (n: number, w = 2) => String(n).padStart(w, "0");
   const stamp =
     `${createdAt.getUTCFullYear()}${p(createdAt.getUTCMonth() + 1)}${p(createdAt.getUTCDate())}` +
     `-${p(createdAt.getUTCHours())}${p(createdAt.getUTCMinutes())}${p(createdAt.getUTCSeconds())}`;
-  return `backup-${stamp}-${randomBytes(16).toString("hex")}.bin`;
+  return `backup-${stamp}-o${counts.orders}-p${counts.products}-${randomBytes(16).toString("hex")}.bin`;
 }
 
 // Mã hóa các bảng (đã tuần tự hóa xong) thành tệp sao lưu.
@@ -328,7 +333,15 @@ export function encryptBackupPayload(tables: BackupTables, migration: string): B
     tag,
     ciphertext,
   ]);
-  return { buffer, header, byteSize: buffer.length, fileName: backupFileName(createdAt) };
+  return {
+    buffer,
+    header,
+    byteSize: buffer.length,
+    fileName: backupFileName(createdAt, {
+      orders: rowCounts.Order ?? 0,
+      products: rowCounts.Product ?? 0,
+    }),
+  };
 }
 
 // Giải mã + xác thực toàn vẹn một tệp sao lưu. Throw khi: sai

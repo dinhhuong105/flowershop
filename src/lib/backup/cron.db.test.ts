@@ -24,11 +24,15 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 
 import { db } from "../db";
 import { createBackup, decryptBackup } from "./index";
-import { pickOldBackupUrls } from "./blob";
+import { selectBackupsToDelete } from "./retention";
 import {
+  BACKUP_COUNTS_CONFIRMED_AT_KEY,
+  BACKUP_HOLD_KEY,
   LAST_AUTO_BACKUP_KEY,
   LAST_ATTEMPT_KEY,
+  confirmBackupCountsDrop,
   dailyJobsHttpStatus,
+  getBackupHold,
   getLastAutoBackupAt,
   getLastBackupAttempt,
   runDailyJobs,
@@ -37,20 +41,25 @@ import {
 let savedBackupKey: string | undefined;
 let savedLastAuto: string | null;
 let savedLastAttempt: string | null;
+let savedHold: string | null;
+let savedConfirmedAt: string | null;
 
 before(async () => {
   savedBackupKey = process.env.BACKUP_ENCRYPTION_KEY;
   process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   savedLastAuto = await getLastAutoBackupAt();
   savedLastAttempt = await db.siteSetting.findUnique({ where: { key: LAST_ATTEMPT_KEY } }).then((r) => r?.value ?? null);
+  savedHold = await db.siteSetting.findUnique({ where: { key: BACKUP_HOLD_KEY } }).then((r) => r?.value ?? null);
+  savedConfirmedAt = await db.siteSetting.findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } }).then((r) => r?.value ?? null);
 });
 
 // Mỗi ca bắt đầu với không có lần thành công gần đây, để dedup
 // (Ngày 28 B6 — bỏ qua sao lưu khi vừa thành công dưới 10 phút)
-// không làm các ca cũ đổi hành vi.
+// không làm các ca cũ đổi hành vi. Đồng thời xóa trạng thái giữ
+// (Ngày 29 A) và mốc xác nhận để mỗi ca xét giữ từ đầu.
 beforeEach(async () => {
   await db.siteSetting.deleteMany({
-    where: { key: { in: [LAST_AUTO_BACKUP_KEY, LAST_ATTEMPT_KEY] } },
+    where: { key: { in: [LAST_AUTO_BACKUP_KEY, LAST_ATTEMPT_KEY, BACKUP_HOLD_KEY, BACKUP_COUNTS_CONFIRMED_AT_KEY] } },
   });
 });
 
@@ -75,15 +84,36 @@ after(async () => {
       create: { key: LAST_ATTEMPT_KEY, value: savedLastAttempt },
     });
   }
+  if (savedHold === null) {
+    await db.siteSetting.deleteMany({ where: { key: BACKUP_HOLD_KEY } });
+  } else {
+    await db.siteSetting.upsert({
+      where: { key: BACKUP_HOLD_KEY },
+      update: { value: savedHold },
+      create: { key: BACKUP_HOLD_KEY, value: savedHold },
+    });
+  }
+  if (savedConfirmedAt === null) {
+    await db.siteSetting.deleteMany({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } });
+  } else {
+    await db.siteSetting.upsert({
+      where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
+      update: { value: savedConfirmedAt },
+      create: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY, value: savedConfirmedAt },
+    });
+  }
   await db.$disconnect();
 });
 
-function mockBlobClient(opts: { failPut?: boolean; failDel?: boolean; existing?: number } = {}) {
+function mockBlobClient(opts: { failPut?: boolean; failDel?: boolean; existing?: number; existingFileName?: (i: number) => string } = {}) {
   const puts: Array<{ pathname: string; body: Buffer }> = [];
   const deleted: string[] = [];
+  // Bản cũ cách nhau 1 PHÚT (không phải 1 giờ) để cả 20 bản chắc
+  // chắn cùng tuần ISO với bản mới — tránh bản tuần xen vào làm
+  // số bản xóa thay đổi theo giờ chạy test.
   const existing = Array.from({ length: opts.existing ?? 0 }, (_, i) => ({
-    url: `https://blob.example/backups/backup-old-${String(i).padStart(2, "0")}.bin`,
-    uploadedAt: new Date(Date.now() - (i + 1) * 60 * 60 * 1000),
+    url: `https://blob.example/backups/${opts.existingFileName ? opts.existingFileName(i) : `backup-old-${String(i).padStart(2, "0")}.bin`}`,
+    uploadedAt: new Date(Date.now() - (i + 1) * 60 * 1000),
   }));
   return {
     puts,
@@ -209,23 +239,19 @@ describe("runDailyJobs — sao lưu tự động (DB + mock Blob)", () => {
   });
 });
 
-describe("giữ 14 bản Blob mới nhất", () => {
-  it("pickOldBackupUrls: ≤14 bản → không xóa; 20 bản → xóa 6 bản cũ nhất", () => {
+describe("giữ bản Blob theo luật Ngày 29 A+B", () => {
+  it("selectBackupsToDelete: ≤14 bản → không xóa; 20 bản cùng tuần → xóa 5, giữ bản tuần", () => {
+    // 20 bản ngày 01–20/12: 14 mới nhất 07–20/12; 6 bản ngoài
+    // (01–06/12) cùng tuần W49 → giữ bản mới nhất tuần (06/12).
     const blobs = Array.from({ length: 20 }, (_, i) => ({
       url: `https://blob.example/backups/b-${String(i).padStart(2, "0")}.bin`,
-      uploadedAt: new Date(Date.now() - i * 60_000),
+      uploadedAt: new Date(Date.UTC(2026, 11, 1 + i, 2)),
     }));
-    const old = pickOldBackupUrls(blobs, 14);
-    assert.equal(old.length, 6);
-    // 6 bản cũ nhất là b-14..b-19 (mới nhất b-00).
-    assert.deepEqual(
-      old.sort(),
-      ["b-14", "b-15", "b-16", "b-17", "b-18", "b-19"].map(
-        (n) => `https://blob.example/backups/${n}.bin`,
-      ),
-    );
-    assert.equal(pickOldBackupUrls(blobs.slice(0, 14), 14).length, 0);
-    assert.equal(pickOldBackupUrls([], 14).length, 0);
+    const d = selectBackupsToDelete(blobs, { newCounts: { orders: 21, products: 21 } });
+    assert.equal(d.toDelete.length, 5);
+    assert.ok(d.toDelete.every((u) => /b-0[0-4]\.bin/.test(u)));
+    assert.equal(selectBackupsToDelete(blobs.slice(0, 14)).toDelete.length, 0);
+    assert.equal(selectBackupsToDelete([]).toDelete.length, 0);
   });
 
   it("runDailyJobs với 20 bản cũ → sau khi tải bản mới, xóa đúng 7 bản cũ nhất (giữ 14)", async () => {
@@ -367,5 +393,82 @@ describe("Ngày 28 B6 — cron gọi trùng không tạo thêm bản", () => {
     assert.equal(second.backup.reason, "recent-success");
     assert.equal(mock.puts.length, 1, "không tải thêm bản nào (không tốn suất trong 14 bản)");
     assert.equal(second.cleanup.status, "ok");
+  });
+});
+
+// Ngày 29 A — tên tệp mang số liệu + giữ bản tốt khi số liệu giảm mạnh.
+describe("Ngày 29 A — tên tệp + giữ bản tốt (DB + mock Blob)", () => {
+  const HEX32 = "c".repeat(32);
+
+  it("createBackup: tên tệp mới backup-<stamp>-o<đơn>-p<sp>-<32 hex>.bin, số khớp DB", async () => {
+    const backup = await createBackup();
+    assert.match(
+      backup.fileName,
+      /^backup-\d{8}-\d{6}-o\d+-p\d+-[0-9a-f]{32}\.bin$/,
+    );
+    const m = /-o(\d+)-p(\d+)-[0-9a-f]{32}\.bin$/.exec(backup.fileName);
+    assert.ok(m, "tên tệp phải có số đơn/SP");
+    const orders = await db.order.count();
+    const products = await db.product.count();
+    assert.equal(Number(m[1]), orders, "số đơn trong tên tệp phải khớp DB lúc tạo");
+    assert.equal(Number(m[2]), products, "số SP trong tên tệp phải khớp DB lúc tạo");
+  });
+
+  it("20 bản tốt o100-p100, bản mới o3-p21 → giữ: không xóa bản nào, ghi trạng thái giữ", async () => {
+    const mock = mockBlobClient({
+      existing: 20,
+      existingFileName: (i) =>
+        `backup-202611${String(20 - i).padStart(2, "0")}-020000-o100-p100-${HEX32}.bin`,
+    });
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(result.backup.status, "ok", "bản mới vẫn tải lên và tính thành công");
+    assert.equal(result.backup.held, true, "số mới giảm mạnh phải báo giữ");
+    assert.equal(result.backup.deletedOldBackups, 0);
+    assert.equal(mock.deleted.length, 0, "đang giữ thì không xóa bản nào");
+    assert.equal(mock.puts.length, 1, "bản mới vẫn phải lên Blob");
+    const hold = await getBackupHold();
+    assert.ok(hold, "phải ghi trạng thái giữ để Tổng quan + trang Sao lưu cảnh báo");
+    assert.equal(hold.baselineOrders, 100);
+    assert.equal(hold.baselineProducts, 100);
+    assert.equal(hold.newOrders, 3);
+    assert.equal(hold.newProducts, 21);
+  });
+
+  it("3 ngày liên tiếp số thấp → không bản tốt nào bị xóa; xác nhận xong thì dọn chạy lại", async () => {
+    const mock = mockBlobClient({
+      existing: 20,
+      existingFileName: (i) =>
+        `backup-202611${String(20 - i).padStart(2, "0")}-020000-o100-p100-${HEX32}.bin`,
+    });
+    const env = { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" };
+    for (let day = 0; day < 3; day++) {
+      // Xóa mốc thành công để dedup (B6) không chặn lần chạy sau.
+      await db.siteSetting.deleteMany({ where: { key: LAST_AUTO_BACKUP_KEY } });
+      const result = await runDailyJobs({ env, blobClient: mock.client as never });
+      assert.equal(result.backup.status, "ok", `ngày ${day + 1}: bản mới vẫn ok`);
+      assert.equal(result.backup.held, true, `ngày ${day + 1}: vẫn giữ`);
+      assert.equal(mock.deleted.length, 0, `ngày ${day + 1}: không xóa bản nào`);
+    }
+    assert.ok(await getBackupHold(), "sau 3 ngày vẫn còn trạng thái giữ");
+    // Admin xác nhận số liệu giảm là đúng → mở khóa.
+    const confirmed = await confirmBackupCountsDrop();
+    assert.equal(confirmed.ok, true, "xác nhận phải thành công khi đang giữ");
+    assert.equal(await getBackupHold(), null, "xác nhận xong thì hết trạng thái giữ");
+    // Lần chạy sau xác nhận: dọn chạy lại (xóa bớt bản cũ).
+    await db.siteSetting.deleteMany({ where: { key: LAST_AUTO_BACKUP_KEY } });
+    const after = await runDailyJobs({ env, blobClient: mock.client as never });
+    assert.equal(after.backup.status, "ok");
+    assert.equal(after.backup.held ?? false, false, "sau xác nhận thì không giữ nữa");
+    assert.ok(mock.deleted.length > 0, "sau xác nhận, việc dọn phải chạy lại");
+  });
+
+  it("không có trạng thái giữ → xác nhận trả lỗi, không ghi mốc xác nhận", async () => {
+    const confirmed = await confirmBackupCountsDrop();
+    assert.equal(confirmed.ok, false);
+    const row = await db.siteSetting.findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } });
+    assert.equal(row, null, "không giữ thì không được ghi mốc xác nhận");
   });
 });

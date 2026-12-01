@@ -115,7 +115,7 @@ describe("encrypt/decrypt round-trip", () => {
       "20261130170000_day26_d_policy_drafts",
     );
     assert.equal(byteSize, buffer.length);
-    assert.match(fileName, /^backup-\d{8}-\d{6}-[0-9a-f]{32}\.bin$/);
+    assert.match(fileName, /^backup-\d{8}-\d{6}-o\d+-p\d+-[0-9a-f]{32}\.bin$/);
     assert.equal(header.formatVersion, BACKUP_FORMAT_VERSION);
     assert.equal(header.migration, "20261130170000_day26_d_policy_drafts");
     assert.match(header.createdAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
@@ -258,7 +258,7 @@ describe("định dạng v2 (Ngày 28 C)", () => {
     assert.equal(buffer[4], 0x02);
     assert.equal(header.formatVersion, "2");
     assert.equal(header.commit, "", "local không có VERCEL_GIT_COMMIT_SHA thì commit trống");
-    assert.match(fileName, /^backup-\d{8}-\d{6}-[0-9a-f]{32}\.bin$/);
+    assert.match(fileName, /^backup-\d{8}-\d{6}-o\d+-p\d+-[0-9a-f]{32}\.bin$/);
     const { header: h2, headerAuthenticated } = decryptBackup(buffer);
     assert.equal(h2.formatVersion, "2");
     assert.equal(headerAuthenticated, true);
