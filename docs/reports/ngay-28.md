@@ -205,6 +205,107 @@ Script riêng `.pi-tmp/pi-probe28.mjs` (đã xóa), log `day28-pi-shots/pi-probe
 
 **Đã đẩy + tag 01/12 ~03:15 (giờ VN):** remote main `aae1faa` (9 commit: 8 của team + §8 của Pi Em; two-dot diff so với local main chỉ còn `ci.yml` local-only), tag **`v1.0-rc4` trên `aae1faa`**. Live-check sau đẩy: smoke **22/22**, go-live **6/6**, security-scan-live **24/24** (log `day28-pi-shots/pi-smoke-live28.log`, `pi-golive-live28.log`, `pi-security-live28.log`). `GET /api/cron/daily` live → **503** (chưa có `CRON_SECRET` — đúng kỳ vọng, code Ngày 28 đã live); `GET /api/health/backup` live → **503** `{"ok":false}` (chưa từng thành công — route mới này chứng tỏ code Ngày 28 đã deploy). Indexing vẫn TẮT (noindex + robots Disallow). **Sao lưu live vẫn CHƯA kiểm** — chờ Henry đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` trên Vercel + redeploy (Phần F).
 
+## §9. Fixup Ngày 28 — lỗi null ở cột Json khi khôi phục (01/12/2026, chạy trên cây cuối `29b4fad`, CHƯA ĐẨY, CHƯA TAG)
+
+Verdict của Claude 01/12 ~08:20 (chat verdict Ngày 28): Ngày 28 **CHƯA ĐÓNG** — còn một lỗi chặn ở đường khôi phục. Kết luận từ đọc mã (chưa tái hiện): `deserializeRow` gán `null` trần cho mọi giá trị null rồi đưa vào `createMany`; các cột `ImportBatch.mappingJson`, `ImportBatch.payload`, `ImportRow.payload` là `Json?`; theo hiểu biết của Claude về Prisma 6, null trần bị từ chối ở các cột này, phải dùng `Prisma.DbNull`/`JsonNull`. App tự tạo ra trạng thái đó (`cleanupStaleImportRowPayloads` đặt `ImportRow.payload = Prisma.DbNull` cho lô cũ hơn 7 ngày). Hậu quả dự kiến: sao lưu báo thành công, `--confirm` lỗi và rollback toàn bộ; dry-run không phát hiện; test khôi phục không nhắc tới ImportBatch/ImportRow.
+
+### §9.1 Kết luận cuối — Claude sai về cơ chế, đúng về lỗi
+
+Sau khi kiểm chứng bằng test đỏ + thí nghiệm cơ chế + diễn tập, kết luận chính xác là:
+
+- **Claude SAI về cơ chế lỗi:** null trần KHÔNG bị từ chối, không lỗi, không rollback. `createMany`/`create` với null trần ở cột `Json?` đều thành công.
+- **Claude ĐÚNG về lỗi (bản chất):** null trần ở cột `Json?` được Prisma ghi thành **JSON null, không phải SQL NULL**. Vòng tròn sao lưu/khôi phục biến SQL NULL thành JSON null một cách lặng lẽ — dữ liệu bị sai ngữ nghĩa mà không báo lỗi nào. Đây là lỗi thật, cần sửa đúng như R2 của Claude (`deserializeRow`: cột `Json` mà null → `Prisma.DbNull`).
+
+Bằng chứng cơ chế (thí nghiệm tối giản `pi-json-mech-check.mts`, log `day28-fixup-shots/pi-json-mech-check.log`, kiểm bằng SQL `IS NULL` trên DB scratch):
+
+| Cách ghi | Kết quả SQL |
+|---|---|
+| `createMany` + null trần | `payload IS NULL` = **false** (JSON null) |
+| `create` + null trần | `payload IS NULL` = **false** (JSON null) |
+| `createMany` + `Prisma.DbNull` | `payload IS NULL` = **true** (SQL NULL) |
+| `create` + `Prisma.JsonNull` | `payload IS NULL` = **false** (JSON null) |
+
+Và một bài học kiểm thử quan trọng: **Prisma client đọc cả SQL NULL lẫn JSON null về đều thành JS `null`** (đã kiểm: đọc `JsonNull`, `DbNull`, bỏ qua field, cả null lồng trong JSON `{a: null}` đều trả về `null` thuần — log `pi-json-read-check.log`). Vì vậy so sánh giá trị đọc về (`=== null`) KHÔNG phân biệt được hai trạng thái; chỉ có `IS NULL` trong SQL mới phân biệt được.
+
+### §9.2 R1 — test đỏ trước, và cái bẫy "xanh giả"
+
+Test mới trong `src/lib/backup/restore.db.test.ts` (describe "Fixup Ngày 28 R1/R2 — Json NULL qua vòng tròn sao lưu/khôi phục", 2 test):
+
+- **R1:** DB nguồn có 1 ImportBatch `mappingJson`/`payload` NULL + 1 ImportRow `payload` NULL, cùng 1 lô có JSON thật và 1 ImportRow `payload = Prisma.JsonNull`; sao lưu rồi khôi phục vào DB trống; kiểm JSON thật còn nguyên, các trường NULL đúng là SQL NULL.
+- **R2 (test canh):** duyệt DMMF — mỗi model trong `EXPORTED_MODELS` (17 bảng) có 1 hàng kiểm: mọi cột nullable → NULL, cột bắt buộc điền dummy theo kiểu, enum lấy từ DMMF, FK giải quyết theo tên quan hệ hoặc quy ước `<Model>Id`; sau khôi phục kiểm từng cột bằng SQL `IS NULL`. Thêm cột nullable mới mà fixture chưa phủ thì test đỏ.
+
+Diễn biến (log `day28-fixup-shots/`):
+
+1. **Lần chạy đầu: XANH GIẢ** (file `R1-false-green.log`, tên cũ `R1-red.log` đã đổi tên cho đúng) — 2/2 pass trên code chưa sửa. Nguyên nhân: assertion lúc đó so sánh giá trị đọc về (`=== null`) và `SELECT "<col>" AS v` rồi so `v === null`; cả hai đều mù trước JSON null vs SQL NULL (xem §9.1). Kết luận "Claude sai" lúc đó là SAI — commit `6f3b271` ghi message đó đã được sửa lại bằng rebase (thành `f7add94`, message trung tính) sau khi sự thật lộ ra.
+2. **Thí nghiệm đọc** (`pi-json-read-check.log`) chứng minh các trạng thái null đều collapse về `null` khi đọc — từ đó suy ra assertion phải dùng `IS NULL`.
+3. **Diễn tập vòng tròn bắt được lỗi thật** (xem §9.4): sau khôi phục, hàng lô cũ `payload IS NULL` = **false** trong khi DB nguồn là true — đây mới là **đỏ thật**.
+4. **Sửa assertion sang `IS NULL` rồi chạy lại trên code chưa sửa → ĐỎ THẬT** (log `R1-red2.log`): fail 2/2, R1 rớt tại `false !== true` ở kiểm `mappingJson IS NULL`.
+5. **Áp dụng R2 rồi chạy lại → XANH THẬT** (log `R1-green.log`): pass 2/2.
+
+Một phát hiện phụ, đã kiểm nhưng KHÔNG sửa: `serializeValue(Prisma.JsonNull)` trả `{}` thay vì `null` (đỏ trong `R1-red-unit.log`). Nhưng đường sao lưu không bao giờ gặp `JsonNull`/`DbNull` — khi đọc từ DB, Prisma luôn trả về `null` thuần (log `pi-json-read-check.log`) — nên nhánh đó không tới được qua backup. Unit test viết cho quirk này đã được revert (file `backup.test.ts` về nguyên trạng, unit vẫn 21/21 ở lần kiểm đó); quirk chỉ ghi nhận ở đây, không đổi `serializeValue`.
+
+### §9.3 R2 — sửa `deserializeRow` + FORMAT.md
+
+`src/lib/backup/restore.ts` (`deserializeRow`): field có `type === "Json"` mà giá trị null → `Prisma.DbNull`; các cột khác null trần vẫn đúng (String?/Int?/DateTime? → SQL NULL). Không đổi `serializeValue`, không đổi định dạng tệp, không thêm migration/dependency.
+
+`src/lib/backup/FORMAT.md`: ghi rõ JSON null và SQL NULL đều đọc về thành `null` thuần nên trong tệp JSONL cả hai đều là `null`; khi khôi phục, `deserializeRow` map null ở cột `Json` thành `Prisma.DbNull` (không đưa null trần — null trần vào `createMany` ở cột `Json?` Prisma ghi thành JSON null, chỉ phân biệt được bằng SQL `IS NULL`); nhờ đó cả hai đều khôi phục thành SQL NULL, không phân biệt được hai trạng thái sau một vòng tròn. Câu chữ trong commit `f7add94` ban đầu nói "deserializeRow đưa null vào createMany, Prisma ghi thành SQL NULL" là SAI với code chưa sửa — đã sửa lại trong commit `29b4fad` cho đúng cơ chế (chỉ đúng sau khi dùng `DbNull`).
+
+**Tệp v1/v2 cũ vẫn khôi phục được, không đổi định dạng:** `serializeValue`/`createBackup` không đổi (diff fixup không chạm `index.ts`, không đổi version định dạng); tệp v1 được test C5 trong `test:db` bao phủ (pass trong battery §9.5); tệp v2 cũ chứa `null` cho các trường Json NULL — byte giống hệt tệp v2 mới — và đường khôi phục mới chỉ đổi cách ghi null (thành SQL NULL đúng). Diễn tập §9.4 dùng backup v2 mới tạo qua cùng writer.
+
+### §9.4 Diễn tập vòng tròn có lô nhập đã dọn payload — PASSED (sau sửa)
+
+Script riêng `.pi-tmp/pi-fixup-rehearsal.mts` (đã xóa trước battery), log `day28-fixup-shots/fixup-rehearsal.log`. DB nguồn scratch `hoa_shop_fixup_rehearsal_src`: lô cũ 8 ngày (2 ImportRow có JSON thật) + lô mới (1 hàng) + 1 danh mục + 1 SP + 1 đơn:
+
+- `cleanupStaleImportRowPayloads()` dọn đúng **2 hàng** lô cũ; kiểm SQL: hàng cũ `payload IS NULL` = true, hàng mới còn nguyên.
+- Backup v2: **2.514 byte**, formatVersion `2`.
+- Khôi phục vào DB đích scratch: **17/17 bảng khớp header**; sau khôi phục hàng lô cũ `payload IS NULL` = true (kiểm bằng SQL), lô mới JSON nguyên vẹn, lô cũ giữ nguyên `mappingJson`/`payload` của nó.
+- Sequence đúng: SP mới id **2**, đơn mới id **2**.
+- **ALL FIXUP REHEARSAL CHECKS PASSED.**
+
+Chú ý: lần chạy diễn tập ĐẦU (trước sửa) **FAIL** đúng ở kiểm `IS NULL` sau khôi phục — đó là bằng chứng đỏ độc lập với test R1/R2. Lần chạy đầu cũng để lại DB scratch; lần chạy sau (sau sửa) đã dọn sạch. Một lỗi script diễn tập (kiểm lô cũ phải NULL trong khi lô cũ vốn có JSON thật — chỉ các HÀNG bị dọn) đã sửa trong script rồi chạy lại. Tệp `fixup-rehearsal-backup.bin` trong `day28-fixup-shots/` mã hóa bằng khóa ngẫu nhiên chỉ sống trong tiến trình diễn tập, đã mất — không giải mã lại được, không dùng làm bằng chứng khôi phục.
+
+### §9.5 Battery đầy đủ — `VERIFY_FULL_EXIT=0` (lần chạy 4, trên cây `29b4fad`)
+
+Log: `~/workspace/day28-fixup-shots/fixup-verify-full.log` (+ `/tmp/verify-*.log`).
+
+| Bước | Kết quả |
+|---|---|
+| typecheck | PASS (7s) |
+| lint | PASS (13s) |
+| unit | **728/728** (38s) |
+| test-db | **277/277** (105s) — tăng từ 275 (Ngày 28) nhờ 2 test fixup R1/R2 |
+| build | PASS (75s) |
+| test-security | **PASS** (36s) — 250/250 |
+| e2e | **160/160** (shop 31, checkout 16, admin 46, totp 13, quality 54; 699s) |
+| test:head (chạy riêng) | **TẤT CẢ ĐẠT** — log `fixup-test-head.log`; lần chạy đầu FAIL 8/8 vì chưa khởi động server (cần server :3000) — đã start standalone rồi chạy lại; `news-detail` SKIP 404 (trang volatile, cần fixture trong DB) như thường. |
+
+Ba lần chạy battery trước đó KHÔNG đạt và đều có nguyên nhân ngoài code fixup (ghi rõ để không nhầm là lỗi code):
+
+1. **Lần 1:** verify.sh PASS hết, e2e chết ngay khi khởi động: `spawn /usr/bin/google-chrome ENOENT` — VM đã bị thay, Chrome mất. Đã cài lại Chrome 158.0.8127.88 từ Google .deb (sau khi gỡ mirror cogentco khỏi `ubuntu.sources`).
+2. **Lần 2:** test-db **272/277, fail 5** — do lần 1 e2e đã seed-shop vào DB app rồi chết trước khi dọn (dư bài "E2E Tin shop" id 26 và dữ liệu e2e khác), làm 5 test đếm số hàng rớt (danh mục P1+P5, header count backup, `--confirm` từ chối, `getHomeData`, `listRelatedNews`). Không phải lỗi fixup. Đã dựng lại DB về đường chuẩn rồi chạy lại.
+3. **Lần 3:** bị giết giữa chừng — **VM bị thay lần nữa** (service restart ~01:43), tiến trình battery chết ở test-db, Postgres + Chrome mất theo. Đã dựng lại toàn bộ hạ tầng (xem §9.7) rồi chạy lại lần 4.
+
+### §9.6 Chưa kiểm được (giữ nguyên trạng thái từ §8.6)
+
+- **Sao lưu live CHƯA kiểm** (Phần F — cần Henry đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` trên Vercel rồi redeploy). Fixup này không ảnh hưởng sao lưu (chỉ đổi đường khôi phục), nên Henry vẫn làm Phần F được ngay.
+- **E3: ảnh Blob của live CHƯA KIỂM** (live chưa có ảnh Blob thật).
+- **`npm audit` CHƯA KIỂM** — không chạy lại trong fixup (proxy chặn endpoint audit, 403 `policy_denied` đã xác nhận 01/12 ~03:09, xem §8.6). Không đổi dependency trong fixup nên trạng thái không đổi.
+
+### §9.7 Sự cố môi trường trong fixup (01/12 ~01:40–02:00)
+
+- VM bị thay giữa chừng (service restart ~01:43): Postgres 16 + Chrome mất. Đã dựng lại: gỡ mirror cogentco khỏi `/etc/apt/sources.list.d/ubuntu.sources`; `apt-get update` của runtime replay (PID 828) kẹt 3:37 không có kết nối mạng, lists trống — đã kill đúng PID 828 (không kill shell replay cha), rồi `apt-get update` của mình xong trong 10s; cài `postgresql-16`, `pg_ctlcluster 16 main start`; `node ~/workspace/rebuild-flower-db.mjs` + `prisma migrate deploy` + `npm run db:seed` + `recreate-test-data.ts` + `reset-allow-indexing-off.ts`; cài lại Chrome 158.0.8127.88. DB về đúng đường chuẩn (21 SP / 3 đơn / 4 danh mục / 4 trang / 28 siteSettings / 5 orderItems / 4 shippingZones, `allowIndexing=false`).
+- Không bao giờ truyền `DATABASE_URL` thật làm `--shadow-database-url` cho `prisma migrate diff`.
+
+### §9.8 Commit fixup (local, CHƯA ĐẨY, CHƯA TAG — Pi Em kiểm độc lập xong mới đẩy/tag v1.0-rc5)
+
+| Commit | Nội dung |
+|---|---|
+| `f7add94` | R1/R2: test vòng tròn Json NULL + FORMAT.md (test canh DMMF mọi cột nullable, kiểm bằng SQL `IS NULL`) |
+| `ae43d9a` | R3: `backup-*.bin` vào `.gitignore` (backup:create ghi tệp vào thư mục hiện tại, repo public; đã kiểm `git check-ignore` trước đó không chặn) |
+| `29b4fad` | R2: `deserializeRow` map null ở cột Json thành `Prisma.DbNull` (null trần thành JSON null, không phải SQL NULL) |
+
+Local main `29b4fad`; remote main vẫn `9e8ff6f`; tag `v1.0-rc4` giữ nguyên trên `aae1faa`. Không thêm migration, không thêm dependency, không đổi luồng đặt hàng. Indexing vẫn TẮT, bank transfer vẫn TẮT. `ci.yml` local-only (không nằm trong các commit fixup).
+
 ## §F. Phần F — CHƯA LÀM (cần Henry)
 
 Henry đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` (Production) trên Vercel, cất khóa vào trình quản lý mật khẩu (mất khóa = mất mọi bản sao lưu), rồi **redeploy**; kiểm `BLOB_READ_WRITE_TOKEN` đã có. Sau lượt cron đầu: trang Sao lưu hiện thời điểm thành công; Blob có tệp trong `backups/`. Henry tải một bản từ admin, khôi phục vào DB local trên máy giữ khóa, đối chiếu số hàng. Không dán khóa, secret, URL Blob vào chat, log hay báo cáo.
@@ -222,6 +323,14 @@ Henry đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` (Production) trên Vercel, 
 | `3d103c5` | C (fixup e2e): assertion phiên bản định dạng 1 → 2 |
 
 Local main `3d103c5`; remote main vẫn `803391b` (v1.0-rc3). Tag đích `v1.0-rc4` là việc của Pi Em sau kiểm độc lập.
+
+Fixup Ngày 28 (01/12, xem §9 — local main `29b4fad`, remote main `9e8ff6f`, tag `v1.0-rc4` giữ nguyên trên `aae1faa`, CHƯA ĐẨY, CHƯA TAG):
+
+| Commit | Nội dung |
+|---|---|
+| `f7add94` | R1/R2: test vòng tròn Json NULL + FORMAT.md (test canh DMMF mọi cột nullable, kiểm bằng SQL `IS NULL`) |
+| `ae43d9a` | R3: `backup-*.bin` vào `.gitignore` |
+| `29b4fad` | R2: `deserializeRow` map null ở cột Json thành `Prisma.DbNull` |
 
 ## Sự cố môi trường trong ngày
 
@@ -241,3 +350,4 @@ Local main `3d103c5`; remote main vẫn `803391b` (v1.0-rc3). Tag đích `v1.0-r
 
 - `~/workspace/day28-shots/`: `verify-full.log`, `e2e.log`, `e2e-admin-rerun.log`, `A-*.log`, `B-*.log`, `B4-*.log`, `B5-*.log`, `C-*.log`, `C5-*.log`, `D-*.log`, `D5-*.log`, `E-*.log`, `rehearsal-d5.log`, `A6-rehearsal.log`, `route-check.log`, `dedup-route.log`, `probe28.log`, `probe28-dashboard.png`, `test-head.log`, `final-typecheck.log`, `final-lint.log`, `final-unit.log`, `final-testdb.log`, `final-build.log`, `final-security.log` (1 FAIL giả do log bị xóa), `final-security2.log` (PASS), `npm-audit.log`, `chrome-install.log`, `chrome-install2.log`, `apt-vm2.log`, `rebuild-vm2.log`, `migrate-vm2.log`, `seed-vm2.log`, `recreate-vm2.log`, `reset-index-vm2.log`, `standalone-*.log`.
 - Scratch trong repo (`~/workspace/hoa-tuoi-demo/.pi-tmp/`) đã xóa sau khi kiểm xong; server standalone đã dừng; cổng 3000 trống.
+- Fixup Ngày 28 (`~/workspace/day28-fixup-shots/`): `R1-false-green.log` (lần chạy đầu xanh giả — assertion so giá trị, mù JSON null), `R1-red2.log` (đỏ thật 0/2 sau khi sửa assertion sang `IS NULL`), `R1-green.log` (xanh thật 2/2 sau sửa), `R1-red-unit.log`/`R1-green-unit.log` (quirk `serializeValue(JsonNull)` → `{}`, đã revert test), `pi-json-null-check.log`, `pi-json-read-check.log` (đọc collapse mọi trạng thái null về JS `null`), `pi-json-mech-check.log` (null trần → JSON null, `DbNull` → SQL NULL), `fixup-rehearsal.log` (diễn tập PASSED sau sửa; lần đầu FAIL ở kiểm `IS NULL`), `fixup-verify-full.log` (battery lần 4 `VERIFY_FULL_EXIT=0`), `fixup-test-head.log` (TẤT CẢ ĐẠT), `fixup-standalone.log`, `rebuild-fixup2.log`/`rebuild-fixup3.log`, `migrate-fixup2.log`, `seed-fixup2.log`, `recreate-fixup2.log`, `reset-index-fixup2.log`, `apt-fixup.log`/`apt-fixup2.log`, `pg-install-fixup.log`, `chrome-install-fixup.log`/`chrome-install-fixup2.log`, `fixup-rehearsal-backup.bin` (khóa đã mất, không giải mã lại được).
