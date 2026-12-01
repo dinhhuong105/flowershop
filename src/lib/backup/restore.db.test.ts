@@ -758,28 +758,41 @@ describe("Fixup Ngày 28 R1/R2 — Json NULL qua vòng tròn sao lưu/khôi ph�
 
   it("R1: khôi phục lô nhập có payload NULL không lỗi, JSON thật còn nguyên", async () => {
     target = await createFixupDb(FIXUP_TARGET_DB);
-    // Chưa sửa thì createMany ImportBatch ném lỗi Prisma vì null
-    // trần ở cột Json? → restoreBackup throw, rollback toàn bộ.
+    // Chưa sửa thì createMany ImportBatch ghi JSON null thay vì SQL
+    // NULL (plain null → JSON null, không lỗi, không rollback — sai
+    // khác với dự đoán ban đầu của Claude nhưng vẫn là lỗi: SQL NULL
+    // bị biến thành JSON null lặng lẽ). Kiểm bằng SQL IS NULL vì
+    // Prisma client đọc cả hai về đều thành JS null, không phân biệt.
     const result = await restoreBackup(target, fixupBuffer, {
       dryRun: false,
       clearMigrationRows: true,
     });
     assert.equal(result.dryRun, false);
     assert.deepEqual(result.verifiedCounts, { ...result.header.rowCounts });
-    const restoredNull = await target.importBatch.findUniqueOrThrow({ where: { id: batchNullId } });
-    assert.equal(restoredNull.mappingJson, null);
-    assert.equal(restoredNull.payload, null);
+    const isNull = async (table: string, pkCol: string, pk: number, col: string) => {
+      const rows = (await target!.$queryRawUnsafe(
+        `SELECT "${col}" IS NULL AS is_null FROM "${table}" WHERE "${pkCol}" = $1`,
+        pk,
+      )) as { is_null: boolean }[];
+      assert.equal(rows.length, 1, `${table}.${col}: không tìm thấy hàng`);
+      return rows[0].is_null;
+    };
+    assert.equal(await isNull("import_batches", "id", batchNullId, "mappingJson"), true);
+    assert.equal(await isNull("import_batches", "id", batchNullId, "payload"), true);
     const restoredJson = await target.importBatch.findUniqueOrThrow({ where: { id: batchJsonId } });
     assert.deepEqual(restoredJson.mappingJson, { a: 1 });
     assert.deepEqual(restoredJson.payload, { rows: 2 });
     const rowJson = await target.importRow.findFirstOrThrow({ where: { externalId: "guard-json" } });
     assert.deepEqual(rowJson.payload, { x: "y" });
     // JSON null trong DB nguồn cũng khôi phục thành SQL NULL
-    // (xem FORMAT.md — serializeValue map JsonNull → null).
+    // (xem FORMAT.md — khi đọc từ DB, Prisma trả JSON null về thành
+    // null thuần nên tệp chứa null, rồi DbNull ghi thành SQL NULL).
     const rowJsonNull = await target.importRow.findFirstOrThrow({
       where: { externalId: "guard-json-null" },
     });
     assert.equal(rowJsonNull.payload, null);
+    const rowJsonNullId = rowJsonNull.id;
+    assert.equal(await isNull("import_rows", "id", rowJsonNullId, "payload"), true);
     await target.$disconnect();
     target = null;
   });
@@ -799,12 +812,16 @@ describe("Fixup Ngày 28 R1/R2 — Json NULL qua vòng tròn sao lưu/khôi ph�
       for (const f of m.fields) {
         if ((f.kind !== "scalar" && f.kind !== "enum") || f.isList || f.isRequired) continue;
         const col = f.dbName ?? f.name;
+        // Kiểm bằng IS NULL, KHÔNG so sánh giá trị đọc về: Prisma
+        // trả JSON null về thành JS null giống hệt SQL NULL nên so
+        // sánh giá trị không phân biệt được (bài học fixup: lần
+        // kiểm đầu so giá trị đã cho xanh giả).
         const rows = await target.$queryRawUnsafe(
-          `SELECT "${col}" AS v FROM "${table}" WHERE "${pkDb}" = $1`,
+          `SELECT "${col}" IS NULL AS is_null FROM "${table}" WHERE "${pkDb}" = $1`,
           pk,
-        ) as { v: unknown }[];
+        ) as { is_null: boolean }[];
         assert.equal(rows.length, 1, `${model}.${f.name}: không tìm thấy hàng kiểm`);
-        assert.equal(rows[0].v, null, `${model}.${f.name} sau khôi phục phải là SQL NULL`);
+        assert.equal(rows[0].is_null, true, `${model}.${f.name} sau khôi phục phải là SQL NULL`);
       }
     }
     await target.$disconnect();

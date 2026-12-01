@@ -55,6 +55,17 @@ export function deserializeRow(
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(row)) {
     if (value === null || value === undefined) {
+      // Fixup Ngày 28 R2: null trần đưa vào createMany ở cột Json?
+      // Prisma ghi thành JSON null, KHÔNG phải SQL NULL (kiểm bằng
+      // SQL IS NULL mới thấy — Prisma client đọc cả hai về đều thành
+      // JS null). Cột Json? mà null thì phải dùng Prisma.DbNull để
+      // giữ đúng SQL NULL (vd ImportRow.payload đã dọn). Các cột
+      // khác null trần vẫn đúng (String?/Int?/DateTime? → SQL NULL).
+      const field = fields.get(key);
+      if (field?.type === "Json") {
+        out[key] = Prisma.DbNull;
+        continue;
+      }
       out[key] = null;
       continue;
     }

@@ -65,13 +65,16 @@ Bytes → base64, null giữ nguyên, Json/mảng/object đệ quy.
 DB, Prisma trả về `null` thuần cho cả hai trạng thái — cột `Json?`
 chứa JSON null lẫn cột `Json?` là SQL NULL (vd `ImportRow.payload`
 đã dọn bởi `cleanupStaleImportRowPayloads`) — nên trong tệp JSONL cả
-hai đều là `null`, và khi khôi phục `deserializeRow` đưa `null` vào
-`createMany`, Prisma ghi thành SQL NULL. Nói cách khác: JSON null và
-SQL NULL đều khôi phục thành SQL NULL; không phân biệt được hai trạng
-thái sau một vòng tròn sao lưu/khôi phục (test canh R1/R2 trong
-`restore.db.test.ts` kiểm điều này). `Prisma.DbNull`/`JsonNull` không
-xuất hiện trong dữ liệu đọc từ DB nên `serializeValue` không cần
-xử lý riêng hai giá trị này.
+hai đều là `null`. Khi khôi phục, `deserializeRow` map `null` ở cột
+`Json` thành `Prisma.DbNull` (không đưa null trần: null trần vào
+`createMany` ở cột `Json?` Prisma ghi thành JSON null, không phải SQL
+NULL — chỉ phân biệt được bằng SQL `IS NULL`, vì Prisma client đọc cả
+hai về đều thành JS `null`). Nhờ đó JSON null và SQL NULL đều khôi
+phục thành SQL NULL; không phân biệt được hai trạng thái sau một vòng
+tròn sao lưu/khôi phục (test canh R1/R2 trong `restore.db.test.ts`
+kiểm điều này bằng `IS NULL`). `Prisma.DbNull`/`JsonNull` không xuất
+hiện trong dữ liệu đọc từ DB nên `serializeValue` không cần xử lý
+riêng hai giá trị này.
 
 ## Khóa
 
