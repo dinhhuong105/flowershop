@@ -33,7 +33,7 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
   );
 }
 
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { db } from "../db";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -539,5 +539,275 @@ describe("Ngày 28 A5 — khôi phục chèn theo lô 500 hàng", () => {
     assert.equal(productCreateManyCalls, 3, "1.200 hàng phải chèn thành 3 lô 500");
     // Ngắt kết nối để after() drop được DB phụ này.
     await client.$disconnect();
+  });
+});
+
+// ---------- Fixup Ngày 28 (verdict Claude 01/12 ~08:20) ----------
+// Lỗi chặn: deserializeRow gán null trần cho mọi giá trị null rồi
+// đưa vào createMany. Prisma 6 từ chối null trần ở cột Json?
+// (ImportBatch.mappingJson/payload, ImportRow.payload) — phải dùng
+// Prisma.DbNull. App tự tạo trạng thái đó: cleanupStaleImportRowPayloads
+// đặt payload = DbNull cho lô cũ hơn 7 ngày. Sao lưu vẫn báo thành
+// công, nhưng --confirm lỗi + rollback toàn bộ; dry-run không phát
+// hiện vì không chèn gì.
+// R1: test đỏ trước — DB nguồn có lô nhập payload NULL + lô JSON thật.
+const FIXUP_SOURCE_DB = "hoa_shop_fixup_source";
+const FIXUP_TARGET_DB = "hoa_shop_fixup_target";
+
+function fixupDbUrl(name: string): string {
+  const url = new URL((process.env.DATABASE_URL ?? "").trim());
+  url.pathname = `/${name}`;
+  return url.toString();
+}
+
+async function dropFixupDb(name: string): Promise<void> {
+  const maintenance = new URL((process.env.DATABASE_URL ?? "").trim());
+  maintenance.pathname = "/postgres";
+  const admin = new PrismaClient({ datasources: { db: { url: maintenance.toString() } } });
+  try {
+    await admin.$executeRawUnsafe(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${name}' AND pid <> pg_backend_pid()`,
+    );
+    await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${name}"`);
+  } finally {
+    await admin.$disconnect();
+  }
+}
+
+async function createFixupDb(name: string): Promise<PrismaClient> {
+  await dropFixupDb(name);
+  const maintenance = new URL((process.env.DATABASE_URL ?? "").trim());
+  maintenance.pathname = "/postgres";
+  const admin = new PrismaClient({ datasources: { db: { url: maintenance.toString() } } });
+  try {
+    await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
+  } finally {
+    await admin.$disconnect();
+  }
+  const migrated = spawnSync("node_modules/.bin/prisma", ["migrate", "deploy"], {
+    cwd: process.cwd(),
+    env: { ...process.env, DATABASE_URL: fixupDbUrl(name) },
+    encoding: "utf8",
+  });
+  assert.equal(
+    migrated.status,
+    0,
+    `migrate deploy trên DB ${name} thất bại: ${migrated.stdout}\n${migrated.stderr}`,
+  );
+  return new PrismaClient({ datasources: { db: { url: fixupDbUrl(name) } } });
+}
+
+// DMMF để dựng hàng kiểm: mọi cột nullable đều NULL, cột bắt buộc
+// điền dummy theo kiểu. Thêm cột mới mà builder chưa biết cách điền
+// (kiểu lạ, FK lạ) thì throw → test đỏ đúng chỗ.
+const FIXUP_DMMF_MODELS = new Map(
+  Prisma.dmmf.datamodel.models.map((m) => [m.name, m]),
+);
+const FIXUP_DMMF_ENUMS = new Map(
+  Prisma.dmmf.datamodel.enums.map((e) => [e.name, e.values.map((v) => v.name)]),
+);
+
+function fixupFkTarget(model: string, field: { name: string; relationName?: string }): string | null {
+  const m = FIXUP_DMMF_MODELS.get(model);
+  const rel = m?.fields.find((x) => x.kind === "object" && x.relationName === field.relationName);
+  if (rel) return rel.type;
+  if (field.name.endsWith("Id")) {
+    const base = field.name.slice(0, -2);
+    const guess = base.charAt(0).toUpperCase() + base.slice(1);
+    if (FIXUP_DMMF_MODELS.has(guess)) return guess;
+  }
+  return null;
+}
+
+function buildGuardRow(
+  model: string,
+  ids: Map<string, string | number>,
+): Record<string, unknown> {
+  const m = FIXUP_DMMF_MODELS.get(model);
+  if (!m) throw new Error(`không có model ${model} trong DMMF`);
+  const row: Record<string, unknown> = {};
+  for (const f of m.fields) {
+    // DMMF: cột enum có kind "enum" (không phải "scalar") — vẫn là
+    // cột dữ liệu, phải điền dummy / NULL như cột scalar.
+    if (f.kind !== "scalar" && f.kind !== "enum") continue;
+    if (f.isList) continue; // mọi cột list đều có @default → để DB tự điền
+    if (f.isId && f.hasDefaultValue) continue; // autoincrement/cuid/@default(1)
+    if (f.isUpdatedAt) continue;
+    if (!f.isRequired) {
+      row[f.name] = null; // cột nullable → NULL (điểm kiểm của test canh)
+      continue;
+    }
+    if (f.hasDefaultValue) continue; // để default lo
+    // FK: DMMF không gắn relationName lên cột scalar ở mọi trường
+    // hợp (vd CartItem.cartId) nên nhận diện cả theo tên: <Model>Id.
+    const nameTarget = f.name.endsWith("Id")
+      ? f.name.slice(0, -2).charAt(0).toUpperCase() + f.name.slice(1, -2)
+      : null;
+    const fkTarget =
+      (f.relationName ? fixupFkTarget(model, f) : null) ??
+      (nameTarget && FIXUP_DMMF_MODELS.has(nameTarget) ? nameTarget : null);
+    if (fkTarget) {
+      const id = ids.get(fkTarget);
+      if (id === undefined) throw new Error(`không có id đích cho FK ${model}.${f.name}`);
+      row[f.name] = id;
+      continue;
+    }
+    switch (f.type) {
+      case "String":
+        row[f.name] = `guard-${model}-${f.name}`;
+        break;
+      case "Int":
+        row[f.name] = 1;
+        break;
+      case "Float":
+        row[f.name] = 1.5;
+        break;
+      case "Boolean":
+        row[f.name] = false;
+        break;
+      case "DateTime":
+        row[f.name] = new Date("2026-01-01T00:00:00.000Z");
+        break;
+      case "Decimal":
+        row[f.name] = new Prisma.Decimal("0");
+        break;
+      case "BigInt":
+        row[f.name] = BigInt(0);
+        break;
+      case "Bytes":
+        row[f.name] = Buffer.alloc(0);
+        break;
+      case "Json":
+        row[f.name] = { guard: true };
+        break;
+      default: {
+        const vals = FIXUP_DMMF_ENUMS.get(f.type);
+        if (!vals || vals.length === 0) {
+          throw new Error(`không điền được ${model}.${f.name} (kiểu ${f.type})`);
+        }
+        row[f.name] = vals[0];
+      }
+    }
+  }
+  return row;
+}
+
+function guardPkField(model: string): string {
+  const m = FIXUP_DMMF_MODELS.get(model);
+  const idField = m?.fields.find((f) => f.isId);
+  if (!idField) throw new Error(`không có PK cho ${model}`);
+  return idField.name;
+}
+
+describe("Fixup Ngày 28 R1/R2 — Json NULL qua vòng tròn sao lưu/khôi phục", () => {
+  let source: PrismaClient | null = null;
+  let target: PrismaClient | null = null;
+  let fixupBuffer: Buffer;
+  // PK các hàng kiểm trong DB nguồn (khôi phục giữ nguyên ID).
+  const guardPks = new Map<string, string | number>();
+  let batchNullId = 0;
+  let batchJsonId = 0;
+
+  before(async () => {
+    source = await createFixupDb(FIXUP_SOURCE_DB);
+    const delegates = source as unknown as Record<
+      string,
+      { create: (args: { data: Record<string, unknown> }) => Promise<Record<string, unknown>> }
+    >;
+    const ids = new Map<string, string | number>();
+    // Một hàng kiểm cho MỌI bảng (mọi cột nullable = NULL), theo
+    // đúng thứ tự khóa ngoại của EXPORTED_MODELS.
+    for (const model of EXPORTED_MODELS) {
+      const delegate = model.charAt(0).toLowerCase() + model.slice(1);
+      const row = buildGuardRow(model, ids);
+      const created = await delegates[delegate].create({ data: row });
+      const pkField = guardPkField(model);
+      const pk = created[pkField] as string | number;
+      ids.set(model, pk);
+      guardPks.set(model, pk);
+    }
+    // R1: lô nhập payload NULL (hàng kiểm ImportBatch đã NULL) +
+    // 1 lô có JSON thật + 1 hàng payload JSON null (JsonNull).
+    batchNullId = ids.get("ImportBatch") as number;
+    const batchJson = await source.importBatch.create({
+      data: {
+        sourceName: "guard-batch-json",
+        kind: "file",
+        createdBy: "guard",
+        mappingJson: { a: 1 },
+        payload: { rows: 2 },
+      },
+    });
+    batchJsonId = batchJson.id;
+    await source.importRow.create({
+      data: { batchId: batchJsonId, rowIndex: 1, externalId: "guard-json", payload: { x: "y" } },
+    });
+    await source.importRow.create({
+      data: { batchId: batchJsonId, rowIndex: 2, externalId: "guard-json-null", payload: Prisma.JsonNull },
+    });
+    const created = await createBackup(source);
+    fixupBuffer = created.buffer;
+  });
+
+  after(async () => {
+    if (source) await source.$disconnect();
+    if (target) await target.$disconnect();
+    await dropFixupDb(FIXUP_SOURCE_DB);
+    await dropFixupDb(FIXUP_TARGET_DB);
+  });
+
+  it("R1: khôi phục lô nhập có payload NULL không lỗi, JSON thật còn nguyên", async () => {
+    target = await createFixupDb(FIXUP_TARGET_DB);
+    // Chưa sửa thì createMany ImportBatch ném lỗi Prisma vì null
+    // trần ở cột Json? → restoreBackup throw, rollback toàn bộ.
+    const result = await restoreBackup(target, fixupBuffer, {
+      dryRun: false,
+      clearMigrationRows: true,
+    });
+    assert.equal(result.dryRun, false);
+    assert.deepEqual(result.verifiedCounts, { ...result.header.rowCounts });
+    const restoredNull = await target.importBatch.findUniqueOrThrow({ where: { id: batchNullId } });
+    assert.equal(restoredNull.mappingJson, null);
+    assert.equal(restoredNull.payload, null);
+    const restoredJson = await target.importBatch.findUniqueOrThrow({ where: { id: batchJsonId } });
+    assert.deepEqual(restoredJson.mappingJson, { a: 1 });
+    assert.deepEqual(restoredJson.payload, { rows: 2 });
+    const rowJson = await target.importRow.findFirstOrThrow({ where: { externalId: "guard-json" } });
+    assert.deepEqual(rowJson.payload, { x: "y" });
+    // JSON null trong DB nguồn cũng khôi phục thành SQL NULL
+    // (xem FORMAT.md — serializeValue map JsonNull → null).
+    const rowJsonNull = await target.importRow.findFirstOrThrow({
+      where: { externalId: "guard-json-null" },
+    });
+    assert.equal(rowJsonNull.payload, null);
+    await target.$disconnect();
+    target = null;
+  });
+
+  it("R2 canh: mọi cột nullable của mọi bảng trong EXPORTED_MODELS đều NULL sau khôi phục (kiểm bằng SQL IS NULL)", async () => {
+    // Dùng lại DB đích ở test trước nếu còn, không thì khôi phục lại.
+    if (!target) {
+      target = await createFixupDb(FIXUP_TARGET_DB);
+      await restoreBackup(target, fixupBuffer, { dryRun: false, clearMigrationRows: true });
+    }
+    for (const model of EXPORTED_MODELS) {
+      const m = FIXUP_DMMF_MODELS.get(model)!;
+      const table = m.dbName ?? model;
+      const pkField = guardPkField(model);
+      const pkDb = m.fields.find((f) => f.name === pkField)?.dbName ?? pkField;
+      const pk = guardPks.get(model)!;
+      for (const f of m.fields) {
+        if ((f.kind !== "scalar" && f.kind !== "enum") || f.isList || f.isRequired) continue;
+        const col = f.dbName ?? f.name;
+        const rows = await target.$queryRawUnsafe(
+          `SELECT "${col}" AS v FROM "${table}" WHERE "${pkDb}" = $1`,
+          pk,
+        ) as { v: unknown }[];
+        assert.equal(rows.length, 1, `${model}.${f.name}: không tìm thấy hàng kiểm`);
+        assert.equal(rows[0].v, null, `${model}.${f.name} sau khôi phục phải là SQL NULL`);
+      }
+    }
+    await target.$disconnect();
+    target = null;
   });
 });

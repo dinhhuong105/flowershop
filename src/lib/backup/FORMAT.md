@@ -61,6 +61,18 @@ bảng theo khóa chính tăng dần:
 Tuần tự hóa giá trị: Date → ISO, Decimal → string, BigInt → string,
 Bytes → base64, null giữ nguyên, Json/mảng/object đệ quy.
 
+**JSON null và SQL NULL (Fixup Ngày 28, đã kiểm chứng):** khi đọc từ
+DB, Prisma trả về `null` thuần cho cả hai trạng thái — cột `Json?`
+chứa JSON null lẫn cột `Json?` là SQL NULL (vd `ImportRow.payload`
+đã dọn bởi `cleanupStaleImportRowPayloads`) — nên trong tệp JSONL cả
+hai đều là `null`, và khi khôi phục `deserializeRow` đưa `null` vào
+`createMany`, Prisma ghi thành SQL NULL. Nói cách khác: JSON null và
+SQL NULL đều khôi phục thành SQL NULL; không phân biệt được hai trạng
+thái sau một vòng tròn sao lưu/khôi phục (test canh R1/R2 trong
+`restore.db.test.ts` kiểm điều này). `Prisma.DbNull`/`JsonNull` không
+xuất hiện trong dữ liệu đọc từ DB nên `serializeValue` không cần
+xử lý riêng hai giá trị này.
+
 ## Khóa
 
 `BACKUP_ENCRYPTION_KEY`: base64, đúng 32 byte, PHẢI KHÁC
