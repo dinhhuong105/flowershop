@@ -353,7 +353,11 @@ Log: `~/workspace/day28-fixup-pi-shots/pi-verify-full-fixup.log` (chạy trên c
 
 Ghi chú trung thực: log `/tmp/verify-*.log` của lần chạy battery bị mất khi VM thay (tmpfs) nên số đếm unit/test-db không trích lại được từ log battery — đã chạy lại riêng hai bước đó trên cùng cây `94a9bcf` (exit 0 cả hai) để có số liệu. Lần chạy test:head đầu FAIL 6/6 với HTTP 500 — do Postgres chưa chạy sau khi VM thay (server trả lỗi `Can't reach database server at localhost:5432`), không phải lỗi code; sau khi dựng lại hạ tầng (gỡ mirror cogentco, kill đúng PID 811 apt-get update kẹt của replay, cài lại postgresql-16, `pg_ctlcluster 16 main start`, rebuild DB + migrate + seed + recreate-test-data + reset `allowIndexing=false`, cài lại Chrome 158.0.8127.88) và khởi động lại server, chạy lại thì TẤT CẢ ĐẠT. Battery chạy trên cây `94a9bcf`; commit §10 này chỉ thêm nội dung báo cáo, code không đổi so với cây đã kiểm.
 
-§10.5 (đẩy remote + tag v1.0-rc5 + live-check) sẽ bổ sung sau khi đẩy/tag xong.
+### §10.5 Đẩy remote + tag v1.0-rc5 + live-check — ĐÃ XONG (01/12 ~13:2x)
+
+- Đẩy theo đúng quy tắc branch+cherry-pick: branch `push-fixup-rc5` từ remote main `9e8ff6f`, cherry-pick 5 commit local (`f7add94`, `ae43d9a`, `29b4fad`, `94a9bcf`, `d20b4a7`) → `1810b2d`; two-dot diff branch-vs-local-main = **chỉ `.github/workflows/ci.yml`** (không đẩy ci.yml — token không có quyền workflow); push `push-fixup-rc5:main` OK; **remote main = `1810b2d`**; branch đã xóa, askpass #174 đã xóa. Ghi chú: lịch sử local main và remote main là hai dòng song song (cherry-pick cùng cây, khác hash) — đã xác minh `git diff 9e8ff6f 04c9376` chỉ có ci.yml trước khi cherry-pick.
+- **Tag `v1.0-rc5` trên `1810b2d`, đã đẩy** (ls-remote xác nhận cả main và tag cùng trỏ `1810b2d`). Tag `v1.0-rc4` giữ nguyên trên `aae1faa`, không đụng tới.
+- Live-check trên https://flowershop-steel.vercel.app/ (sau khi Vercel deploy bản mới): **smoke 22/22, go-live 6/6, security-scan-live 24/24** (log `pi-smoke-live-fixup.log`, `pi-golive-live-fixup.log`, `pi-security-live-fixup.log`). `GET /api/cron/daily` live → 503, `GET /api/health/backup` live → `{"ok":false}` — vẫn chưa có env, Part F vẫn chờ Henry. Indexing vẫn OFF (robots.txt Disallow: /).
 
 ## §F. Phần F — CHƯA LÀM (cần Henry)
 
