@@ -29,6 +29,43 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BASE_DIR = join(ROOT, "docs/baselines/head");
+// Ngày 29 F: thư mục ghi lại bằng chứng khi test:head rớt — HTML
+// đầy đủ của trang rớt + đuôi log server. Không commit (xem
+// .gitignore); để lần flake sau chẩn đoán được thay vì chỉ thấy
+// diff dòng `-`.
+const FAILURES_DIR = join(BASE_DIR, "failures");
+const SERVER_LOG = join(ROOT, ".next/standalone-server.log");
+const SERVER_LOG_TAIL_LINES = 100;
+
+function stamp(): string {
+  return new Date().toISOString().replace(/[:.]/g, "-");
+}
+
+// Ghi HTML đầy đủ + đuôi log server lúc rớt. Không bao giờ ném lỗi
+// (ghi bằng chứng lỗi không được làm hỏng lần chạy kiểm).
+function captureFailure(pageName: string, html: string, note: string): void {
+  try {
+    mkdirSync(FAILURES_DIR, { recursive: true });
+    const s = stamp();
+    writeFileSync(join(FAILURES_DIR, `${pageName}-${s}.html`), html);
+    let logTail = "(không có file log server .next/standalone-server.log)";
+    try {
+      if (existsSync(SERVER_LOG)) {
+        const lines = readFileSync(SERVER_LOG, "utf8").split("\n");
+        logTail = lines.slice(-SERVER_LOG_TAIL_LINES).join("\n");
+      }
+    } catch {
+      logTail = "(không đọc được file log server)";
+    }
+    writeFileSync(
+      join(FAILURES_DIR, `${pageName}-${s}.server-log.txt`),
+      `Trang: ${pageName}\nThời điểm: ${new Date().toISOString()}\nGhi chú: ${note}\n--- đuôi ${SERVER_LOG_TAIL_LINES} dòng log server ---\n${logTail}\n`,
+    );
+    console.log(`    (đã ghi HTML + log server vào docs/baselines/head/failures/${pageName}-${s}.*)`);
+  } catch (error) {
+    console.log(`    (không ghi được bằng chứng rớt: ${error instanceof Error ? error.message : error})`);
+  }
+}
 
 type BaselinePage = {
   name: string;
@@ -114,6 +151,7 @@ async function main(): Promise<number> {
       html = await res.text();
     } catch (error) {
       console.log(`FAIL ${page.name} (${page.path}): không fetch được — ${error instanceof Error ? error.message : error}`);
+      captureFailure(page.name, "", `không fetch được: ${error instanceof Error ? error.message : error}`);
       failures += 1;
       continue;
     }
@@ -150,12 +188,14 @@ async function main(): Promise<number> {
         continue;
       }
       console.log(`FAIL ${page.name} (${page.path}): HTTP ${status}, muốn 200.`);
+      captureFailure(page.name, html, `HTTP ${status}, muốn 200`);
       failures += 1;
       continue;
     }
     const head = extractHead(html);
     if (head === null) {
       console.log(`FAIL ${page.name} (${page.path}): HTTP 200 nhưng không có <head>.`);
+      captureFailure(page.name, html, "HTTP 200 nhưng không có <head>");
       failures += 1;
       continue;
     }
@@ -165,6 +205,7 @@ async function main(): Promise<number> {
     } else {
       console.log(`FAIL ${page.name} (${page.path}): <head> khác đường chuẩn:`);
       for (const line of diffLines(baseline, live).slice(0, 20)) console.log(`    ${line}`);
+      captureFailure(page.name, html, "<head> khác đường chuẩn");
       failures += 1;
     }
   }

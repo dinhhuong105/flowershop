@@ -54,3 +54,6 @@ backup-images/
 # tệp backup-*.bin vào thư mục hiện tại; repo public nên không được
 # để git nhận nhầm tệp chứa dữ liệu khách đã mã hóa.
 backup-*.bin
+
+# Bằng chứng khi test:head rớt (Ngày 29 F) — HTML đầy đủ + log server, không commit.
+docs/baselines/head/failures/
