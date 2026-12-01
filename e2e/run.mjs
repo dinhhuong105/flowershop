@@ -164,7 +164,16 @@ async function main() {
       log(`e2e: baseline sau chạy: ${r.out}`);
       const m = /\{[^}]*\}/.exec(r.out);
       const b = JSON.parse(m[0]);
-      baselineOk = b.products === 21 && b.orders === 3 && b.categories === 4 && b.allowIndexing === "false";
+      // Ngày 32 B: baseline SAI nếu còn khóa trạng thái giữ sao lưu
+      // (backup.hold / backup.countsConfirmedAt) — ca confirm-counts
+      // gieo trạng thái giữ, phải dọn hết thì DB mới sạch.
+      baselineOk =
+        b.products === 21 &&
+        b.orders === 3 &&
+        b.categories === 4 &&
+        b.allowIndexing === "false" &&
+        b.backupHold === false &&
+        b.backupCountsConfirmedAt === false;
       log(`e2e: DB về đường chuẩn (21 SP / 3 đơn / 4 danh mục, allowIndexing=false): ${baselineOk ? "ĐÚNG" : "SAI"}`);
     } catch (err) {
       log(`e2e: kiểm baseline lỗi: ${err}`);

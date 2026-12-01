@@ -28,7 +28,23 @@ async function baseline() {
     db.category.count(),
   ]);
   const allow = await db.siteSetting.findUnique({ where: { key: "seo.allowIndexing" } });
-  console.log(JSON.stringify({ products, orders, categories, allowIndexing: allow?.value ?? null }));
+  // Ngày 32 B: trạng thái giữ sao lưu còn sót cũng làm baseline SAI —
+  // ca confirm-counts gieo backup.hold (và ca 200 ghi mốc xác nhận),
+  // nên hai khóa này phải về false thì DB mới coi là sạch.
+  const hold = await db.siteSetting.findUnique({ where: { key: BACKUP_HOLD_KEY } });
+  const confirmed = await db.siteSetting.findUnique({
+    where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
+  });
+  console.log(
+    JSON.stringify({
+      products,
+      orders,
+      categories,
+      allowIndexing: allow?.value ?? null,
+      backupHold: hold !== null,
+      backupCountsConfirmedAt: confirmed !== null,
+    }),
+  );
 }
 
 async function cleanup() {
@@ -55,6 +71,13 @@ async function cleanup() {
   // xác minh 2FA cũng dọn cùng.
   const sessions = await db.adminSession.deleteMany({});
   const pending = await db.adminPendingSession.deleteMany({});
+  // Ngày 32 B: trạng thái giữ sao lưu của ca confirm-counts cũng
+  // phải dọn ở đây (không chỉ dựa vào clear-backup-hold trong
+  // suite) — sót một trong hai khóa thì baseline báo SAI.
+  const backupHold = await db.siteSetting.deleteMany({ where: { key: BACKUP_HOLD_KEY } });
+  const backupConfirmed = await db.siteSetting.deleteMany({
+    where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
+  });
   // Ảnh mồ côi mang tên băm thì không nhận diện được bằng tiền tố —
   // chỉ dọn khi suite tự ghi lại URL ảnh đã tải (không làm ở đây).
   console.log(
@@ -69,6 +92,8 @@ async function cleanup() {
       loginAttempts: loginAttempts.count,
       sessions: sessions.count,
       pendingSessions: pending.count,
+      backupHold: backupHold.count,
+      backupCountsConfirmedAt: backupConfirmed.count,
     }),
   );
 }
