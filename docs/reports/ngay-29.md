@@ -89,6 +89,8 @@ Pi Em đọc lại đặc tả Ngày 29 nguyên văn, rà toàn bộ diff 73deb9
 
 **§10.6 Chưa kiểm (giữ nguyên từ báo cáo team):** D (chờ Phần F); fluid compute trên Vercel (deploy live sau đẩy sẽ xác nhận, lỗi giới hạn thì quay về 60); live sau đẩy; npm audit (proxy chặn, ghi nguyên trạng); hydration #418 không tái hiện.
 
+**§10.7 Đẩy + tag + live-check (Pi Em, 01/12 ~14:2x).** Đẩy kiểu nhánh (cherry-pick 7 commit từ 73deb9a, diff 2 chiều với local main chỉ còn ci.yml): remote main **55f6e97**, **tag v1.0-rc6 trên 55f6e97** (ls-remote xác nhận). Nhánh tạm + askpass đã xóa. **Fluid compute: ĐÃ XÁC NHẬN** — deploy mới lên live thành công với `maxDuration` 300 (deployment id đổi từ `48jxt-1796109511126` sang `wgm5l-1796109668275`), nên không cần quay về 60. Live-check trên deploy mới: smoke 22/22, go-live 6/6 (indexing vẫn TẮT), security 24/24; cron 503 + health/backup `{"ok":false}` (chưa có env — đúng như mong đợi). **Sự cố giữa chừng:** VM bị thay trong lúc chờ deploy (lệnh sleep 180 bị ngắt, Postgres + server local mất); Pi Em kiểm lại log rồi chạy lại phép kiểm live trực tiếp (chỉ đọc, an toàn lặp lại) thay vì đoán deploy đã xong. Hạ tầng local hiện chưa dựng lại — không cần cho các bước còn lại (báo cáo Claude dùng Chrome của Henry).
+
 ## Bài học hạ tầng (ghi vào AGENTS.md)
 
 - **Không `source .env` bằng bash:** giá trị `ADMIN_PASSWORD_HASH` chứa `$` nên bash expand làm hỏng hash → server trả 503 "Chưa cấu hình quản trị" (mọi lần restart tay trước đó đều dính, chỉ không phát hiện vì chưa vào /admin). Khởi động standalone đúng cách: `node --env-file=.env .next/standalone/server.js` hoặc `bash scripts/start-standalone.sh` (script này còn copy static/public + xóa cache + kiểm chunk).
