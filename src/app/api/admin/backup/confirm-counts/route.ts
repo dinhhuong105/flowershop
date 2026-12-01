@@ -73,7 +73,10 @@ export async function POST(request: Request): Promise<Response> {
   const password = typeof body.password === "string" ? body.password : "";
   const totpCode =
     typeof body.totpCode === "string" ? body.totpCode.trim() : "";
-  const holdAt = typeof body.holdAt === "string" ? body.holdAt : undefined;
+  // Ngày 31 A: holdAt thiếu/sai kiểu → "" để confirmBackupCountsDrop
+  // từ chối (hold-changed) và route trả 409 — không còn đường bỏ
+  // qua kiểm tra bằng request không kèm holdAt.
+  const holdAt = typeof body.holdAt === "string" ? body.holdAt : "";
 
   // Xác thực lại TRƯỚC khi mở khóa; thất bại → không làm gì.
   const ipHash = hashIp(clientIpFromHeaders(request.headers));

@@ -150,15 +150,18 @@ export async function getBackupCountsConfirmedAt(): Promise<string | null> {
 // Ngày 30 A: holdAt là hold.at mà form gửi kèm (lúc admin nhìn
 // thấy). Trạng thái giữ đã đổi từ lúc đó → từ chối (hold-changed)
 // để không xác nhận nhầm số admin chưa thấy; route trả 409.
+// Ngày 31 A: holdAt BẮT BUỘC — thiếu, rỗng, sai kiểu hoặc lệch
+// hold.at đều bị từ chối. Không còn đường bỏ qua kiểm tra bằng
+// cách gửi request không kèm holdAt (lỗi Claude chạy thử ở Ngày 30).
 export async function confirmBackupCountsDrop(
-  holdAt?: string,
+  holdAt: string,
 ): Promise<
   | { ok: true; confirmedAt: string }
   | { ok: false; reason: "no-hold" | "hold-changed" }
 > {
   const hold = await getBackupHold();
   if (!hold) return { ok: false, reason: "no-hold" };
-  if (holdAt !== undefined && holdAt !== hold.at) {
+  if (typeof holdAt !== "string" || holdAt.length === 0 || holdAt !== hold.at) {
     return { ok: false, reason: "hold-changed" };
   }
   const confirmedAt = new Date().toISOString();

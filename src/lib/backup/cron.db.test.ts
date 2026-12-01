@@ -470,7 +470,10 @@ describe("Ngày 29 A — tên tệp + giữ bản tốt (DB + mock Blob)", () =>
     }
     assert.ok(await getBackupHold(), "sau 3 ngày vẫn còn trạng thái giữ");
     // Admin xác nhận số liệu giảm là đúng → mở khóa.
-    const confirmed = await confirmBackupCountsDrop();
+    // Ngày 31 A: holdAt bắt buộc — lấy hold.at hiện tại mà gửi.
+    const hold = await getBackupHold();
+    assert.ok(hold, "phải có trạng thái giữ để xác nhận");
+    const confirmed = await confirmBackupCountsDrop(hold.at);
     assert.equal(confirmed.ok, true, "xác nhận phải thành công khi đang giữ");
     assert.equal(await getBackupHold(), null, "xác nhận xong thì hết trạng thái giữ");
     // Lần chạy sau xác nhận: dọn chạy lại (xóa bớt bản cũ).
@@ -482,7 +485,9 @@ describe("Ngày 29 A — tên tệp + giữ bản tốt (DB + mock Blob)", () =>
   });
 
   it("không có trạng thái giữ → xác nhận trả lỗi, không ghi mốc xác nhận", async () => {
-    const confirmed = await confirmBackupCountsDrop();
+    // Ngày 31 A: holdAt bắt buộc nên test này gửi một chuỗi bất kỳ;
+    // không có trạng thái giữ thì vẫn trả lỗi (no-hold).
+    const confirmed = await confirmBackupCountsDrop("2000-01-01T00:00:00.000Z");
     assert.equal(confirmed.ok, false);
     const row = await db.siteSetting.findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } });
     assert.equal(row, null, "không giữ thì không được ghi mốc xác nhận");
@@ -697,6 +702,135 @@ describe("Ngày 30 A — xác nhận lưu số, mốc không mở toang", () => 
     });
     assert.equal(second.held, false, "số liệu đúng mức đã xác nhận thì không giữ");
     assert.ok(second.deletedCount > 0, "phải dọn lại bình thường");
+  });
+});
+
+// Ngày 31 A — holdAt bắt buộc: thiếu/rỗng/sai kiểu/lệch hold.at
+// đều bị từ chối (hold-changed), không ghi gì; lần 0/0 kế tiếp
+// sau khi bị từ chối vẫn giữ.
+describe("Ngày 31 A — holdAt bắt buộc", () => {
+  const HEX32 = "d".repeat(32);
+
+  async function writeHold(hold: {
+    at: string;
+    baselineOrders: number;
+    baselineProducts: number;
+    newOrders: number;
+    newProducts: number;
+  }): Promise<void> {
+    await db.siteSetting.upsert({
+      where: { key: BACKUP_HOLD_KEY },
+      update: { value: JSON.stringify(hold) },
+      create: { key: BACKUP_HOLD_KEY, value: JSON.stringify(hold) },
+    });
+  }
+
+  async function confirmedAuditCount(): Promise<number> {
+    return db.settingsAudit.count({ where: { key: "backup:counts-confirmed" } });
+  }
+
+  it("giữ → gọi thiếu holdAt (undefined) → từ chối hold-changed, không ghi gì", async () => {
+    const at = new Date().toISOString();
+    await writeHold({
+      at,
+      baselineOrders: 100,
+      baselineProducts: 100,
+      newOrders: 100,
+      newProducts: 40,
+    });
+    const auditBefore = await confirmedAuditCount();
+    const confirmed = await confirmBackupCountsDrop(undefined as unknown as string);
+    assert.equal(confirmed.ok, false, "thiếu holdAt phải bị từ chối");
+    assert.equal(
+      (confirmed as { ok: false; reason: string }).reason,
+      "hold-changed",
+      "lý do phải là hold-changed để route trả 409",
+    );
+    assert.ok(await getBackupHold(), "từ chối thì trạng thái giữ vẫn còn");
+    const row = await db.siteSetting.findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } });
+    assert.equal(row, null, "từ chối thì không được ghi mốc xác nhận");
+    assert.equal(
+      await confirmedAuditCount(),
+      auditBefore,
+      "từ chối thì không được ghi audit 'đã xác nhận'",
+    );
+  });
+
+  it("giữ → gọi holdAt rỗng '' → từ chối hold-changed, không ghi gì", async () => {
+    const at = new Date().toISOString();
+    await writeHold({
+      at,
+      baselineOrders: 100,
+      baselineProducts: 100,
+      newOrders: 100,
+      newProducts: 40,
+    });
+    const confirmed = await confirmBackupCountsDrop("");
+    assert.equal(confirmed.ok, false, "holdAt rỗng phải bị từ chối");
+    assert.equal((confirmed as { ok: false; reason: string }).reason, "hold-changed");
+    assert.ok(await getBackupHold(), "từ chối thì trạng thái giữ vẫn còn");
+    const row = await db.siteSetting.findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } });
+    assert.equal(row, null, "từ chối thì không được ghi mốc xác nhận");
+  });
+
+  it("giữ → gọi holdAt sai kiểu (số) → từ chối hold-changed, không ghi gì", async () => {
+    const at = new Date().toISOString();
+    await writeHold({
+      at,
+      baselineOrders: 100,
+      baselineProducts: 100,
+      newOrders: 100,
+      newProducts: 40,
+    });
+    const confirmed = await confirmBackupCountsDrop(123 as unknown as string);
+    assert.equal(confirmed.ok, false, "holdAt sai kiểu phải bị từ chối");
+    assert.equal((confirmed as { ok: false; reason: string }).reason, "hold-changed");
+    assert.ok(await getBackupHold(), "từ chối thì trạng thái giữ vẫn còn");
+    const row = await db.siteSetting.findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } });
+    assert.equal(row, null, "từ chối thì không được ghi mốc xác nhận");
+  });
+
+  it("giữ → gọi thiếu holdAt → bị từ chối → lần 0/0 kế tiếp vẫn giữ, xóa 0", async () => {
+    const mock = mockBlobClient({
+      existing: 20,
+      existingFileName: (i) =>
+        `backup-202611${String(20 - i).padStart(2, "0")}-020000-o100-p100-${HEX32}.bin`,
+    });
+    // Admin thấy trạng thái giữ 100/40 lúc t1; sau đó trạng thái giữ
+    // đổi thành 0/0 (lần chạy sau mất dữ liệu) lúc t2.
+    await writeHold({
+      at: "2026-12-01T00:00:00.000Z",
+      baselineOrders: 100,
+      baselineProducts: 100,
+      newOrders: 100,
+      newProducts: 40,
+    });
+    await writeHold({
+      at: "2026-12-01T01:00:00.000Z",
+      baselineOrders: 100,
+      baselineProducts: 100,
+      newOrders: 0,
+      newProducts: 0,
+    });
+    const confirmed = await confirmBackupCountsDrop(undefined as unknown as string);
+    assert.equal(confirmed.ok, false, "thiếu holdAt phải bị từ chối");
+    assert.equal((confirmed as { ok: false; reason: string }).reason, "hold-changed");
+    assert.ok(await getBackupHold(), "từ chối thì trạng thái giữ vẫn còn");
+    assert.equal(await getBackupCountsConfirmation(), null, "từ chối thì không có mốc xác nhận");
+    // Lần 0/0 kế tiếp — gọi trực tiếp uploadBackupToBlob với số đã
+    // xác nhận đọc từ DB (null), như cron thật làm.
+    const next = await uploadBackupToBlob({
+      buffer: Buffer.from("x"),
+      fileName: `backup-20261201-020000-o0-p0-${HEX32}.bin`,
+      token: "mock-token-khong-that",
+      client: mock.client as never,
+      newCounts: { orders: 0, products: 0 },
+      confirmedAtMs: undefined,
+      confirmedCounts: undefined,
+    });
+    assert.equal(next.held, true, "sau khi bị từ chối, lần 0/0 kế tiếp vẫn phải giữ");
+    assert.equal(next.deletedCount, 0, "đang giữ thì 0 xóa");
+    assert.deepEqual(next.baseline, { orders: 100, products: 100 });
   });
 });
 
