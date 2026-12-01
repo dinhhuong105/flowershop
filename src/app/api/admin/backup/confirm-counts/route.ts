@@ -46,6 +46,8 @@ export async function GET(): Promise<Response> {
 type ConfirmCountsBody = {
   password?: unknown;
   totpCode?: unknown;
+  /** Ngày 30 A: hold.at lúc admin mở trang — chống xác nhận nhầm số đã đổi. */
+  holdAt?: unknown;
 };
 
 export async function POST(request: Request): Promise<Response> {
@@ -71,6 +73,7 @@ export async function POST(request: Request): Promise<Response> {
   const password = typeof body.password === "string" ? body.password : "";
   const totpCode =
     typeof body.totpCode === "string" ? body.totpCode.trim() : "";
+  const holdAt = typeof body.holdAt === "string" ? body.holdAt : undefined;
 
   // Xác thực lại TRƯỚC khi mở khóa; thất bại → không làm gì.
   const ipHash = hashIp(clientIpFromHeaders(request.headers));
@@ -96,8 +99,16 @@ export async function POST(request: Request): Promise<Response> {
     return new Response(reauth.message, { status: reauth.status, headers });
   }
 
-  const confirmed = await confirmBackupCountsDrop();
+  const confirmed = await confirmBackupCountsDrop(holdAt);
   if (!confirmed.ok) {
+    // Ngày 30 A: trạng thái giữ đã đổi từ lúc admin mở trang →
+    // 409 + yêu cầu tải lại, để không xác nhận nhầm số chưa thấy.
+    if (confirmed.reason === "hold-changed") {
+      return new Response(
+        "Trạng thái giữ đã đổi từ lúc bạn mở trang — tải lại trang rồi xác nhận lại số liệu mới.",
+        { status: 409, headers: NO_STORE },
+      );
+    }
     return new Response("Không có trạng thái tạm giữ nào để xác nhận.", {
       status: 400,
       headers: NO_STORE,

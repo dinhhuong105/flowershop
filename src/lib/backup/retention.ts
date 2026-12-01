@@ -15,6 +15,10 @@
 //     bản mới dưới 50% mốc (mốc từ 10 trở lên), hoặc về 0 khi mốc
 //     lớn hơn 0. Ngưỡng 10 để shop còn ít dữ liệu không báo giả.
 //   - Bản mới vẫn tải lên và tính là thành công.
+//   - Ngày 30 A: sau khi admin xác nhận, mốc = max(số đã xác
+//     nhận, các bản tải lên sau lúc xác nhận). Không có số đã xác
+//     nhận (bản ghi thiếu/hỏng/định dạng cũ) thì mốc tính từ mọi
+//     bản — quay về giữ (phía an toàn).
 // Luật giữ theo tuần (B):
 //   - Giữ 14 bản mới nhất như cũ, cộng bản mới nhất của mỗi tuần cho
 //     8 tuần gần nhất NẰM HOÀN TOÀN NGOÀI 14 bản đó (tuần ISO, tính
@@ -56,12 +60,17 @@ export function backupCountsFromUrl(url: string): BackupCounts | null {
 // Mốc = max từng chỉ số trong các bản đang có. sinceMs (nếu có):
 // chỉ tính bản tải lên từ thời điểm đó trở đi (sau khi admin xác
 // nhận số liệu giảm là đúng — xem backup.countsConfirmedAt).
+// Ngày 30 A: confirmedCounts (nếu có) là số đơn/SP admin đã xác
+// nhận — mốc sàn: mốc = max(số đã xác nhận, các bản sau at). Không
+// có nó, lần sao lưu đầu sau xác nhận tự làm mốc cho mình (chỉ có
+// chính bản mới sau at) và lỗ giữ biến mất.
 export function computeBaseline(
   entries: RetentionBlob[],
   sinceMs?: number,
+  confirmedCounts?: BackupCounts,
 ): BackupCounts {
-  let orders = 0;
-  let products = 0;
+  let orders = confirmedCounts?.orders ?? 0;
+  let products = confirmedCounts?.products ?? 0;
   for (const entry of entries) {
     if (sinceMs !== undefined && entry.uploadedAt.getTime() < sinceMs) continue;
     const counts = backupCountsFromUrl(entry.url);
@@ -123,13 +132,15 @@ export function selectBackupsToDelete(
     newCounts?: BackupCounts;
     /** Chỉ tính mốc từ các bản tải lên từ thời điểm này (ms). */
     confirmedAtMs?: number;
+    /** Ngày 30 A: số đơn/SP admin đã xác nhận — mốc sàn. */
+    confirmedCounts?: BackupCounts;
     keepLatest?: number;
     weeklyKeep?: number;
   } = {},
 ): RetentionDecision {
   const keepLatest = opts.keepLatest ?? BACKUP_RETENTION_KEEP_LATEST;
   const weeklyKeep = opts.weeklyKeep ?? BACKUP_RETENTION_WEEKLY_COUNT;
-  const baseline = computeBaseline(entries, opts.confirmedAtMs);
+  const baseline = computeBaseline(entries, opts.confirmedAtMs, opts.confirmedCounts);
   const held =
     opts.newCounts !== undefined && isSharpDrop(baseline, opts.newCounts);
   if (held) return { toDelete: [], held: true, baseline };

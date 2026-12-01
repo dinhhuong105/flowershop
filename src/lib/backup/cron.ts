@@ -39,10 +39,52 @@ export const BACKUP_DEDUP_WINDOW_MS = 10 * 60 * 1000;
 // nằm trong selectBackupsToDelete (không xóa gì khi giữ), bản ghi
 // chỉ để hiển thị — ghi lỗi thì chỉ log.
 export const BACKUP_HOLD_KEY = "backup.hold";
-// Ngày 29 A: thời điểm admin xác nhận "số liệu giảm là đúng" —
-// mốc chỉ tính các bản tải lên từ thời điểm này trở đi. Mất bản
-// ghi này thì quay về giữ (phía an toàn).
+// Ngày 29 A: bản ghi admin xác nhận "số liệu giảm là đúng" —
+// Ngày 30 lưu cả {at, orders, products} (số đã xác nhận lấy từ số
+// mới của trạng thái giữ). Mốc = max(số đã xác nhận, các bản tải
+// lên từ thời điểm này trở đi). Mất bản ghi này thì quay về giữ
+// (phía an toàn).
 export const BACKUP_COUNTS_CONFIRMED_AT_KEY = "backup.countsConfirmedAt";
+
+// Ngày 30 C: lần sao lưu bị ngắt gần nhất — lưu lại TRƯỚC khi lần
+// thử mới ghi đè backup.lastAttempt, để trang Sao lưu hiện dấu
+// vết ngay cả khi lần chạy sau đã xong.
+export const LAST_INTERRUPTED_KEY = "backup.lastInterrupted";
+
+// Ngày 30 A: bản ghi xác nhận "số liệu giảm là đúng" — từ Ngày 30
+// lưu cả số đơn/SP đã xác nhận, không chỉ thời điểm. Mốc = max(số
+// đã xác nhận, các bản tải lên sau at).
+export type BackupCountsConfirmation = {
+  at: string;
+  orders: number;
+  products: number;
+};
+
+// Đọc bản ghi xác nhận. Thiếu, hỏng hoặc định dạng cũ (chỉ có thời
+// điểm, như Ngày 29 — chuỗi ISO thô hoặc JSON không đủ trường) →
+// null → mốc tính từ mọi bản, tức quay về giữ (phía an toàn).
+export async function getBackupCountsConfirmation(): Promise<BackupCountsConfirmation | null> {
+  const row = await db.siteSetting.findUnique({
+    where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
+    select: { value: true },
+  });
+  if (!row) return null;
+  try {
+    const parsed = JSON.parse(row.value) as Partial<BackupCountsConfirmation>;
+    if (
+      typeof parsed.at !== "string" ||
+      typeof parsed.orders !== "number" ||
+      typeof parsed.products !== "number" ||
+      parsed.orders < 0 ||
+      parsed.products < 0
+    ) {
+      return null;
+    }
+    return { at: parsed.at, orders: parsed.orders, products: parsed.products };
+  } catch {
+    return null;
+  }
+}
 
 export type BackupHold = {
   at: string;
@@ -94,35 +136,48 @@ async function clearBackupHold(): Promise<void> {
 }
 
 export async function getBackupCountsConfirmedAt(): Promise<string | null> {
-  const row = await db.siteSetting.findUnique({
-    where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
-    select: { value: true },
-  });
-  return row?.value ?? null;
+  const confirmation = await getBackupCountsConfirmation();
+  return confirmation?.at ?? null;
 }
 
 // Admin xác nhận số liệu giảm là đúng (nút mở khóa ở trang Sao
 // lưu, sau khi xác thực lại). Chỉ chạy khi đang có trạng thái giữ:
-// ghi mốc xác nhận = bây giờ, xóa trạng thái giữ, ghi settings_audit.
-// Mốc chỉ tính các bản từ thời điểm này trở đi, nên lần sao lưu sau
-// đó dọn lại bình thường. Trả ok:false khi không có gì để xác nhận.
-export async function confirmBackupCountsDrop(): Promise<
-  { ok: true; confirmedAt: string } | { ok: false; reason: string }
+// ghi mốc xác nhận = bây giờ + số đã xác nhận (số mới của trạng
+// thái giữ), xóa trạng thái giữ, ghi settings_audit. Mốc từ đây là
+// max(số đã xác nhận, các bản tải lên sau thời điểm này), nên lần
+// sao lưu sau đó vẫn được bảo vệ nếu dữ liệu mất tiếp. Trả ok:false
+// khi không có gì để xác nhận.
+// Ngày 30 A: holdAt là hold.at mà form gửi kèm (lúc admin nhìn
+// thấy). Trạng thái giữ đã đổi từ lúc đó → từ chối (hold-changed)
+// để không xác nhận nhầm số admin chưa thấy; route trả 409.
+export async function confirmBackupCountsDrop(
+  holdAt?: string,
+): Promise<
+  | { ok: true; confirmedAt: string }
+  | { ok: false; reason: "no-hold" | "hold-changed" }
 > {
   const hold = await getBackupHold();
   if (!hold) return { ok: false, reason: "no-hold" };
+  if (holdAt !== undefined && holdAt !== hold.at) {
+    return { ok: false, reason: "hold-changed" };
+  }
   const confirmedAt = new Date().toISOString();
+  const confirmation: BackupCountsConfirmation = {
+    at: confirmedAt,
+    orders: hold.newOrders,
+    products: hold.newProducts,
+  };
   await db.siteSetting.upsert({
     where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
-    update: { value: confirmedAt },
-    create: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY, value: confirmedAt },
+    update: { value: JSON.stringify(confirmation) },
+    create: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY, value: JSON.stringify(confirmation) },
   });
   await clearBackupHold();
   await db.settingsAudit.create({
     data: {
       key: "backup:counts-confirmed",
       oldValue: `Giữ bản cũ: mốc ${hold.baselineOrders} đơn/${hold.baselineProducts} SP, bản mới ${hold.newOrders} đơn/${hold.newProducts} SP.`,
-      newValue: `Đã xác nhận số liệu giảm là đúng lúc ${confirmedAt} (giờ UTC) — mốc từ đây chỉ tính các bản tải lên sau thời điểm này.`,
+      newValue: `Đã xác nhận số liệu giảm là đúng lúc ${confirmedAt} (giờ UTC) — đã xác nhận ${hold.newOrders} đơn/${hold.newProducts} SP, mốc từ đây là max(số đã xác nhận, các bản tải lên sau thời điểm này).`,
       updatedBy: "admin",
     },
   });
@@ -219,8 +274,25 @@ export async function getLastBackupAttempt(): Promise<BackupAttempt | null> {
     select: { value: true },
   });
   if (!row) return null;
+  return parseBackupAttempt(row.value);
+}
+
+// Ngày 30 C: đọc lần sao lưu bị ngắt gần nhất (null khi chưa có
+// hoặc dữ liệu hỏng — không ném).
+export async function getLastBackupInterrupted(): Promise<BackupAttempt | null> {
+  const row = await db.siteSetting.findUnique({
+    where: { key: LAST_INTERRUPTED_KEY },
+    select: { value: true },
+  });
+  if (!row) return null;
+  return parseBackupAttempt(row.value);
+}
+
+// Parse một lần thử sao lưu (dùng chung cho lastAttempt +
+// lastInterrupted) — sai định dạng thì null, không ném.
+function parseBackupAttempt(value: string): BackupAttempt | null {
   try {
-    const parsed = JSON.parse(row.value) as Partial<BackupAttempt>;
+    const parsed = JSON.parse(value) as Partial<BackupAttempt>;
     if (
       typeof parsed.at !== "string" ||
       !["ok", "skipped", "error", "running"].includes(parsed.status ?? "") ||
@@ -239,6 +311,14 @@ export async function getLastBackupAttempt(): Promise<BackupAttempt | null> {
   } catch {
     return null;
   }
+}
+
+async function recordLastBackupInterrupted(attempt: BackupAttempt): Promise<void> {
+  await db.siteSetting.upsert({
+    where: { key: LAST_INTERRUPTED_KEY },
+    update: { value: JSON.stringify(attempt) },
+    create: { key: LAST_INTERRUPTED_KEY, value: JSON.stringify(attempt) },
+  });
 }
 
 async function recordLastBackupAttempt(attempt: BackupAttempt): Promise<void> {
@@ -292,6 +372,21 @@ export async function runDailyJobs(opts: {
     cleanup: { status: "ok", rateLimitEventsDeleted: 0, cartsDeleted: 0 },
   };
 
+  // Ngày 30 C: lần chạy mới thấy lần trước bị ngắt (running quá 10
+  // phút) thì lưu lại TRƯỚC khi bất kỳ lần ghi lastAttempt nào
+  // (skipped/running/ok/error) ghi đè mất nó. Ghi lỗi thì chỉ log.
+  const previousAttempt = await getLastBackupAttempt().catch(() => null);
+  if (previousAttempt && isBackupAttemptInterrupted(previousAttempt)) {
+    try {
+      await recordLastBackupInterrupted(previousAttempt);
+    } catch (error) {
+      console.error(
+        "[cron:daily] Không lưu được lần sao lưu bị ngắt:",
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
+
   // (a) Sao lưu — độc lập với dọn dẹp.
   const skipReason = backupSkipReason(env);
   if (skipReason !== null) {
@@ -333,20 +428,24 @@ export async function runDailyJobs(opts: {
         if (!backup.buffer.subarray(0, 4).equals(Buffer.from("HFBK", "ascii"))) {
           throw new Error("backup: buffer sao lưu không có magic HFBK");
         }
+        // Ngày 30 A: số đơn/SP của bản mới (từ header) để xét giữ
+        // + bản ghi xác nhận (nếu admin đã xác nhận số liệu giảm).
+        // Bản ghi thiếu/hỏng/định dạng cũ → null → mốc tính từ mọi
+        // bản (quay về giữ, phía an toàn).
+        const confirmation = await getBackupCountsConfirmation().catch(() => null);
         const uploaded = await uploadBackupToBlob({
           buffer: backup.buffer,
           fileName: backup.fileName,
           token: (env.BLOB_READ_WRITE_TOKEN ?? "").trim(),
           client: opts.blobClient,
-          // Ngày 29 A: số đơn/SP của bản mới (từ header) để xét giữ
-          // + mốc xác nhận (nếu admin đã xác nhận số liệu giảm).
           newCounts: {
             orders: backup.header.rowCounts.Order ?? 0,
             products: backup.header.rowCounts.Product ?? 0,
           },
-          confirmedAtMs: await getBackupCountsConfirmedAt()
-            .then((v) => (v ? Date.parse(v) : undefined))
-            .catch(() => undefined),
+          confirmedAtMs: confirmation ? Date.parse(confirmation.at) : undefined,
+          confirmedCounts: confirmation
+            ? { orders: confirmation.orders, products: confirmation.products }
+            : undefined,
         });
         // Ngày 28 B3: tải thành công thì ghi mốc thành công NGAY CẢ
         // KHI xóa bản cũ lỗi — lỗi xóa chỉ là cảnh báo riêng.
@@ -356,6 +455,9 @@ export async function runDailyJobs(opts: {
         // giữ (số liệu đã hồi) thì xóa trạng thái giữ. Ghi/xóa lỗi
         // thì chỉ log — an toàn giữ/xóa đã nằm trong quyết định
         // selectBackupsToDelete, không phụ thuộc bản ghi này.
+        // Ngày 30 B: CHỈ xóa khi đã có quyết định và quyết định là
+        // không giữ — list() lỗi (chưa xét được) thì trạng thái giữ
+        // phải còn nguyên, không được xóa nhầm.
         if (uploaded.held) {
           await recordBackupHold({
             at: new Date().toISOString(),
@@ -369,7 +471,7 @@ export async function runDailyJobs(opts: {
               error instanceof Error ? error.message : error,
             );
           });
-        } else {
+        } else if (uploaded.decided) {
           await clearBackupHold().catch(() => undefined);
         }
         if (uploaded.pruneError) {

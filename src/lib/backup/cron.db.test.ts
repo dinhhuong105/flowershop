@@ -25,16 +25,20 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 import { db } from "../db";
 import { createBackup, decryptBackup } from "./index";
 import { selectBackupsToDelete } from "./retention";
+import { uploadBackupToBlob } from "./blob";
 import {
   BACKUP_COUNTS_CONFIRMED_AT_KEY,
   BACKUP_HOLD_KEY,
-  LAST_AUTO_BACKUP_KEY,
   LAST_ATTEMPT_KEY,
+  LAST_AUTO_BACKUP_KEY,
+  LAST_INTERRUPTED_KEY,
   confirmBackupCountsDrop,
   dailyJobsHttpStatus,
+  getBackupCountsConfirmation,
   getBackupHold,
   getLastAutoBackupAt,
   getLastBackupAttempt,
+  getLastBackupInterrupted,
   isBackupAttemptInterrupted,
   runDailyJobs,
 } from "./cron";
@@ -42,6 +46,7 @@ import {
 let savedBackupKey: string | undefined;
 let savedLastAuto: string | null;
 let savedLastAttempt: string | null;
+let savedLastInterrupted: string | null;
 let savedHold: string | null;
 let savedConfirmedAt: string | null;
 
@@ -50,6 +55,7 @@ before(async () => {
   process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   savedLastAuto = await getLastAutoBackupAt();
   savedLastAttempt = await db.siteSetting.findUnique({ where: { key: LAST_ATTEMPT_KEY } }).then((r) => r?.value ?? null);
+  savedLastInterrupted = await db.siteSetting.findUnique({ where: { key: LAST_INTERRUPTED_KEY } }).then((r) => r?.value ?? null);
   savedHold = await db.siteSetting.findUnique({ where: { key: BACKUP_HOLD_KEY } }).then((r) => r?.value ?? null);
   savedConfirmedAt = await db.siteSetting.findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } }).then((r) => r?.value ?? null);
 });
@@ -60,7 +66,7 @@ before(async () => {
 // (Ngày 29 A) và mốc xác nhận để mỗi ca xét giữ từ đầu.
 beforeEach(async () => {
   await db.siteSetting.deleteMany({
-    where: { key: { in: [LAST_AUTO_BACKUP_KEY, LAST_ATTEMPT_KEY, BACKUP_HOLD_KEY, BACKUP_COUNTS_CONFIRMED_AT_KEY] } },
+    where: { key: { in: [LAST_AUTO_BACKUP_KEY, LAST_ATTEMPT_KEY, LAST_INTERRUPTED_KEY, BACKUP_HOLD_KEY, BACKUP_COUNTS_CONFIRMED_AT_KEY] } },
   });
 });
 
@@ -83,6 +89,15 @@ after(async () => {
       where: { key: LAST_ATTEMPT_KEY },
       update: { value: savedLastAttempt },
       create: { key: LAST_ATTEMPT_KEY, value: savedLastAttempt },
+    });
+  }
+  if (savedLastInterrupted === null) {
+    await db.siteSetting.deleteMany({ where: { key: LAST_INTERRUPTED_KEY } });
+  } else {
+    await db.siteSetting.upsert({
+      where: { key: LAST_INTERRUPTED_KEY },
+      update: { value: savedLastInterrupted },
+      create: { key: LAST_INTERRUPTED_KEY, value: savedLastInterrupted },
     });
   }
   if (savedHold === null) {
@@ -545,5 +560,266 @@ describe("Ngày 29 C — lastAttempt running + durationMs + bị ngắt", () => 
       "đã xong thì không tính là ngắt",
     );
     assert.equal(isBackupAttemptInterrupted(null, now), false);
+  });
+});
+
+// Ngày 30 A — mốc sau xác nhận: lưu số đã xác nhận, mốc = max(số
+// đã xác nhận, bản sau at); bản ghi cũ/hỏng → mốc từ mọi bản.
+describe("Ngày 30 A — xác nhận lưu số, mốc không mở toang", () => {
+  const HEX32 = "d".repeat(32);
+
+  async function writeHold(hold: {
+    at: string;
+    baselineOrders: number;
+    baselineProducts: number;
+    newOrders: number;
+    newProducts: number;
+  }): Promise<void> {
+    await db.siteSetting.upsert({
+      where: { key: BACKUP_HOLD_KEY },
+      update: { value: JSON.stringify(hold) },
+      create: { key: BACKUP_HOLD_KEY, value: JSON.stringify(hold) },
+    });
+  }
+
+  it("xác nhận lưu {at, orders, products} lấy từ số mới của trạng thái giữ", async () => {
+    const at = new Date().toISOString();
+    await writeHold({
+      at,
+      baselineOrders: 100,
+      baselineProducts: 100,
+      newOrders: 100,
+      newProducts: 40,
+    });
+    const confirmed = await confirmBackupCountsDrop(at);
+    assert.equal(confirmed.ok, true, "xác nhận đúng hold.at phải thành công");
+    const row = await db.siteSetting.findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } });
+    assert.ok(row, "phải ghi bản ghi xác nhận");
+    const parsed = JSON.parse(row.value) as { at?: unknown; orders?: unknown; products?: unknown };
+    assert.equal(typeof parsed.at, "string", "bản ghi xác nhận phải có thời điểm");
+    assert.equal(parsed.orders, 100, "số đơn đã xác nhận = số mới của trạng thái giữ");
+    assert.equal(parsed.products, 40, "số SP đã xác nhận = số mới của trạng thái giữ");
+    assert.equal(await getBackupHold(), null, "xác nhận xong thì hết trạng thái giữ");
+  });
+
+  it("xác nhận khi trạng thái giữ đã đổi → từ chối (hold-changed), không ghi gì", async () => {
+    const at = new Date().toISOString();
+    await writeHold({
+      at,
+      baselineOrders: 100,
+      baselineProducts: 100,
+      newOrders: 100,
+      newProducts: 40,
+    });
+    const confirmed = await confirmBackupCountsDrop("2000-01-01T00:00:00.000Z");
+    assert.equal(confirmed.ok, false, "hold.at khác thì phải từ chối");
+    assert.equal(
+      (confirmed as { ok: false; reason: string }).reason,
+      "hold-changed",
+      "lý do phải là hold-changed để route trả 409",
+    );
+    assert.ok(await getBackupHold(), "từ chối thì trạng thái giữ vẫn còn");
+    const row = await db.siteSetting.findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } });
+    assert.equal(row, null, "từ chối thì không được ghi mốc xác nhận");
+  });
+
+  it("bản ghi xác nhận định dạng cũ (chỉ có thời điểm) → mốc tính từ mọi bản (quay về giữ)", async () => {
+    // Ghi thẳng chuỗi thời điểm (định dạng Ngày 29) thay vì JSON {at, orders, products}.
+    await db.siteSetting.upsert({
+      where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
+      update: { value: new Date().toISOString() },
+      create: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY, value: new Date().toISOString() },
+    });
+    const confirmation = await getBackupCountsConfirmation();
+    assert.equal(confirmation, null, "định dạng cũ phải đọc ra null (không có số)");
+    // 20 bản tốt o100-p100 + DB thật 3 đơn/21 SP → bản mới giảm
+    // mạnh so với mốc 100/100 từ mọi bản → phải giữ.
+    const mock = mockBlobClient({
+      existing: 20,
+      existingFileName: (i) =>
+        `backup-202611${String(20 - i).padStart(2, "0")}-020000-o100-p100-${HEX32}.bin`,
+    });
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(result.backup.status, "ok");
+    assert.equal(result.backup.held, true, "bản ghi cũ/hỏng thì quay về giữ");
+    assert.equal(mock.deleted.length, 0, "đang giữ thì không xóa bản nào");
+  });
+
+  it("xác nhận 100/40 rồi bản kế 0/0 → giữ, 0 xóa; bản kế 100/40 → dọn bình thường", async () => {
+    const mock = mockBlobClient({
+      existing: 20,
+      existingFileName: (i) =>
+        `backup-202611${String(20 - i).padStart(2, "0")}-020000-o100-p100-${HEX32}.bin`,
+    });
+    // Trạng thái giữ do bản mới 100/40 (giảm hợp lệ từ 100 SP).
+    const at = new Date().toISOString();
+    await writeHold({
+      at,
+      baselineOrders: 100,
+      baselineProducts: 100,
+      newOrders: 100,
+      newProducts: 40,
+    });
+    const confirmed = await confirmBackupCountsDrop(at);
+    assert.equal(confirmed.ok, true);
+    const confirmation = await getBackupCountsConfirmation();
+    assert.ok(confirmation, "phải đọc được bản ghi xác nhận mới");
+    // Bản kế 0/0 (mất dữ liệu) — gọi trực tiếp uploadBackupToBlob
+    // với số đã xác nhận đọc từ DB, như cron thật làm.
+    const first = await uploadBackupToBlob({
+      buffer: Buffer.from("x"),
+      fileName: `backup-20261201-020000-o0-p0-${HEX32}.bin`,
+      token: "mock-token-khong-that",
+      client: mock.client as never,
+      newCounts: { orders: 0, products: 0 },
+      confirmedAtMs: confirmation ? Date.parse(confirmation.at) : undefined,
+      confirmedCounts: confirmation
+        ? { orders: confirmation.orders, products: confirmation.products }
+        : undefined,
+    });
+    assert.equal(first.held, true, "mất dữ liệu sau xác nhận vẫn phải giữ");
+    assert.equal(first.deletedCount, 0, "đang giữ thì 0 xóa");
+    assert.deepEqual(first.baseline, { orders: 100, products: 40 });
+    // Bản kế 100/40 (đúng mức đã xác nhận) → dọn bình thường.
+    const second = await uploadBackupToBlob({
+      buffer: Buffer.from("x"),
+      fileName: `backup-20261201-020100-o100-p40-${HEX32}.bin`,
+      token: "mock-token-khong-that",
+      client: mock.client as never,
+      newCounts: { orders: 100, products: 40 },
+      confirmedAtMs: confirmation ? Date.parse(confirmation.at) : undefined,
+      confirmedCounts: confirmation
+        ? { orders: confirmation.orders, products: confirmation.products }
+        : undefined,
+    });
+    assert.equal(second.held, false, "số liệu đúng mức đã xác nhận thì không giữ");
+    assert.ok(second.deletedCount > 0, "phải dọn lại bình thường");
+  });
+});
+
+// Ngày 30 B — không xóa cảnh báo giữ khi chưa xét được (list()
+// lỗi thì chưa có quyết định, trạng thái giữ phải còn nguyên).
+describe("Ngày 30 B — list() lỗi thì giữ nguyên cảnh báo", () => {
+  async function writeHold(): Promise<void> {
+    await db.siteSetting.upsert({
+      where: { key: BACKUP_HOLD_KEY },
+      update: {
+        value: JSON.stringify({
+          at: new Date().toISOString(),
+          baselineOrders: 100,
+          baselineProducts: 100,
+          newOrders: 3,
+          newProducts: 21,
+        }),
+      },
+      create: {
+        key: BACKUP_HOLD_KEY,
+        value: JSON.stringify({
+          at: new Date().toISOString(),
+          baselineOrders: 100,
+          baselineProducts: 100,
+          newOrders: 3,
+          newProducts: 21,
+        }),
+      },
+    });
+  }
+
+  it("list() lỗi → backup vẫn ok (có pruneWarning) nhưng trạng thái giữ còn nguyên", async () => {
+    await writeHold();
+    const mock = mockBlobClient({ existing: 0 });
+    const failingListClient = {
+      ...mock.client,
+      list: async () => {
+        throw new Error("mock blob list lỗi");
+      },
+    };
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: failingListClient as never,
+    });
+    assert.equal(result.backup.status, "ok", "tải thành công thì backup vẫn ok");
+    assert.equal(result.backup.pruneWarning, "prune-failed", "lỗi dọn phải thành cảnh báo riêng");
+    const hold = await getBackupHold();
+    assert.ok(hold, "chưa xét được thì KHÔNG được xóa trạng thái giữ");
+    assert.equal(hold.baselineOrders, 100);
+  });
+
+  it("list() ok + không giữ → trạng thái giữ bị xóa (số liệu đã hồi)", async () => {
+    await writeHold();
+    // 20 bản cũ o3-p21 (cùng số với DB thật) → bản mới 3/21 không
+    // giảm → không giữ → trạng thái giữ cũ phải bị xóa.
+    const mock = mockBlobClient({
+      existing: 20,
+      existingFileName: (i) =>
+        `backup-202611${String(20 - i).padStart(2, "0")}-020000-o3-p21-${"e".repeat(32)}.bin`,
+    });
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(result.backup.status, "ok");
+    assert.equal(result.backup.held ?? false, false, "số liệu đã hồi thì không giữ");
+    assert.equal(await getBackupHold(), null, "đã có quyết định không giữ thì xóa trạng thái giữ");
+  });
+});
+
+// Ngày 30 C — dấu vết bị ngắt không bị ghi đè mất: lần chạy mới
+// thấy running quá 10 phút thì lưu vào backup.lastInterrupted
+// TRƯỚC khi ghi đè bằng lần thử mới.
+describe("Ngày 30 C — lần bị ngắt được lưu lại trước khi ghi đè", () => {
+  async function writeRunningAttempt(minutesAgo: number): Promise<string> {
+    const at = new Date(Date.now() - minutesAgo * 60 * 1000).toISOString();
+    await db.siteSetting.upsert({
+      where: { key: LAST_ATTEMPT_KEY },
+      update: { value: JSON.stringify({ at, status: "running", reason: "running" }) },
+      create: { key: LAST_ATTEMPT_KEY, value: JSON.stringify({ at, status: "running", reason: "running" }) },
+    });
+    return at;
+  }
+
+  it("lần trước running 11 phút → chạy xong, lastInterrupted giữ đúng lần đó", async () => {
+    const oldAt = await writeRunningAttempt(11);
+    const mock = mockBlobClient();
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(result.backup.status, "ok");
+    const interrupted = await getLastBackupInterrupted();
+    assert.ok(interrupted, "phải lưu lại lần bị ngắt");
+    assert.equal(interrupted.at, oldAt, "phải đúng lần bị ngắt (thời điểm cũ)");
+    assert.equal(interrupted.status, "running");
+    const attempt = await getLastBackupAttempt();
+    assert.equal(attempt?.status, "ok", "lần thử mới vẫn ghi đè lastAttempt như thường");
+  });
+
+  it("lần trước running 5 phút (chưa ngắt) → không ghi lastInterrupted", async () => {
+    await writeRunningAttempt(5);
+    const mock = mockBlobClient();
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(result.backup.status, "ok");
+    assert.equal(await getLastBackupInterrupted(), null, "chưa ngắt thì không lưu");
+  });
+
+  it("lần trước đã ok → không ghi lastInterrupted", async () => {
+    await db.siteSetting.upsert({
+      where: { key: LAST_ATTEMPT_KEY },
+      update: { value: JSON.stringify({ at: new Date().toISOString(), status: "ok", reason: "ok" }) },
+      create: { key: LAST_ATTEMPT_KEY, value: JSON.stringify({ at: new Date().toISOString(), status: "ok", reason: "ok" }) },
+    });
+    const mock = mockBlobClient();
+    const result = await runDailyJobs({
+      env: { ...process.env, BLOB_READ_WRITE_TOKEN: "mock-token-khong-that" },
+      blobClient: mock.client as never,
+    });
+    assert.equal(result.backup.status, "ok");
+    assert.equal(await getLastBackupInterrupted(), null, "lần trước ok thì không lưu");
   });
 });

@@ -60,7 +60,9 @@ const realBlobClient: BlobBackupClient = {
 // Ngày 29 A+B: việc chọn bản xóa dùng chung hàm thuần
 // selectBackupsToDelete (14 mới nhất + 8 bản tuần; giữ toàn bộ khi
 // số mới giảm mạnh). `held`/`baseline` trả về để cron ghi trạng
-// thái giữ cho Tổng quan + trang Sao lưu cảnh báo.
+// thái giữ cho Tổng quan + trang Sao lưu cảnh báo. `decided` =
+// false khi list() lỗi (chưa xét được — Ngày 30 B: cron KHÔNG được
+// xóa trạng thái giữ khi chưa có quyết định).
 export async function uploadBackupToBlob(opts: {
   buffer: Buffer;
   fileName: string;
@@ -71,11 +73,14 @@ export async function uploadBackupToBlob(opts: {
   newCounts?: BackupCounts;
   /** Chỉ tính mốc từ các bản tải lên từ thời điểm này (ms). */
   confirmedAtMs?: number;
+  /** Ngày 30 A: số đơn/SP admin đã xác nhận — mốc sàn. */
+  confirmedCounts?: BackupCounts;
 }): Promise<{
   uploadedPath: string;
   deletedCount: number;
   pruneError?: string;
   held: boolean;
+  decided: boolean;
   baseline: BackupCounts;
 }> {
   const client = opts.client ?? realBlobClient;
@@ -99,6 +104,7 @@ export async function uploadBackupToBlob(opts: {
     decision = selectBackupsToDelete(blobs, {
       newCounts: opts.newCounts,
       confirmedAtMs: opts.confirmedAtMs,
+      confirmedCounts: opts.confirmedCounts,
       keepLatest: opts.keep ?? BACKUP_BLOB_KEEP,
     });
     if (decision.toDelete.length > 0) {
@@ -113,6 +119,7 @@ export async function uploadBackupToBlob(opts: {
     deletedCount,
     ...(pruneError ? { pruneError } : {}),
     held: decision?.held ?? false,
+    decided: decision !== undefined,
     baseline: decision?.baseline ?? { orders: 0, products: 0 },
   };
 }

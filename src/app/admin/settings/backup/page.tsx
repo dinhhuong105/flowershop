@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/admin/auth";
 import { isTotpLoginRequired } from "@/lib/admin/totp-store";
-import { getBackupHold, getLastAutoBackupAt, getLastBackupAttempt, isBackupAttemptInterrupted } from "@/lib/backup/cron";
+import { getBackupHold, getLastAutoBackupAt, getLastBackupAttempt, getLastBackupInterrupted, isBackupAttemptInterrupted } from "@/lib/backup/cron";
 import { formatVnDateTime } from "@/lib/admin/export";
 import BackupDownloadForm from "@/components/admin/BackupDownloadForm";
 import BackupConfirmCountsForm from "@/components/admin/BackupConfirmCountsForm";
@@ -19,13 +19,17 @@ export const metadata: Metadata = {
 // tay. Chỉ quản trị. Không bao giờ hiện URL Blob hay bí mật.
 export default async function AdminSettingsBackupPage() {
   await requireAdmin();
-  const [totpRequired, lastAuto, lastAttempt, hold] = await Promise.all([
+  const [totpRequired, lastAuto, lastAttempt, hold, lastInterrupted] = await Promise.all([
     isTotpLoginRequired(),
     getLastAutoBackupAt(),
     getLastBackupAttempt(),
     getBackupHold(),
+    getLastBackupInterrupted(),
   ]);
   const interrupted = isBackupAttemptInterrupted(lastAttempt);
+  const lastInterruptedDate = lastInterrupted ? new Date(lastInterrupted.at) : null;
+  const lastInterruptedValid =
+    lastInterruptedDate !== null && !Number.isNaN(lastInterruptedDate.getTime());
   const lastAutoDate = lastAuto ? new Date(lastAuto) : null;
   const lastAutoValid = lastAutoDate !== null && !Number.isNaN(lastAutoDate.getTime());
   const attemptDate = lastAttempt ? new Date(lastAttempt.at) : null;
@@ -67,7 +71,7 @@ export default async function AdminSettingsBackupPage() {
               chưa xóa bản cũ nào. Nếu số liệu giảm là đúng (ví dụ: vừa dọn dữ liệu mẫu trước khi
               mở bán), xác nhận ở dưới để lần sao lưu sau dọn lại bình thường.
             </p>
-            <BackupConfirmCountsForm totpRequired={totpRequired} />
+            <BackupConfirmCountsForm totpRequired={totpRequired} holdAt={hold.at} />
           </section>
         ) : null}
         {/* Ngày 29 C: lần thử bị ngắt giữa chừng — running quá 10 phút. */}
@@ -81,6 +85,22 @@ export default async function AdminSettingsBackupPage() {
               Lần sao lưu tự động gần nhất bắt đầu chạy mà quá 10 phút vẫn chưa xong — có thể
               hàm đã bị ngắt trước khi ghi kết quả. Kiểm tra log trên Vercel và lần sao lưu sau
               đó có chạy bình thường không.
+            </p>
+          </section>
+        ) : null}
+        {/* Ngày 30 C: lần bị ngắt gần nhất ĐÃ ĐƯỢC LƯU LẠI — hiện
+            cả khi lần chạy sau đã xong (lastAttempt đã bị ghi đè),
+            để dấu vết không mất. */}
+        {lastInterruptedValid && lastInterrupted ? (
+          <section
+            data-testid="backup-last-interrupted"
+            className="rounded-xl border border-slate-200 bg-white p-5"
+          >
+            <h2 className="text-base font-bold text-slate-900">Lần sao lưu bị ngắt gần nhất</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {formatVnDateTime(lastInterruptedDate)} (giờ VN) — lần sao lưu bắt đầu lúc đó mà
+              quá 10 phút vẫn chưa xong nên được ghi lại ở đây, dù lần chạy sau đã ghi đè trạng
+              thái lần thử gần nhất.
             </p>
           </section>
         ) : null}

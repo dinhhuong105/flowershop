@@ -9,7 +9,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function BackupConfirmCountsForm({ totpRequired }: { totpRequired: boolean }) {
+export default function BackupConfirmCountsForm({
+  totpRequired,
+  holdAt,
+}: {
+  totpRequired: boolean;
+  /** Ngày 30 A: hold.at lúc trang tải — gửi kèm để server kiểm trạng thái giữ có đổi không. */
+  holdAt: string;
+}) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -29,6 +36,7 @@ export default function BackupConfirmCountsForm({ totpRequired }: { totpRequired
         body: JSON.stringify({
           password,
           totpCode: totpRequired ? totpCode : undefined,
+          holdAt,
         }),
       });
       if (!res.ok) {

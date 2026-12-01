@@ -232,6 +232,80 @@ describe("Ngày 29 A+B — chọn bản xóa (hàm thuần, dùng chung)", () =>
   });
 });
 
+describe("Ngày 30 A — mốc sau xác nhận (số đã xác nhận làm mốc sàn)", () => {
+  it("computeBaseline: mốc = max(số đã xác nhận, các bản sau at)", () => {
+    const entries = [
+      blob(`https://b/backup-20261101-020000-o100-p100-${HEX32}.bin`, "2026-11-01T02:00:00Z"),
+      blob(`https://b/backup-20261105-020000-o20-p20-${HEX32}.bin`, "2026-11-05T02:00:00Z"),
+    ];
+    const since = Date.parse("2026-11-03T00:00:00Z");
+    // Chỉ tính bản sau at thì mốc là 20/20 — nhưng đã xác nhận
+    // 100/40 nên mốc sàn phải là 100/40.
+    assert.deepEqual(computeBaseline(entries, since, { orders: 100, products: 40 }), {
+      orders: 100,
+      products: 40,
+    });
+    // Bản sau at cao hơn số đã xác nhận thì mốc lấy bản đó.
+    assert.deepEqual(computeBaseline(entries, since, { orders: 20, products: 20 }), {
+      orders: 20,
+      products: 20,
+    });
+    // Không có số đã xác nhận → như cũ (chỉ tính bản sau at).
+    assert.deepEqual(computeBaseline(entries, since), { orders: 20, products: 20 });
+  });
+
+  it("selectBackupsToDelete: xác nhận 100/40 rồi bản kế 0/0 → phải GIỮ, 0 xóa", () => {
+    // 20 bản tốt o100-p100 (trước lúc xác nhận).
+    const entries = Array.from({ length: 20 }, (_, i) => {
+      const day = new Date(Date.UTC(2026, 10, 1 + i, 2));
+      return blob(
+        `https://b/backup-202611${String(1 + i).padStart(2, "0")}-020000-o100-p100-${HEX32}.bin`,
+        day.toISOString(),
+      );
+    });
+    // Bản mới 0/0 (mất dữ liệu) + xác nhận lúc sau 20 bản tốt.
+    const confirmedAtMs = Date.parse("2026-11-21T00:00:00Z");
+    const d = selectBackupsToDelete(
+      [
+        ...entries,
+        blob(`https://b/backup-20261121-020000-o0-p0-${HEX32}.bin`, "2026-11-21T02:00:00Z"),
+      ],
+      {
+        newCounts: { orders: 0, products: 0 },
+        confirmedAtMs,
+        confirmedCounts: { orders: 100, products: 40 },
+      },
+    );
+    assert.equal(d.held, true, "mất dữ liệu sau khi xác nhận vẫn phải giữ");
+    assert.deepEqual(d.toDelete, []);
+    assert.deepEqual(d.baseline, { orders: 100, products: 40 });
+  });
+
+  it("selectBackupsToDelete: xác nhận 100/40 rồi bản kế 100/40 → dọn bình thường", () => {
+    const entries = Array.from({ length: 20 }, (_, i) => {
+      const day = new Date(Date.UTC(2026, 10, 1 + i, 2));
+      return blob(
+        `https://b/backup-202611${String(1 + i).padStart(2, "0")}-020000-o100-p100-${HEX32}.bin`,
+        day.toISOString(),
+      );
+    });
+    const confirmedAtMs = Date.parse("2026-11-21T00:00:00Z");
+    const d = selectBackupsToDelete(
+      [
+        ...entries,
+        blob(`https://b/backup-20261121-020000-o100-p40-${HEX32}.bin`, "2026-11-21T02:00:00Z"),
+      ],
+      {
+        newCounts: { orders: 100, products: 40 },
+        confirmedAtMs,
+        confirmedCounts: { orders: 100, products: 40 },
+      },
+    );
+    assert.equal(d.held, false, "số liệu đúng mức đã xác nhận thì không giữ");
+    assert.ok(d.toDelete.length > 0, "phải dọn lại bình thường");
+  });
+});
+
 describe("Ngày 29 B — mô phỏng chạy hằng ngày 120 ngày", () => {
   it("mỗi ngày kiểm: giữ ≤22, 14 mới nhất luôn còn, bản tuần đúng luật", () => {
     // Bắt đầu 2026-11-01 (chủ nhật), 120 ngày → qua giao năm 2026→2027.
