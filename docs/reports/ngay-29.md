@@ -1,6 +1,7 @@
 # Báo cáo Ngày 29 — Không mất bản tốt, lần chạy hỏng để lại dấu vết
 
 - Tag đích: `v1.0-rc6` (chưa đẩy — Pi Em kiểm độc lập trước, theo quy tắc không-đẩy-trước-khi-kiểm).
+- → Đã đẩy + tag v1.0-rc6 + live-check đạt, fluid compute đã xác nhận: xem §10.7 ở cuối báo cáo này.
 - Thứ tự: A → B → C → E → F; D không làm (chờ Henry xong Phần F).
 - Không migration, không dependency mới; lập chỉ mục và chuyển khoản vẫn TẮT.
 
