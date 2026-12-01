@@ -6,6 +6,12 @@
 //                                                        (CHỈ khi thay đổi có chủ ý; ghi vào báo cáo)
 //   npm run test:head                                 — so sánh (dùng trong test:security)
 //
+// Ngày 30 D: fetch gửi User-Agent: Twitterbot — bot nằm trong
+// htmlLimitedBots của Next nên nhận metadata kiểu chặn (đầy đủ
+// trong <head>), không stream. Nhờ đó cổng kiểm không còn báo sai
+// khi metadata stream sau shell (flake /faq, Ngày 29 F) và thấy
+// được metadata của /cart. Cách trích <head> và so sánh giữ nguyên.
+//
 // Chuẩn hóa trước khi so (mã băm/nonce/chunk thay đổi mỗi lần build
 // hoặc mỗi request nên không so nguyên văn):
 //   - nonce="..."            → nonce="NONCE"
@@ -146,7 +152,13 @@ async function main(): Promise<number> {
     let status = 0;
     let html = "";
     try {
-      const res = await fetch(`${base}${page.path}`, { signal: AbortSignal.timeout(10000) });
+      const res = await fetch(`${base}${page.path}`, {
+        // Ngày 30 D: giả bot trong htmlLimitedBots (Twitterbot) để
+        // Next render chặn — metadata đầy đủ trong <head>, không
+        // stream sau shell như với trình duyệt thường.
+        headers: { "User-Agent": "Twitterbot/1.0" },
+        signal: AbortSignal.timeout(10000),
+      });
       status = res.status;
       html = await res.text();
     } catch (error) {
