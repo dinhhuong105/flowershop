@@ -97,11 +97,20 @@ function execAsync(file, args, opts) {
 
 export async function ensureBuild(repoRoot, log) {
   const serverJs = path.join(repoRoot, ".next/standalone/server.js");
-  if (fs.existsSync(serverJs)) {
-    log("e2e: đã có .next/standalone — dùng build hiện có (chạy lại `npm run build` sau khi sửa code).");
-    return;
+  // Ngày 32 A: mặc định LUÔN build lại — build cũ trong
+  // .next/standalone không tự đổi sau khi sửa code server, suite
+  // e2e đã từng chạy nhầm build cũ (Ngày 31). Chỉ bỏ qua khi đặt
+  // E2E_SKIP_BUILD=1 (verify:full đặt biến này vì verify.sh vừa
+  // build xong ngay trước bước e2e), và phải log cảnh báo rõ.
+  if (process.env.E2E_SKIP_BUILD === "1") {
+    if (fs.existsSync(serverJs)) {
+      log("e2e: CẢNH BÁO — E2E_SKIP_BUILD=1, BỎ QUA build và dùng build hiện có (có thể là code cũ — chỉ dùng khi vừa build xong, vd trong verify:full).");
+      return;
+    }
+    log("e2e: CẢNH BÁO — E2E_SKIP_BUILD=1 nhưng chưa có build standalone, vẫn phải build...");
+  } else {
+    log("e2e: build lại code hiện tại (mặc định luôn build — tránh chạy build cũ sau khi sửa code)...");
   }
-  log("e2e: chưa có build standalone — chạy `npm run build`...");
   await execAsync("npm", ["run", "build"], { cwd: repoRoot, env: { ...process.env, PATH: `${process.env.HOME}/tools/node22/bin:${process.env.PATH}` } });
   log("e2e: build xong.");
 }

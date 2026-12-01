@@ -55,7 +55,7 @@
     "test:head": "tsx scripts/head-snapshot.ts",
     "typecheck": "tsc --noEmit",
     "verify": "bash scripts/verify.sh",
-    "verify:full": "bash scripts/verify.sh && npm run test:e2e"
+    "verify:full": "bash scripts/verify.sh && E2E_SKIP_BUILD=1 npm run test:e2e"
   },
   "version": "0.1.0"
 }
