@@ -109,3 +109,8 @@ Thứ tự commit E trước D-baseline là do D cần build mới (config E) m�
 - **Lỗi script của Pi Em, đã sửa, không phải lỗi app:** (1) `seedData` dùng `Category.isActive` — trường này không tồn tại trong schema (chỉ `name`/`slug`); (2) chạy script `.mts` bằng `node` thường → `ERR_MODULE_NOT_FOUND` (cần `tsx` để giải alias `@/`). Cả hai đã sửa rồi chạy lại: ĐẠT.
 - **Chưa kiểm (giữ nguyên từ báo cáo team):** F (diễn tập khôi phục từ bản live đầu tiên — chờ Phần F); **409 qua HTTP** (chỉ kiểm ở tầng hàm + rà code route; cần mật khẩu quản trị thật để qua bước xác thực lại — Pi Em cũng không qua được bước này); `npm audit` (proxy chặn 403); hydration #418 (không tái hiện).
 - **Kết luận:** Ngày 30 đạt — lỗ "xác nhận rồi mất dữ liệu" đã đóng (diễn tập độc lập với số khác team cũng giữ), B và C đã kiểm cả dữ liệu lẫn giao diện, D đạt tiêu chí 10 ấm + 3 lạnh. Đủ điều kiện đẩy + tag v1.0-rc7.
+
+## §10.7. Đẩy + tag + live-check (01/12 ~18:0x)
+
+- Đã đẩy: remote main `88c0705`, **tag `v1.0-rc7` trên `88c0705`** (ls-remote đã xác minh); local main `fc57acf` (cùng cây + ci.yml local-only). Askpass #178 đã xóa. Lưu ý: lần đẩy đầu lệnh `git branch -D rc7-push` lỗi vì đang đứng trên nhánh đó — lệnh dừng ngay sau khi đẩy main thành công, tag chưa tạo; đã checkout main rồi xóa nhánh + tạo/đẩy tag sau, không ảnh hưởng gì.
+- Live-check trên deployment mới: **smoke 22/22**, **go-live 6/6**, **security 24/24** (log `~/workspace/day30-pi-shots/pi-smoke-live30.log`, `pi-golive-live30.log`, `pi-security-live30.log`); cron live 503, health/backup live `{"ok":false}` (chưa có env — đúng kỳ vọng); indexing vẫn TẮT (robots.txt Disallow: /).
