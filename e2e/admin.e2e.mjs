@@ -554,6 +554,37 @@ export async function run(ctx) {
     checks.check("tải sao lưu đúng mật khẩu → 200 + tệp mã hóa (magic HFBK)", false, `status=${dlRes.status}`);
   }
   checks.check("tệp sao lưu tải về giải mã được bằng khóa local (dry-run)", dlDecryptOk, `size=${dlSize}`);
+  // --- Xác nhận số liệu giảm qua HTTP (Ngày 31 B): holdAt thiếu/cũ → 409, đúng → 200 ---
+  // Gieo backup.hold bằng helper DB (đăng nhập rồi, cookie admin đã có).
+  // Thứ tự: thiếu → cũ → đúng (ca đúng mở khóa + xóa trạng thái giữ nên phải chạy cuối).
+  const seedHold = await ctx.e2edb("seed-backup-hold");
+  // out gộp stdout+stderr nên có thể kèm cảnh báo (vd UNDICI) ở
+  // dòng khác — chỉ lấy đúng dòng JSON {"seeded":...}.
+  const seedLine = seedHold.out.split("\n").find((l) => l.trim().startsWith('{"seeded"'));
+  checks.check("gieo trạng thái giữ sao lưu cho ca thử", typeof seedLine === "string", seedHold.out.slice(0, 200));
+  const holdAt = seedLine ? JSON.parse(seedLine).at : "";
+  const confirmUrl = `${ctx.shared.base}/api/admin/backup/confirm-counts`;
+  const confirmHeaders = { Cookie: cookie, Origin: ctx.shared.base, "Content-Type": "application/json" };
+  const ccMissing = await fetch(confirmUrl, {
+    method: "POST",
+    headers: confirmHeaders,
+    body: JSON.stringify({ password: pw }),
+  });
+  checks.check("xác nhận số liệu giảm thiếu holdAt → 409", ccMissing.status === 409, `status=${ccMissing.status}`);
+  const ccStale = await fetch(confirmUrl, {
+    method: "POST",
+    headers: confirmHeaders,
+    body: JSON.stringify({ password: pw, holdAt: "2000-01-01T00:00:00.000Z" }),
+  });
+  checks.check("xác nhận số liệu giảm holdAt cũ → 409", ccStale.status === 409, `status=${ccStale.status}`);
+  const ccOk = await fetch(confirmUrl, {
+    method: "POST",
+    headers: confirmHeaders,
+    body: JSON.stringify({ password: pw, holdAt }),
+  });
+  checks.check("xác nhận số liệu giảm holdAt đúng → 200", ccOk.status === 200, `status=${ccOk.status}`);
+  // Dọn settings sau test (trạng thái giữ đã hết sau ca 200; mốc xác nhận ca 200 ghi lại).
+  await ctx.e2edb("clear-backup-hold");
   // Trang Cài đặt → Sao lưu mở được, có nút tải.
   await ctx.nav("/admin/settings/backup");
   t = await ctx.text();

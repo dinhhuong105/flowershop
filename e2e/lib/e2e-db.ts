@@ -1,10 +1,16 @@
 // Helper DB cho e2e — chạy bằng `npx tsx e2e/lib/e2e-db.ts <lệnh>`.
 //   baseline  — in JSON { products, orders, categories, allowIndexing }
 //   cleanup   — xóa mọi dữ liệu mang tiền tố E2E + dọn rate_limit_events
+//   seed-backup-hold / clear-backup-hold — gieo/dọn trạng thái giữ
+//     sao lưu để thử route xác nhận số liệu giảm (Ngày 31 B).
 // Chỉ chạy khi DATABASE_URL trỏ localhost (như clean-test-data.ts).
 // Tiền tố nhận diện: SKU "E2E-%", slug "e2e-%", tên "E2E %",
 // đơn có senderName bắt đầu "E2E", lô nhập sourceName "E2E-%".
 import { db } from "../../src/lib/db";
+import {
+  BACKUP_COUNTS_CONFIRMED_AT_KEY,
+  BACKUP_HOLD_KEY,
+} from "../../src/lib/backup/cron";
 
 function dbHostIsLocalhost(): boolean {
   try {
@@ -103,6 +109,48 @@ async function seedShop() {
   console.log(JSON.stringify({ seeded: true }));
 }
 
+// Dữ liệu riêng cho suite admin (Ngày 31 B): gieo trạng thái giữ
+// sao lưu để thử route xác nhận số liệu giảm qua HTTP. In JSON
+// { seeded, at } để test lấy đúng hold.at. Xóa mốc xác nhận cũ
+// (nếu ca 200 trước đó để lại) để mỗi lần thử bắt đầu sạch.
+async function seedBackupHold() {
+  const at = "2026-12-01T00:00:00.000Z";
+  await db.siteSetting.deleteMany({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } });
+  await db.siteSetting.upsert({
+    where: { key: BACKUP_HOLD_KEY },
+    update: {
+      value: JSON.stringify({
+        at,
+        baselineOrders: 100,
+        baselineProducts: 100,
+        newOrders: 100,
+        newProducts: 40,
+      }),
+    },
+    create: {
+      key: BACKUP_HOLD_KEY,
+      value: JSON.stringify({
+        at,
+        baselineOrders: 100,
+        baselineProducts: 100,
+        newOrders: 100,
+        newProducts: 40,
+      }),
+    },
+  });
+  console.log(JSON.stringify({ seeded: true, at }));
+}
+
+// Dọn sau ca thử route xác nhận (Ngày 31 B): xóa trạng thái giữ +
+// mốc xác nhận (ca 200 ghi lại) để DB về sạch.
+async function clearBackupHold() {
+  const hold = await db.siteSetting.deleteMany({ where: { key: BACKUP_HOLD_KEY } });
+  const confirmed = await db.siteSetting.deleteMany({
+    where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
+  });
+  console.log(JSON.stringify({ hold: hold.count, confirmed: confirmed.count }));
+}
+
 async function main() {
   process.loadEnvFile(".env");
   if (process.env.NODE_ENV === "production" || !dbHostIsLocalhost()) {
@@ -114,9 +162,11 @@ async function main() {
   if (cmd === "baseline") await baseline();
   else if (cmd === "cleanup") await cleanup();
   else if (cmd === "seed-shop") await seedShop();
+  else if (cmd === "seed-backup-hold") await seedBackupHold();
+  else if (cmd === "clear-backup-hold") await clearBackupHold();
   else if (cmd === "delete-order") await deleteOrder(process.argv[3] ?? "");
   else {
-    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | delete-order <code>");
+    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | seed-backup-hold | clear-backup-hold | delete-order <code>");
     process.exitCode = 1;
   }
   await db.$disconnect();
