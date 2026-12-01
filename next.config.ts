@@ -11,12 +11,20 @@ const nextConfig: NextConfig = {
   // F-6 (thử): trả HTML đầy đủ cho bot chỉ cần HTML — Lighthouse dùng
   // user-agent Chrome-Lighthouse nên trang /hoa-tuoi (và trang chi tiết)
   // có thể được đo SEO đúng hơn. Regex = danh sách mặc định của Next
-  // (xem node_modules/next/dist/server/config-shared.d.ts) + thêm
-  // Chrome-Lighthouse. CHỈ ở cấp cao nhất của NextConfig, KHÔNG nằm
+  // 15.5.29 (node_modules/next/dist/shared/lib/router/utils/html-bots.js)
+  // + thêm Chrome-Lighthouse. CHỈ ở cấp cao nhất của NextConfig, KHÔNG nằm
   // trong `experimental` (Next 15.5 đặt ở đây). Kết quả đo ở báo cáo
   // Ngày 4 (D4-30/F-6).
+  // Ngày 30 E: cấu hình này THAY THẾ danh sách mặc định (không gộp),
+  // nên phải giữ đủ các mẫu của mặc định. Hai mẫu generic
+  // `[\w-]+-Google` (Mediapartners-Google, AdsBot-Google,
+  // Storebot-Google, ...) và `Google-[\w-]+` (Google-PageRenderer,
+  // Google-InspectionTool, ...) bao mọi crawler Google — đừng rút
+  // gọn về tên cụ thể rồi để lọt bot khác. Test
+  // src/lib/html-limited-bots.test.ts đối chiếu với regex mặc định
+  // của Next để không lệch lại.
   htmlLimitedBots:
-    /Mediapartners-Google|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Chrome-Lighthouse/i,
+    /[\w-]+-Google|Google-[\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight/i,
   // Trang đơn hàng chứa thông tin cá nhân: không cho cache (mục 7 Ngày 5).
   // Trang quản trị đơn cũng vậy (Ngày 8 D8-11).
   // Ngày 17 S1: no-store cho TOÀN BỘ khu vực quản trị + /login
