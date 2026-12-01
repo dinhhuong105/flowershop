@@ -18,7 +18,7 @@ Ghi nhận không bắt buộc sửa (đã ghi lại, không làm trong ngày n�
 - Route: holdAt thiếu/sai kiểu → `""` để hàm từ chối (hold-changed) → 409; không còn đường bỏ qua kiểm tra.
 - Sửa 2 test cũ gọi `confirmBackupCountsDrop()` không tham số: ca "3 ngày liên tiếp" nay lấy `hold.at` hiện tại mà gửi; ca "không có trạng thái giữ" gửi một chuỗi bất kỳ, vẫn trả lỗi (no-hold — trạng thái giữ được kiểm trước holdAt).
 - Test mới (4 ca, describe "Ngày 31 A"): thiếu holdAt (undefined) → hold-changed; holdAt rỗng `''` → hold-changed; holdAt sai kiểu (số) → hold-changed; giữ → gọi thiếu holdAt → bị từ chối → lần 0/0 kế tiếp vẫn giữ, xóa 0 (mốc 100/100 từ mọi bản vì không có mốc xác nhận).
-- Log đỏ: `~/workspace/day31-shots/red-holdat31.log` — 2/4 ca mới đỏ (thiếu holdAt + lần 0/0 kế tiếp; ca rỗng và sai kiểu đã đỏ sẵn từ Ngày 30 vì `!== hold.at`). Xanh sau khi cài đặt: `green-cron-db31.log` — **38/38** trong `cron.db.test.ts`.
+- Log đỏ: `~/workspace/day31-shots/red-holdat31.log` — 2/4 ca mới đỏ (thiếu holdAt + lần 0/0 kế tiếp; ca rỗng và sai kiểu đã bị từ chối sẵn từ Ngày 30 vì `!== hold.at`). Xanh sau khi cài đặt: `green-cron-db31.log` — **38/38** trong `cron.db.test.ts`.
 
 ## B. Kiểm 409 qua HTTP — XONG (đóng mục "Chưa kiểm" số 2 của Ngày 30)
 
@@ -31,11 +31,11 @@ Ghi nhận không bắt buộc sửa (đã ghi lại, không làm trong ngày n�
 
 ## C. Diễn tập khôi phục từ bản live đầu tiên — CHƯA KIỂM
 
-- Live vẫn chưa có env: `GET /api/cron/daily` → 503, `/api/health/backup` → `{"ok":false}` (kiểm 01/12 ~19:0x). Không chặn đóng ngày.
+- Live vẫn chưa có env: `GET /api/cron/daily` → 503, `/api/health/backup` → `{"ok":false}` (kiểm 01/12 ~18:0x, giờ VN). Không chặn đóng ngày.
 
 ## Battery — ĐẠT (verify:full exit 0)
 
-- `verify:full` exit 0 (chạy 01/12 ~19:1x–19:3x, ~16 phút, log `~/workspace/day31-shots/verify-full31.log`): typecheck PASS, lint PASS, **unit 754/754**, **test-db 299/299** (295 cũ + 4 mới: Ngày 31 A), build PASS, **test-security PASS**, **test:e2e 164/164** (shop 31, checkout 16, admin 50 — 46 cũ + 4 mới: gieo giữ + thiếu/cũ/đúng, totp 13, quality 54 — hydration #418 không tái hiện).
+- `verify:full` exit 0 (chạy 01/12 ~18:08–18:24, giờ VN, ~16 phút, log `~/workspace/day31-shots/verify-full31.log`): typecheck PASS, lint PASS, **unit 754/754**, **test-db 299/299** (295 cũ + 4 mới: Ngày 31 A), build PASS, **test-security PASS**, **test:e2e 164/164** (shop 31, checkout 16, admin 50 — 46 cũ + 4 mới: gieo giữ + thiếu/cũ/đúng, totp 13, quality 54 — hydration #418 không tái hiện).
 - DB sau battery về đường chuẩn: 21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`. Log e2e: `e2e/shots/e2e-2026-12-01T11-12-33.log`.
 - Lưu ý: battery chạy trên cây cuối phần code (trước commit báo cáo này); commit báo cáo chỉ đổi file `.md` nên cây code được kiểm là đúng cây sẽ đẩy. Pi Em kiểm độc lập sẽ chạy lại battery trên cây cuối trước khi đẩy.
 
