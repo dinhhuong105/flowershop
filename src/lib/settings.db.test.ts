@@ -39,6 +39,15 @@ import {
 } from "./settings";
 import { isTelegramNotifyEnabled, sendOrderNotification } from "./telegram";
 
+// Lưu ý (Ngày 36 E): cleanupSettings() xóa TOÀN BỘ bảng audit
+// (settingsAudit.deleteMany({}) không điều kiện) mỗi lần chạy
+// before()/after(). Đây là hành vi có từ trước của suite, KHÔNG phải
+// bug: before()/after() cố tình dọn sạch để ca "bảng trống → đọc được
+// mặc định" luôn đúng. Hệ quả: test nào đếm số dòng audit (ví dụ ca
+// race Ngày 35 trong src/lib/backup/cron.db.test.ts) phải đếm
+// trước/sau trong chính lần chạy của mình, không được giả định audit
+// còn nguyên từ ca chạy trước — vì test:db chạy file này trước
+// cron.db.test.ts nên bảng audit đã bị reset giữa chừng.
 async function cleanupSettings() {
   await db.settingsAudit.deleteMany({});
   await db.siteSetting.deleteMany({});
