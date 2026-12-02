@@ -267,3 +267,18 @@ với 4 mốc đọc log thực tế, C có script idempotent + 2 lần chạy c
 CHƯA KIỂM ngày thứ hai có lý do rõ ràng, battery riêng của Pi Em lần 2
 đạt (unit 754/754, test-db 304/304, e2e 164/164), test:head đạt.
 **Sẵn sàng đẩy (chỉ docs, không tag mới, giữ v1.0-rc12).**
+
+### §10.10. Đã đẩy + live-check đạt (02/12 ~23:0x giờ VN)
+
+- Đẩy: branch `rc36-docs` từ remote main 99b88cb, cherry-pick 5 commit
+  Ngày 36 (b2a3ed1, fe8a3b2, 38cfca2, 4e2b4e4, 22fa259) → **5f2b6fd**;
+  diff hai điểm vs local main chỉ có ci.yml (local-only, không đẩy).
+  **Remote main = 5f2b6fd; tag v1.0-rc12 giữ nguyên trên bc75058**
+  (ls-remote xác nhận). Không tag mới vì không đổi code sản xuất.
+  Askpass #194 đã xóa sau khi đẩy. (Sự cố lúc đẩy: lần cherry-pick đầu
+  chỉ lấy commit §10 nên bị conflict vì file báo cáo chưa có trên remote
+  main — đã abort và cherry-pick đủ 5 commit thì sạch.)
+- Live-check trên deployment mới `kc99z-1796227235497`: home 200; smoke
+  **22/22**, go-live **6/6**, security **24/24**; cron live 503,
+  health/backup `{"ok":false}` (chưa có env Phần F, như dự kiến);
+  lập chỉ mục vẫn TẮT.
