@@ -148,4 +148,40 @@ describe("e2e-db: dọn trạng thái sao lưu (Ngày 33 A)", () => {
     assert.equal(hold, null);
     assert.equal(confirmed, null);
   });
+
+  it("guard localhost: chấp nhận 127.0.0.1, [::1], localhost:port; từ chối localhost.evil.example", async () => {
+    // Xây URL biến thể từ DATABASE_URL thật (giữ user/pass/db) để ca
+    // chấp nhận nối được tới DB local thật.
+    const base = new URL(process.env.DATABASE_URL ?? "");
+    const variant = (hostname: string, port?: string) => {
+      const u = new URL(base.toString());
+      u.hostname = hostname;
+      if (port !== undefined) u.port = port;
+      return u.toString();
+    };
+
+    // 127.0.0.1: nối DB thật, baseline trả JSON, exit 0.
+    const v4 = runCli(["baseline"], { DATABASE_URL: variant("127.0.0.1") });
+    assert.equal(v4.status, 0);
+    assert.equal(parseJson(v4.out).products, 21);
+
+    // [::1]: WHATWG URL trả hostname "[::1]" (có ngoặc vuông) — guard
+    // phải chuẩn hóa trước khi so. Nối DB thật, baseline trả JSON, exit 0.
+    const v6 = runCli(["baseline"], { DATABASE_URL: variant("[::1]") });
+    assert.equal(v6.status, 0);
+    assert.equal(parseJson(v6.out).products, 21);
+
+    // localhost:5433: không có DB nghe — guard phải CHẤP NHẬN (không in
+    // "Từ chối chạy"); lỗi chỉ là không nối được DB.
+    const port = runCli(["baseline"], { DATABASE_URL: variant("localhost", "5433") });
+    assert.notEqual(port.status, 0);
+    assert.doesNotMatch(port.out + port.err, /Từ chối chạy/);
+    assert.match(port.out + port.err, /Can't reach database server/);
+
+    // localhost.evil.example: hậu tố lừa — guard phải TỪ CHỐI trước khi
+    // chạm DB (không nối ra ngoài).
+    const evil = runCli(["baseline"], { DATABASE_URL: variant("localhost.evil.example") });
+    assert.notEqual(evil.status, 0);
+    assert.match(evil.out + evil.err, /Từ chối chạy/);
+  });
 });

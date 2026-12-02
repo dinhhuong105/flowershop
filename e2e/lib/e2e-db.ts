@@ -16,7 +16,11 @@ import {
 function dbHostIsLocalhost(): boolean {
   try {
     const host = new URL((process.env.DATABASE_URL ?? "").trim()).hostname;
-    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+    // WHATWG URL giữ ngoặc vuông cho IPv6 ("[::1]") — chuẩn hóa trước
+    // khi so, nếu không guard chặn nhầm ::1 (Ngày 34). So khớp chính
+    // xác, không endsWith — "localhost.evil.example" vẫn bị từ chối.
+    const bare = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+    return bare === "localhost" || bare === "127.0.0.1" || bare === "::1";
   } catch {
     return false;
   }
