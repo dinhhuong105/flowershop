@@ -149,3 +149,242 @@
 - Đếm file (MỘT cách duy nhất, so với remote main `dcd1373`, bỏ ci.yml): **3 file, +259/−27** — `docs/reports/ngay-40.md` (mới, +151/−0: báo cáo này, 151 dòng, chưa kể §10 của Pi Em — §10 sẽ làm số đếm tăng thêm khi Pi Em kiểm độc lập xong), `scripts/battery-status.sh` (+63/−27: trạng thái HUNG + PID gắn đúng log), `scripts/run-battery.sh` (+45/−0: đầu log ghi HEAD + trạng thái cây). `proof-loop38.sh` nằm ngoài repo nên không nằm trong đếm file.
 - Không đổi code sản xuất → **giữ v1.0-rc13, không tag mới**.
 - Kết luận: battery-status.sh có thêm HUNG (red-first 2 ca + hồi quy 8 ca, bằng chứng sống khi VM thay giết battery #1); PID gắn đúng log (fallback battery.pid giữ lại có lý do); proof-loop38.sh sửa xong nuốt lỗi (red-first 5 ca); truy vết battery ghi HEAD + hash diff (kiểm độc lập khớp); deployment production CHƯA KIỂM (không có cách chứng minh không cần đăng nhập); 1 battery EXIT=0 (755/755 + 304/304 + 164/164); test:head ĐẠT; live 22/22 + 6/6 + 24/24; A và D vẫn CHƯA KIỂM (Henry), A là rủi ro nghiêm trọng ngày thứ sáu; VM thay lần 3 trong 2 ngày, đã dựng lại (Chrome cài tay).
+
+## §10. Kiểm độc lập của Pi Em (03/12 ~05:31–05:49 giờ VN)
+
+### 10.1. Đọc code — ĐẠT
+
+- `scripts/battery-status.sh`: thêm trạng thái thứ năm `HUNG` —
+  PID sống (`pid_alive` như cũ — `kill -0` + dòng lệnh chứa
+  `run-battery`/`verify:full`) nhưng log đứng ≥900s (15 phút)
+  mà chưa có `EXIT=` → `HUNG`, exit 1; chỉ xét trong nhánh log
+  đã đứng ≥300s như cũ. Ngưỡng 15 phút có lý do ghi trong
+  comment đầu file: bước đơn lẻ dài nhất đo được trong log Ngày
+  39 là e2e quality 378–379s ≈ 6,3 phút (test-db 110s ≈ 1,8
+  phút), 15 phút = >2× số đo thực; comment cũng đính chính
+  "đặc tả ghi ~12 phút cho quality — đo lại cả 2 lần chạy Ngày
+  39 chỉ 378–379s". PID gắn đúng log: ưu tiên đọc PID từ dòng
+  đầu log `== PID battery: <pid> … ==` (grep `-m1 -E
+  '^== PID battery: [0-9]+'` + sed trích số), fallback
+  `battery.pid` chỉ khi log không có dòng PID; cả hai khác nhau
+  thì PID trong log thắng; giữ fallback có lý do (log trước Ngày
+  39 cần nó). Mã thoát giữ nguyên (0 = DONE EXIT=0; 1 =
+  RUNNING/STALLED/PROCESS DEAD/HUNG/DONE EXIT≠0; 2 = không có
+  log).
+- `scripts/run-battery.sh`: đầu log ghi thêm `== HEAD: <sha>
+  ==`, `== cây làm việc: sạch | có thay đổi chưa commit ==`; cây
+  bẩn thì ghi toàn bộ `git status --porcelain` + hash sha256 của
+  `git diff HEAD` CỘNG nội dung từng file mới chưa commit
+  (`git ls-files --others`, mỗi file kèm đường dẫn + sha256 nội
+  dung). Cố tình không dùng `git add --intent-to-add` (sẽ sửa
+  index). Không phải repo git thì ghi "(không xác định)" thay vì
+  nhận vơ là sạch. `verify.sh` không sửa — đúng, log từng bước
+  đã nằm trong thư mục run của battery.
+- Lưu ý nhỏ (không phải lỗi, ghi để Ngày 41 xem xét): thông báo
+  `RUNNING`/`PROCESS DEAD` KHÔNG ghi nguồn PID — chỉ `HUNG`
+  mới ghi "nguồn: …" (worker tự báo, Pi Em kiểm lại trong diff,
+  đúng vậy). Nên thống nhất ghi nguồn ở cả 3 trạng thái để lần
+  sau đọc log không phải đoán PID lấy từ đâu.
+- `proof-loop38.sh` nằm ngoài repo nên không nằm trong đếm file
+  (xem 10.2).
+
+### 10.2. Kiểm log của team — ĐẠT
+
+- Đối chiếu số dòng: tự chạy `git diff --numstat aa5572b
+  dcd1373` — `battery-status.sh` đúng là **+51/−3**; §2 báo cáo
+  Ngày 39 ghi +54/−5 là SAI, §7 + §10.8 ghi +51/−3 là đúng;
+  tổng Ngày 39 sau §10 đúng là **6 file, +363/−7**. Đính chính
+  thêm: worker Ưu tiên 2 báo `battery-status.sh` Ngày 40 là
+  +90/−27 — SAI; numstat thật Pi Em chạy 2 lần đều là **+63/−27**.
+- Đếm file Ngày 40 tự chạy: **3 file, +259/−27** (báo cáo
+  +151/−0, battery-status.sh +63/−27, run-battery.sh +45/−0)
+  — khớp §7.
+- HUNG red-first: log `hung-red.log` — code cũ báo `RUNNING —
+  log đứng 966s … PID 43189 còn sống` (sai); `hung-green.log`
+  — code mới báo `HUNG — log đứng yên 16 phút (≥15 phút) …
+  PID 43189, nguồn: dòng đầu log` (đúng), exit 1.
+- PIDBIND red-first: `pidbind-red.log` — code cũ đọc
+  `battery.pid` (PID lần chạy mới đang sống) → `RUNNING …
+  PID 43189` (sai); `pidbind-green.log` — code mới đọc PID
+  trong log → `PROCESS DEAD — … PID 43278 đã chết` (đúng),
+  exit 1.
+- Hồi quy 8 ca (`status-regression.log`): kiểm từng verdict —
+  1 RUNNING tươi, 2a DONE EXIT=0 (exit 0), 2b DONE EXIT=3
+  (exit 1), 3-làm-lại STALLED (log cũ không PID, đứng 11 phút),
+  4a fallback PID sống → RUNNING, 4b fallback PID chết →
+  PROCESS DEAD, 5a biên 899s → RUNNING, 5b biên 900s → HUNG,
+  6 không log → NO LOG exit 2. Tất cả đúng kỳ vọng. (Ca 3 lần
+  đầu ra RUNNING vì đặt nhầm file vào thư mục đã có
+  `battery.pid` — team đã làm lại ở thư mục riêng, ghi rõ
+  trong log; không phải lỗi code.)
+- proof-loop38.sh: bản sửa 4249 bytes, md5 `fd47c98d…` (kiểm
+  lại bằng `md5sum`, khớp); `bash -n` OK; quyền thực thi giữ
+  nguyên. Red r98: exit 0, 6 dòng `start= … end=` rỗng, `PROOF
+  DONE` — đúng là bug nuốt lỗi đã tái hiện. Green-fail r98:
+  6 dòng `status=FAIL-empty-end`, `PROOF FAILED`, exit 1.
+  Green-normal r99: 6 dòng `status=OK`, `PROOF DONE`, exit 0,
+  đủ 7 file, không có file `.err`. Green-fail-npm r97: 6 dòng
+  `status=FAIL-testdb-exit:3`, `PROOF FAILED`, exit 1.
+  Bad-args: `bogus` → exit 2 + usage; 2 đối số → exit 2 +
+  usage. Log vòng 1 không bị ghi đè: md5 `proof-T1.log`
+  `52860d0f…`, `proof-summary.log` `fe0e0323…` — khớp baseline
+  trong báo cáo. Không còn file `proof-r*` nào trong
+  `~/workspace/day38-shots/` (kiểm lại: 0 file). Sự cố
+  `r2extra` (worker tự báo): mẫu `r[0-9]*` gốc chấp nhận
+  `r2extra` nên script chạy thật 1 vòng test-db T1 (exit 0,
+  status OK) rồi bị kill khi chuẩn bị T2; đã xóa hết file
+  `proof-r2extra-*`, stub và state — kiểm lại: không còn file
+  nào; baseline DB sau đó vẫn ĐÚNG (battery #3 kiểm baseline
+  21/3/4), nên sự cố không để lại hậu quả. Hạn chế ghi trong
+  báo cáo vẫn đúng: `status=` chỉ giữ nhãn fail cuối cùng khi
+  nhiều kiểm tra cùng fail; nhánh `FAIL-failing-sections` chưa
+  kiểm thực nghiệm bằng log test-db fail thật (chỉ kiểm logic
+  `grep -c`) — Pi Em cũng chưa kiểm nhánh này.
+- Truy vết: kiểm lại hash độc lập — `git diff 690fc94 9021ae0
+  -- scripts/ | sha256sum` = `2c8f5863…`, khớp đúng hash đầu
+  log battery #3 (`pi-verify-full40c.log`). (Lần tính đầu Pi
+  Em tính cả file báo cáo mới vào diff nên ra `71acd256…` —
+  sai ở phía Pi Em: file báo cáo chưa tồn tại lúc battery #3
+  chạy; tính lại đúng chỉ với 2 file script thì khớp.) Đầu log
+  battery #3 ghi đúng `HEAD: 690fc94…`, `cây làm việc: có thay
+  đổi chưa commit`, liệt kê 2 file sửa, hash `2c8f5863…`.
+  Chạy thử traceability của team (`traceability-run.log` +
+  `verify-full40-trace.log`): đầu log đủ HEAD + trạng thái cây
+  + hash; `battery.pid` đã xóa sau EXIT=.
+- Battery #3 của team (`pi-verify-full40c.log`,
+  05:10:30→05:26:32, 5 poll): kiểm từng bước từ thư mục con
+  riêng `run-2026-12-03_05-10-30` — typecheck PASS (6s), lint
+  PASS (13s), unit 755/755, test-db 304/304 (0 failing
+  sections), build PASS (74s), test-security PASS (35s), e2e
+  164/164 (31+16+50+13+54), 418/Hydration 0, SERVER DIED 0,
+  guard "check-test-db-log: OK" chạy 1 lần, allowIndexing
+  false/false, thư mục con có đúng 1 file e2e + 5 health log,
+  battery.pid đã xóa sau DONE, baseline ĐÚNG. EXIT=0.
+- Battery #1 (chết do VM thay): log `pi-verify-full40.log`
+  chỉ 1102 bytes, dừng ở dòng `verify: allowIndexing trước
+  test-db: false` — khớp mô tả. Pi Em chạy lại
+  `battery-status.sh` trên log này lúc ~05:31: báo đúng
+  `PROCESS DEAD — log đứng yên 40 phút … PID 48544 đã chết`,
+  exit 1 — code mới bắt đúng ca mà code cũ sẽ báo RUNNING
+  nhầm. Battery #2: log `pi-verify-full40b.log` dừng ở
+  `verify: allowIndexing trước test-db: (không đọc được)` +
+  `Terminated` — khớp mô tả (DB sập, kill sau chẩn đoán).
+- Dọn mồ côi Ngày 38: kiểm lại — không còn tiến trình
+  `verify.sh`/`test:db` nào chạy (pgrep trống). Đúng là đã
+  dọn sạch.
+- VM thay + dựng lại: log `pi-rebuild-vm40.log` — exit 1, chỉ
+  bước 2/9 cài Chrome FAIL, bước 3–9 PASS, tự kiểm baseline
+  9/9 PASS (21/3/4, allowIndexing=false). Chrome hiện tại:
+  `google-chrome --version` → 158.0.8127.107 (đúng bản mong
+  muốn, cài tay sau đó thành công). Nguyên nhân bước Chrome
+  trong script vẫn chưa rõ (tải lại .deb bằng curl được ngay)
+  — ghi là chưa rõ, không phải do mạng. Đây là lần thay VM
+  thứ 3 trong 2 ngày (Ngày 37 ~00:32, Ngày 38 ~02:52, Ngày 40
+  ~04:52).
+- test:head của team (`pi-test-head40.log`): TẤT CẢ ĐẠT (5 PASS
+  + 2 SKIP volatile). Live-check của team (code Ngày 39,
+  rc13): smoke 22/22, go-live 6/6, security 24/24; lập chỉ mục
+  TẮT; chuyển khoản TẮT.
+
+### 10.3. Deployment production — Pi Em kiểm lại, vẫn CHƯA KIỂM
+
+- `X-Vercel-Id` đổi mỗi request (3 lần fetch `/` liên tiếp:
+  `iad1::sin1::mczsp-…`, `pdx1::sin1::5b8p8-…`,
+  `iad1::sin1::zdsvc-…`) — đúng là request id theo vùng, không
+  phải deployment id. Không header nào chứa commit SHA hay
+  deployment id.
+- `/api/health` → `{"ok":true}`; Vercel Deployment API không
+  token → 403 (kiểm lại, đúng). `git ls-remote origin main` →
+  `dcd1373`, tag `v1.0-rc13` → `dcd1373` — chỉ chứng minh code
+  đã push, không chứng minh Vercel đã deploy (đúng như báo
+  cáo). **Kết luận: CHƯA KIỂM** — cần Vercel Dashboard (deployment
+  Production Ready kèm commit `dcd1373`) hoặc Vercel API có
+  token; team không có quyền nào trong hai cách này.
+- Ghi chú ngoài lề của worker về HTML trang chủ serialize toàn
+  bộ object settings ra client: Pi Em kiểm lại — HTML trang
+  chủ chứa `allowIndexing\":false` (trong RSC payload, đã
+  escape) và các trường `bankCode`, `bankEnabled`,
+  `notifyEnabled`, `notifyOwnerEmail`,
+  `notifySendCustomerConfirmation`. Không thấy trường bí mật
+  (không có token/key/password trong grep `smtp`/`admin` — chỉ
+  có chữ "admin" chung chung). Nhưng việc serialize toàn bộ
+  settings ra client là đáng xem lại riêng: có nên chỉ gửi
+  các trường client thật sự cần không? **Ghi thành mục mở cho
+  Ngày 41 (Claude quyết) — không chặn đóng Ngày 40, không
+  thuộc phạm vi Ngày 40.**
+
+### 10.4. Battery riêng của Pi Em — EXIT=0 đầy đủ
+
+- `pi-verify-full40.log` (05:32:13→05:46:55 giờ VN), poll bằng
+  battery-status.sh trong cùng lượt làm việc, 5 lần: #1
+  05:32:28 RUNNING (lint), #2 05:37:10 RUNNING (e2e shop),
+  #3 05:41:53 RUNNING (e2e quality, log đứng 2s), #4 05:45:54
+  RUNNING (e2e quality, log đứng 37s), #5 05:48:56 DONE
+  EXIT=0 (kết thúc thật 05:46:55).
+- Đầu log ghi đúng `HEAD: 9021ae0…`, `cây làm việc: sạch`
+  (chạy trên cây đã commit, không còn thay đổi chưa commit) —
+  truy vết Ngày 40-5 hoạt động đúng trong battery thật của
+  Pi Em.
+- Typecheck PASS (5s), lint PASS (15s), unit 755/755, test-db
+  304/304 (0 failing sections), build PASS (78s), test-security
+  PASS (35s); e2e 164/164 (shop 31, checkout 16, admin 50,
+  totp 13, quality 54); đếm 418/Hydration = 0; SERVER DIED 0;
+  guard "check-test-db-log: OK" chạy 1 lần; allowIndexing
+  trước/sau test-db: false/false; thư mục con
+  `run-2026-12-03_05-32-13` có đúng 1 file e2e + log server
+  từng suite + 5 health log; `battery.pid` đã bị xóa sau DONE;
+  baseline sau chạy 21/3/4, allowIndexing=false, không khóa
+  giữ.
+
+### 10.5. test:head của riêng Pi Em — ĐẠT
+
+- Server standalone khởi động lại bằng `scripts/start-standalone.sh
+  3000` (PID 25519, trang chủ 200, chunk JS 200); `npm run
+  test:head` → TẤT CẢ ĐẠT (log
+  `~/workspace/day40-pi-shots/pi-test-head40.log`, 5 PASS + 2 SKIP
+  volatile category-child + news-detail 404 — giống team).
+
+### 10.6. A kiểm lại — vẫn CHƯA KIỂM (ngày thứ sáu), "chưa quyết định"
+
+- Kiểm lại sau battery (~05:49 giờ VN 03/12): live GET
+  `/api/cron/daily` → 503, `/api/health/backup` →
+  `{"ok":false}`, home 200. Henry vẫn chưa xong Phần F và chưa
+  trả lời hai lựa chọn của đặc tả Ngày 40 — ghi rõ **"chưa
+  quyết định"**, không coi im lặng là chấp nhận rủi ro (dòng
+  đầu báo cáo vẫn đúng). `restore-drill.sh` với bản live đầu
+  tiên không chạy được (chưa có bản live nào). go-live vẫn bị
+  chặn bởi A.
+
+### 10.7. Chưa kiểm / chưa xác minh
+
+- Nhánh `FAIL-failing-sections` của proof-loop38.sh — chưa
+  kiểm thực nghiệm bằng log test-db fail thật (xem 10.2).
+- Nguyên nhân bước cài Chrome trong `scripts/rebuild-vm.sh`
+  thất bại ở lần dựng Ngày 40 (xem 10.2) — chưa rõ; Chrome đã
+  cài tay thành công sau đó.
+- npm audit --omit=dev (của Henry, VM vẫn bị proxy chặn 403).
+
+### 10.8. Kết luận kiểm độc lập
+
+- Code Ngày 40 đúng đặc tả (HUNG red-first 2 ca + hồi quy 8
+  ca, PID gắn đúng log, proof-loop sửa xong nuốt lỗi, truy vết
+  battery ghi HEAD + hash diff đã kiểm độc lập khớp); log team
+  đúng; battery của Pi Em EXIT=0 đầy đủ (755/755 + 304/304 +
+  164/164); test:head ĐẠT; deployment production vẫn CHƯA
+  KIỂM (không có cách chứng minh không cần đăng nhập — đã kiểm
+  lại).
+- A vẫn CHƯA KIỂM ngày thứ sáu, "chưa quyết định"; go-live bị
+  chặn bởi A (dòng đầu báo cáo vẫn đúng).
+- Đếm file cuối (so với remote main dcd1373, bỏ ci.yml): **3 file,
+  +498/−27** — báo cáo này 390 dòng (trong đó §10 thêm 239 dòng so
+  với 151 dòng lúc viết §7); không đổi code sản xuất → **giữ
+  v1.0-rc13, không tag mới**.
+
+### 10.9. Đếm file cuối (sau §10)
+
+- Đếm file (MỘT cách duy nhất, so với remote main dcd1373, bỏ
+  ci.yml): **3 file, +498/−27** — `docs/reports/ngay-40.md`
+  (+390/−0: báo cáo này, 390 dòng, §10 thêm 239 dòng so với 151
+  dòng lúc viết §7), `scripts/battery-status.sh` (+63/−27),
+  `scripts/run-battery.sh` (+45/−0).
+- Không đổi code sản xuất → **giữ v1.0-rc13, không tag mới**.
