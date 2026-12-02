@@ -237,3 +237,225 @@
   và kiểm được số đếm cả 2 lần; guard "failing tests" đã thử bằng ca cố ý
   rớt; 2 battery liên tiếp EXIT=0; test:head ĐẠT; live 22/22 + 6/6 +
   24/24; A và D vẫn CHƯA KIỂM (Henry), A là rủi ro nghiêm trọng ngày thứ tư.
+
+## §10. Kiểm độc lập của Pi Em (03/12 ~02:37–03:23 giờ VN)
+
+### 10.1. Đọc code — ĐẠT
+
+- `e2e/lib/e2e-db.db.test.ts`: `before()` lưu trạng thái
+  `seo.allowIndexing` (có/không + giá trị) rồi upsert `"false"`;
+  `after()` bọc các assert baseline (dòng 96 GIỮ NGUYÊN) trong
+  `try/finally` và trả lại đúng trạng thái đã lưu (kể cả khi assert
+  rớt). Đúng hướng spec ưu tiên (test tự cô lập, không đặt lại ở
+  verify.sh/run-battery.sh).
+- `src/lib/settings.db.test.ts`: `saveInitialSettings()` /
+  `restoreInitialSettings()` ở cả 2 describe (lưu toàn bộ hàng
+  `siteSetting` theo key, trả lại bằng deleteMany + createMany);
+  bảng audit vẫn xóa hẳn theo hành vi Ngày 36 E. Hai describe dùng
+  chung biến `savedSettings` ở cấp module nhưng chạy tuần tự và
+  describe sau lưu lại đúng trạng thái describe trước đã trả — không
+  rò trạng thái.
+- `src/lib/backup/restore.db.test.ts`: câu lệnh dừng backend giờ lọc
+  `backend_type = 'client backend' AND usename = current_user` và
+  chỉ của đúng DB test; gặp 42501 thì warn + retry 1 lần sau 300ms
+  rồi để lỗi nổi; lỗi khác rethrow (không nuốt). `sleep` đã định
+  nghĩa sẵn ở dòng 39. Số hàng SiteSetting đọc thực tế lúc chạy
+  (`db.siteSetting.count()`) thay vì ghi cứng 28 — ý nghĩa kiểm giữ
+  nguyên.
+- `src/lib/email.db.test.ts`: `saveNotify()` / `restoreNotify()` lưu
+  và trả 3 khóa notify ở before/after thay vì xóa hẳn; `clearNotify()`
+  vẫn dùng trong các test cần trạng thái "không có khóa notify".
+- `scripts/verify.sh`: in `allowIndexing` trước/sau test-db qua CLI
+  baseline (hàm `allow_indexing_value`, pipefail bật nên đọc không
+  được thì in "(không đọc được)" thay vì làm rớt bước); guard
+  "failing tests" chạy trong nhánh thành công của bước test-db — nếu
+  log có mục failing thì bước FAIL và verify dừng ngay (exit 1).
+- `scripts/run-battery.sh`: thư mục con `run-<YYYY-MM-DD_HH-MM-SS>`
+  (giờ VN) theo từng lần chạy; log từng bước + log server e2e từng
+  suite copy vào đó; log e2e đầy đủ chỉ lấy file MỚI NHẤT
+  (`ls -t … | head -1`, có `|| true` chống lỗi khi không có file).
+- `scripts/check-test-db-log.sh`: exit 0 sạch, exit 1 khi có
+  "✖ failing tests:", exit 2 khi thiếu file — đúng đặc tả.
+
+### 10.2. Kiểm log của team — ĐẠT
+
+- 2 battery của team (`~/workspace/day38-shots/`,
+  verify-full38-run1.log 01:54:57→02:09:50,
+  verify-full38-run2.log 02:14:14→02:30:33): cả 2 EXIT=0; kiểm
+  từng bước từ thư mục con riêng của từng lần (không ghi đè):
+  unit 754/754, test-db 304/304 (0 failing sections), e2e 164/164,
+  418/Hydration 0, SERVER DIED 0, server SỐNG 5/5 suite mỗi lần;
+  `allowIndexing` trước/sau test-db đều `false`/`false`; baseline
+  sau chạy ĐÚNG 21/3/4. Guard chạy trong cả 2 lần (mỗi log có 1
+  dòng "check-test-db-log: OK").
+- Thư mục lần 1 chứa ~70 file `e2e-*.log` cũ (lỗi copy glob — team
+  đã khai thật trong báo cáo và đã sửa trước lần 2); thư mục lần 2
+  chỉ có đúng 1 file e2e (`e2e-2026-12-02T19-18-51.log`, khớp dòng
+  "e2e: log đầy đủ" trong log chính) — bản sửa có tác dụng.
+- 6 lần proof (`proof-T1..T3`, `proof-F1..F3` + `proof-summary.log`):
+  mỗi lần 304/304, 0 failing sections; T1–T3 bắt đầu "true" kết
+  thúc "true", F1–F3 bắt đầu "false" kết thúc "false" — đúng bảng
+  trong báo cáo. Script `proof-loop38.sh` đặt trạng thái đầu bằng
+  `.pi-tmp-allowset38.mts` (đã xóa sau khi dùng) rồi đọc lại trạng
+  thái cuối cùng bằng script đó.
+- Thử tái hiện flake 2 (`repro2-run-1..20.log` +
+  `repro2-summary.log`): 20/20 exit 0, 0 lần "42501".
+  `repro2-activity.log`: 17 hàng, toàn bộ `client backend` /
+  `hoa`, 0 hàng non-client — khớp báo cáo.
+- Guard thử nghiệm: Pi Em tự chạy lại cả 4 ca (trong repo, không
+  phải từ thư mục shots): log hook-fail → exit 1 (bắt đúng);
+  `proof-T1.log` → exit 0; log red `red-flake1-true.log` → exit 1
+  (bắt đúng); file thiếu → exit 2. Lần đầu Pi Em chạy sai thư mục
+  nên nhận exit 127 "No such file" — lỗi của Pi Em, không phải của
+  script; chạy lại đúng thư mục thì kết quả như trên.
+- Log red-first (`red-flake1-true.log`): tóm tắt "tests 304 /
+  pass 304 / fail 0" nhưng có mục "✖ failing tests:"
+  (`e2e-db.db.test.ts:62:1`, `'true' !== 'false'` ở dòng 96) — đúng
+  là ca tóm tắt che lỗi mà guard mới phải bắt.
+- test:head của team (`test-head38.log`): TẤT CẢ ĐẠT (5 PASS + 2
+  SKIP volatile: category-child, news-detail). Live-check của team:
+  smoke 22/22, go-live 6/6, security 24/24; lập chỉ mục TẮT;
+  chuyển khoản TẮT.
+- Khoảng trống bằng chứng (team đã khai thật, không chặn đóng
+  ngày): vòng proof đầu (T1 ĐẠT, T2/T3 rớt cùng lỗi restore 28 vs
+  25) — log `proof-T2/T3.log` của vòng đó đã bị vòng hai ghi đè
+  (cùng tên file); chỉ còn bằng chứng gián tiếp là log red +
+  kết quả grep trong phiên làm việc, đã ghi trong báo cáo. Vòng
+  hai (6/6) có đủ log. Từ Ngày 38 mục 3, việc ghi đè này không
+  còn xảy ra với battery (run-<timestamp>/), nhưng vòng proof
+  vẫn dùng tên file cố định — lần sau nên đặt tên theo vòng.
+
+### 10.3. VM thay giữa chừng + dựng lại — ĐÃ KIỂM
+
+- ~02:52 giờ VN 03/12, runtime restart (handoff "Background exec
+  session … no confirmed final result after a runtime restart"):
+  battery #1 của Pi Em (`pi-verify-full38.log`, bắt đầu 02:38:38)
+  chết giữa suite quality (log dừng ở các PASS axe @1024, không
+  có dòng EXIT, thư mục con `run-2026-12-03_02-38-38` trống vì
+  chưa tới bước copy cuối battery); không còn tiến trình node /
+  npm / verify nào; dmesg trống (không OOM) — chết do restart,
+  không phải do test rớt. Poll 02:52:34 còn thấy RUNNING (log
+  đứng 57s), poll 02:56:36 thấy log đứng 299s — chưa tới ngưỡng
+  STALLED 10 phút của battery-status.sh nên script vẫn báo RUNNING
+  trong khi tiến trình đã chết. Ghi nhận: ngưỡng STALLED chỉ phát
+  hiện log đứng, không phát hiện tiến trình chết — lần sau nên
+  kiểm thêm tiến trình còn sống khi log đứng quá ~5 phút.
+- PostgreSQL biến mất hoàn toàn sau restart
+  (`/usr/lib/postgresql/`, `/var/lib/postgresql/`,
+  `/etc/postgresql/` đều không còn; `pg_ctlcluster` không có trên
+  PATH; baseline CLI báo "Can't reach database server at
+  localhost:5432"). Battery #2 của Pi Em (bắt đầu 02:57:00) đã
+  dừng bằng tay sau bước lint PASS vì không có DB để chạy tiếp.
+- Pi Em chạy `bash scripts/rebuild-vm.sh` → PASS, TỰ KIỂM 6/6
+  (21/3/4, allowIndexing=false, không khóa giữ) — log
+  `~/workspace/day38-pi-shots/pi-rebuild-vm38.log`. Đây là lần
+  thứ tư Pi Em chứng minh nhánh cài mới thật của rebuild-vm.sh
+  (sau 2 lần Ngày 36 + 1 lần Ngày 37). Baseline kiểm lại bằng
+  CLI: `{"products":21,"orders":3,"categories":4,
+  "allowIndexing":"false","backupHold":false,
+  "backupCountsConfirmedAt":false}`.
+
+### 10.4. Battery riêng của Pi Em — #3 EXIT=0 đầy đủ
+
+- `pi-verify-full38c.log` (03:04:38→03:19:23 giờ VN), poll bằng
+  battery-status.sh trong cùng lượt làm việc, 5 lần: #1 03:04:58
+  RUNNING (lint), #2 03:09:44 RUNNING (e2e shop), #3 03:14:28
+  RUNNING (e2e quality), #4 03:19:13 RUNNING (e2e quality, log
+  đứng 86s), #5 ~03:23 DONE EXIT=0 (kết thúc thật 03:19:23).
+- Typecheck PASS (6s), lint PASS (16s), unit 754/754, test-db
+  304/304 (0 failing sections), build PASS (75s), test-security
+  PASS (36s); e2e 164/164 (shop 31, checkout 16, admin 50, totp
+  13, quality 54); đếm 418/Hydration = 0; SERVER DIED 0; server
+  SỐNG cả 5 suite (health log quality: free 130 MB, available
+  893 MB); guard "check-test-db-log: OK" chạy 1 lần;
+  `allowIndexing` trước/sau test-db: false/false; thư mục con
+  `run-2026-12-03_03-04-38` có đúng 1 file e2e + log server từng
+  suite + 5 health log; baseline sau chạy 21/3/4,
+  allowIndexing=false, không khóa giữ.
+
+### 10.5. test:head của riêng Pi Em — ĐẠT
+
+- Server standalone khởi động lại bằng `scripts/start-standalone.sh
+  3000` (PID 15578, trang chủ 200, chunk JS 200); `npm run
+  test:head` → TẤT CẢ ĐẠT (log
+  `~/workspace/day38-pi-shots/pi-test-head38.log`, 5 PASS + 2 SKIP
+  volatile category-child + news-detail 404 — giống team).
+
+### 10.6. Kiểm tra bắt buộc về rủi ro production — ĐÃ KIỂM ĐỘC LẬP
+
+- `seedDefaultSettings()` chỉ được gọi từ `prisma/seed.ts:102`,
+  và chỉ tạo khi `siteSetting.count() == 0` (khác 0 trả 0, không
+  ghi đè); DB live đã có hàng `"false"` nên seed (nếu chạy) trả 0.
+  Build override trên Vercel có `prisma db seed` mỗi lần deploy,
+  nhưng cùng cơ chế chặn trên nên không tự bật.
+- Không migration nào chạm `seo.allowIndexing` (grep
+  `prisma/migrations/` = 0 kết quả).
+- `cron.ts` chỉ chạm 5 khóa backup (`backup.hold`,
+  `backup.countsConfirmedAt`, `backup.lastInterrupted`,
+  `backup.lastAttempt`, `backup.lastAutoSuccessAt`) — không khóa
+  seo nào.
+- `SiteSetting` có trong danh sách EXPORTED của backup, nhưng
+  restore chỉ ghi vào DB trống đã migrate; bản live (khi có) chứa
+  allowIndexing="false" nên restore không lật thành "true".
+- Đường ghi duy nhất ngoài test là form admin
+  (`saveSettingsToDb("seo", …)` qua `formDataBoolean`) — hành động
+  có chủ đích của admin, không tự động.
+- Ghi nhận (không chặn đóng ngày, để Claude quyết có thành mục
+  Ngày 39 không): `validateSeo` (`settings.ts:473`) mặc định
+  `input.allowIndexing ?? true` — nếu form SEO admin từng submit
+  thiếu trường này thì giá trị đã validate là "true" và
+  `saveSettingsToDb` (chỉ ghi khóa đã đổi) sẽ ghi "true" lên live.
+  Đây là hành động admin, không phải đường tự động, nhưng là một
+  chân vấp tiềm ẩn: giá trị mặc định an toàn cho lập chỉ mục nên
+  là `false`, không phải `true`.
+
+### 10.7. A kiểm lại — vẫn CHƯA KIỂM (ngày thứ tư)
+
+- Kiểm lại sau battery #3 (~03:23 giờ VN 03/12): live GET
+  `/api/cron/daily` → 503, `/api/health/backup` →
+  `{"ok":false}`, home 200. Henry vẫn chưa xong Phần F. Đây là
+  ngày thứ tư liên tiếp; hạn chót đề xuất trong đặc tả Ngày 38
+  (trước khi kết thúc Ngày 38) đã qua — **rủi ro nghiêm trọng:
+  production không có bản sao lưu nào chạy được, chưa từng diễn
+  tập khôi phục từ bản live** (dòng đầu báo cáo vẫn đúng).
+  go-live vẫn bị chặn bởi A.
+
+### 10.8. Chưa kiểm / chưa xác minh
+
+- Số đếm unit/test-db của vòng proof đầu T2/T3 (log bị ghi đè —
+  xem 10.2).
+- Cơ chế autovacuum của flake restore 42501 (20 lần lặp không tái
+  hiện, sampler không bắt được backend non-client nào) — sửa
+  phòng ngừa, chưa xác nhận nguyên nhân.
+- `validateSeo` mặc định `?? true` (xem 10.6) — chưa quyết có
+  sửa không.
+- npm audit --omit=dev (của Henry, VM vẫn bị proxy chặn 403).
+
+### 10.9. Kết luận kiểm độc lập
+
+- Code Ngày 38 đúng đặc tả (test tự cô lập, không đặt lại ở
+  script; assert dòng 96 giữ nguyên; guard "failing tests" chạy
+  trong verify.sh và đã thử 4 ca); log team đúng; battery #3 của
+  Pi Em EXIT=0 đầy đủ (754/754 + 304/304 + 164/164) trên DB vừa
+  dựng lại sau VM thay; test:head ĐẠT.
+- Flake 1 đã sửa xong với bằng chứng 6/6; flake 2 sửa phòng ngừa,
+  nguyên nhân chưa xác nhận — theo dõi tiếp.
+- A vẫn CHƯA KIỂM ngày thứ tư; go-live bị chặn bởi A (dòng đầu
+  báo cáo vẫn đúng).
+- Đếm file cuối (so với remote main fbc33e7, bỏ ci.yml): **8 file,
+  +643/−27** — báo cáo này 461 dòng (trong đó §10 thêm 222 dòng so
+  với 239 dòng lúc viết §7); không đổi code sản xuất → giữ tag
+  v1.0-rc12, không tag mới.
+
+### 10.10. Đếm file cuối (sau §10)
+
+- Đếm file (MỘT cách duy nhất, so với remote main fbc33e7, bỏ
+  ci.yml): **8 file, +643/−27** — `docs/reports/ngay-38.md`
+  (+461/−0: báo cáo này, 461 dòng, §10 thêm 222 dòng so với 239
+  dòng lúc viết §7), `e2e/lib/e2e-db.db.test.ts` (+37/−6),
+  `src/lib/settings.db.test.ts` (+26/−5),
+  `src/lib/backup/restore.db.test.ts` (+24/−4),
+  `src/lib/email.db.test.ts` (+20/−1), `scripts/verify.sh`
+  (+30/−3), `scripts/run-battery.sh` (+21/−8),
+  `scripts/check-test-db-log.sh` (mới, +24/−0).
+- Không đổi code sản xuất → **GIỮ v1.0-rc12, KHÔNG tag mới**.
