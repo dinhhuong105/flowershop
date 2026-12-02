@@ -103,3 +103,174 @@
 - Đếm file (MỘT cách duy nhất, so với remote main `aa5572b`, bỏ ci.yml): **6 file, +192/−7** — `src/lib/settings.ts` (+13/−2: `validateSeoValues` fallback false + `DEFAULT_SETTINGS.allowIndexing` false), `src/lib/settings.test.ts` (+9/−2: test mới thiếu trường → false + sửa test mặc định), `src/lib/settings.db.test.ts` (+2/−0: assert DB trống), `scripts/battery-status.sh` (+51/−3: trạng thái PROCESS DEAD + kiểm PID), `scripts/run-battery.sh` (+12/−0: ghi/xóa `battery.pid`), `docs/reports/ngay-39.md` (mới, +105/−0: báo cáo này, 105 dòng, chưa kể §10 của Pi Em — §10 sẽ làm số đếm tăng thêm khi Pi Em kiểm độc lập xong).
 - Đổi code sản xuất (`src/lib/settings.ts`) → **tag v1.0-rc13** (theo đặc tả; Pi Em tag khi đẩy).
 - Kết luận: validateSeo đã sửa đúng (điều tra trước, red-first, fallback false, mặc định DB trống/mới thành false, chỉ 1 test bị ảnh hưởng); battery-status.sh có thêm kiểm tiến trình (8 ca thử nghiệm, vòng đời PID đã kiểm bằng battery thật); proof log đặt tên theo vòng; 2 battery liên tiếp EXIT=0 (755/755 + 304/304 + 164/164); test:head ĐẠT; live 22/22 + 6/6 + 24/24 (code Ngày 38, chưa đẩy Ngày 39); A và D vẫn CHƯA KIỂM (Henry), A là rủi ro nghiêm trọng ngày thứ năm.
+
+## §10. Kiểm độc lập của Pi Em (03/12 ~04:15–04:34 giờ VN)
+
+### 10.1. Đọc code — ĐẠT
+
+- `src/lib/settings.ts:208`: `DEFAULT_SETTINGS.allowIndexing`
+  `true` → `false`, kèm comment giải thích (DB trống/mới không lập
+  chỉ mục cho tới khi Henry bật có chủ đích). `settings.ts:473`:
+  `input.allowIndexing ?? true` → `?? false`, kèm comment dài
+  giải thích vì sao không chọn "giữ nguyên giá trị đang lưu" (hàm
+  thuần, không truy cập DB, chữ ký không có tham số giá trị hiện
+  tại; đổi chữ ký lan sang caller + test mà không thêm an toàn nào
+  so với `false` vì đường gọi duy nhất luôn truyền boolean tường
+  minh). Đúng phương án Claude chấp nhận.
+- `src/lib/settings.test.ts`: test mới "thiếu trường allowIndexing
+  → false, KHÔNG bật ngầm" (gọi `validateSeoValues` chỉ với
+  `titleTemplate`, assert `values.allowIndexing === false`,
+  `errors` rỗng); test mặc định cũ đổi tên + assert `false`.
+- `src/lib/settings.db.test.ts`: assert thêm trong test "bảng
+  trống → đọc được mặc định": `mergeSettings(partial).allowIndexing
+  === false`.
+- `scripts/battery-status.sh`: thêm trạng thái thứ tư `PROCESS
+  DEAD`. `pid_alive()` kiểm `kill -0` + dòng lệnh phải chứa
+  `run-battery`/`verify:full` (chống PID tái sử dụng). Khi log
+  đứng ≥300s và có PID file: PID sống → `RUNNING` dù log đứng lâu
+  (bước dài không ghi log), không báo `STALLED`; PID chết →
+  `PROCESS DEAD`, exit 1. Không có PID file hoặc PID file hỏng →
+  giữ hành vi cũ (`STALLED` sau 10 phút). Mã thoát giữ nguyên
+  (0 = DONE EXIT=0; 1 = RUNNING/STALLED/PROCESS DEAD/DONE EXIT≠0;
+  2 = không có log). Không dùng pgrep fallback — đúng lý do trong
+  comment (không phân biệt được 2 lần chạy khác thư mục).
+- `scripts/run-battery.sh`: ghi `$$` vào `$LOGDIR/battery.pid`
+  khi bắt đầu, in dòng `== PID battery: … ==` vào đầu log, xóa
+  PID file sau khi ghi xong `EXIT=`.
+- `proof-loop38.sh` nằm ngoài repo nên không nằm trong đếm file
+  (xem 10.2).
+
+### 10.2. Kiểm điều tra + log của team — ĐẠT
+
+- Điều tra `formDataBoolean` kiểm lại đúng:
+  `src/app/admin/settings/actions.ts:54-58` — `formData.get(key)`
+  trả `null` khi thiếu trường → `value === "on" || value ===
+  "true"` → `false`. Form SEO (`SeoSettingsForm.tsx:212-218`):
+  một checkbox duy nhất `name="allowIndexing"`, controlled,
+  không có hidden input (grep `hidden` trong file chỉ ra dòng
+  244 là class CSS `overflow-hidden`); chọn → gửi
+  `allowIndexing=on` → `true`; bỏ chọn → không gửi trường nào →
+  `false`. Hộp thoại xác nhận khi tắt lập chỉ mục đang BẬT có
+  thật (`showModal`, dòng 21; comment dòng 6-7, 12).
+- Đường gọi `validateSeoValues` ngoài test: chỉ
+  `actions.ts:233` trong `saveSeoSettingsAction` (grep toàn `src`
+  — các hit còn lại đều trong `settings.test.ts`). Không API
+  route, seed hay cron nào gọi nó. Kết luận "bẫy tiềm ẩn, chưa
+  phải đường live" là đúng.
+- Red-first: log `red-validate-seo-missing-allowindexing.log` —
+  29 tests, 28 pass, 1 fail, `AssertionError: true !== false` —
+  đúng là test mới rớt với code cũ. Green: `settings.test.ts`
+  29/29; `settings.test.ts` + `readiness.test.ts` 59/59;
+  `settings.db.test.ts` 10/10, 0 mục "failing tests".
+  Typecheck exit 0; lint exit 0 (4 warnings ở file không động
+  vào — kiểm lại log `lint.log`, đúng 4 file team nêu).
+- 2 battery của team (`~/workspace/day39-shots/`):
+  run1 03:35:15→03:51:33, run2 03:54:11→04:10:32, cả 2 EXIT=0;
+  kiểm từng bước từ thư mục con riêng: unit 755/755, test-db
+  304/304 (0 failing sections), e2e 164/164, 418/Hydration 0,
+  SERVER DIED 0, server SỐNG 5/5 suite mỗi lần; `allowIndexing`
+  trước/sau test-db đều `false`/`false`; guard
+  "check-test-db-log: OK" chạy cả 2 lần; mỗi thư mục con có đúng
+  1 file e2e; `battery.pid` đã bị xóa sau DONE (kiểm lại: không
+  còn file). Unit 755/755 (tăng 1 so với 754/754 — đúng +1 test
+  mới của Ưu tiên 1).
+- battery-status.sh 8 ca: Pi Em tự thử lại 2 ca mới bằng log giả
+  + PID file trong `/tmp/batt39-pi`: PID chết 999999, log đứng
+  10 phút → `PROCESS DEAD`, exit 1; PID sống (tiến trình giả
+  `run-battery-fake.sh`, PID 33659), log đứng 601s → `RUNNING —
+  log đứng 601s (>5 phút) nhưng tiến trình battery còn sống`,
+  exit 1. Cả 2 ca đều đúng. (Lưu ý: lần đầu Pi Em dùng `pkill -f
+  "run-battery-fake.sh"` không có bracket trick nên pkill khớp
+  luôn dòng lệnh của chính shell mình và bị SIGTERM — đúng bẫy
+  đã ghi trong AGENTS.md; chạy lại với `run-battery-fak[e].sh`
+  thì dọn xong. Tiến trình giả đã kill, xác nhận không còn.)
+- proof-loop38.sh: `bash …/proof-loop38.sh xyz` → exit 2 +
+  usage; `ls` không còn file `proof-r*` nào trong
+  `~/workspace/day38-shots/` — khớp báo cáo. (Việc chạy thử tạo
+  file r2 bằng npm giả thì Pi Em không chạy lại — đã có bằng
+  chứng của team + kiểm lại trạng thái dọn dẹp; ghi là chưa chạy
+  lại, không phải đã kiểm.)
+- test:head của team (`test-head39.log`): TẤT CẢ ĐẠT (5 PASS +
+  2 SKIP volatile). Live-check của team (code Ngày 38): smoke
+  22/22, go-live 6/6, security 24/24; lập chỉ mục TẮT; chuyển
+  khoản TẮT.
+- Handoff worker Ưu tiên 2 ghi 2 exec "failed": exit 2 là ca
+  đối số sai có chủ đích (Pi Em chạy lại, exit 2 + usage — đã
+  xác minh); `output_drain_timeout` với exit 0 chưa đối chiếu
+  lệnh cụ thể — không ảnh hưởng kết quả đã kiểm (8 ca + vòng
+  đời PID + proof-loop đều đã kiểm lại). Ghi lại đúng như báo
+  cáo, không chặn đóng ngày.
+
+### 10.3. Battery riêng của Pi Em — EXIT=0 đầy đủ
+
+- `pi-verify-full39.log` (04:15:38→04:32:02 giờ VN), poll bằng
+  battery-status.sh trong cùng lượt làm việc, 5 lần: #1 04:15:53
+  RUNNING (lint), #2 04:20:34 RUNNING (e2e shop), #3 04:25:15
+  RUNNING (e2e totp, log đứng 31s), #4 04:29:58 RUNNING (e2e
+  quality, log đứng 41s), #5 ~04:34 DONE EXIT=0 (kết thúc
+  thật 04:32:02).
+- Typecheck PASS (7s), lint PASS (15s), unit 755/755, test-db
+  304/304 (0 failing sections), build PASS (75s), test-security
+  PASS (35s); e2e 164/164 (shop 31, checkout 16, admin 50, totp
+  13, quality 54); đếm 418/Hydration = 0; SERVER DIED 0; guard
+  "check-test-db-log: OK" chạy 1 lần; `allowIndexing` trước/sau
+  test-db: false/false; thư mục con `run-2026-12-03_04-15-38`
+  có đúng 1 file e2e + log server từng suite + 5 health log;
+  `battery.pid` đã bị xóa sau DONE; baseline sau chạy 21/3/4,
+  allowIndexing=false, không khóa giữ.
+
+### 10.4. test:head của riêng Pi Em — ĐẠT
+
+- Server standalone khởi động lại bằng `scripts/start-standalone.sh
+  3000` (PID 40277, trang chủ 200, chunk JS 200); `npm run
+  test:head` → TẤT CẢ ĐẠT (log
+  `~/workspace/day39-pi-shots/pi-test-head39.log`, 5 PASS + 2 SKIP
+  volatile category-child + news-detail 404 — giống team).
+
+### 10.5. A kiểm lại — vẫn CHƯA KIỂM (ngày thứ năm)
+
+- Kiểm lại sau battery (~04:34 giờ VN 03/12): live GET
+  `/api/cron/daily` → 503, `/api/health/backup` →
+  `{"ok":false}`, home 200. Henry vẫn chưa xong Phần F. Đây là
+  ngày thứ năm liên tiếp; hạn cứng đầu Ngày 39 đã qua —
+  **rủi ro nghiêm trọng: production không có bản sao lưu nào
+  chạy được, chưa từng diễn tập khôi phục từ bản live** (dòng
+  đầu báo cáo vẫn đúng). `restore-drill.sh` với bản live đầu
+  tiên không chạy được (chưa có bản live nào). go-live vẫn bị
+  chặn bởi A.
+
+### 10.6. Chưa kiểm / chưa xác minh
+
+- Việc chạy thử tạo file proof r2 bằng npm giả (xem 10.2) —
+  Pi Em chưa chạy lại.
+- Lệnh cụ thể gây `output_drain_timeout` trong handoff worker
+  Ưu tiên 2 (xem 10.2) — chưa đối chiếu, không ảnh hưởng kết
+  quả.
+- Flake 2 (restore 42501): không tái hiện trong 2 battery Ngày
+  39 — chỉ theo dõi.
+- npm audit --omit=dev (của Henry, VM vẫn bị proxy chặn 403).
+
+### 10.7. Kết luận kiểm độc lập
+
+- Code Ngày 39 đúng đặc tả (điều tra trước, red-first,
+  fallback false với lý do ghi trong code, mặc định DB trống/mới
+  thành false, chỉ 1 test bị ảnh hưởng); log team đúng; battery
+  của Pi Em EXIT=0 đầy đủ (755/755 + 304/304 + 164/164);
+  test:head ĐẠT.
+- A vẫn CHƯA KIỂM ngày thứ năm; go-live bị chặn bởi A (dòng đầu
+  báo cáo vẫn đúng).
+- Đếm file cuối (so với remote main aa5572b, bỏ ci.yml): **6 file,
+  +363/−7** — báo cáo này 276 dòng (trong đó §10 thêm 171 dòng so
+  với 105 dòng lúc viết §7); đổi code sản xuất → **tag v1.0-rc13**.
+
+### 10.8. Đếm file cuối (sau §10)
+
+- Đếm file (MỘT cách duy nhất, so với remote main aa5572b, bỏ
+  ci.yml): **6 file, +363/−7** — `docs/reports/ngay-39.md`
+  (+276/−0: báo cáo này, 276 dòng, §10 thêm 171 dòng so với 105
+  dòng lúc viết §7), `src/lib/settings.ts` (+13/−2),
+  `src/lib/settings.test.ts` (+9/−2),
+  `src/lib/settings.db.test.ts` (+2/−0),
+  `scripts/battery-status.sh` (+51/−3),
+  `scripts/run-battery.sh` (+12/−0).
+- Đổi code sản xuất → **tag v1.0-rc13**.
