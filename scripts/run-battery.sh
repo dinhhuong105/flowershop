@@ -3,6 +3,9 @@
 # workspace — KHÔNG dùng /tmp (VM thay là mất log), kèm dòng EXIT=<mã>
 # + timestamp ở cuối. Ngày 36 B: biện pháp cứng chống lỗi chờ tín hiệu
 # (§8.1 — đọc log theo mốc cố định mỗi 5 phút, không "chờ tín hiệu").
+# Ngày 40-5 (truy vết): đầu log ghi HEAD + trạng thái cây làm việc, để
+# một battery EXIT=0 luôn gắn được với đúng mã nguồn đã chạy; cây bẩn
+# thì ghi kèm hash sha256 của toàn bộ diff, gồm cả file mới chưa commit.
 #
 # Cách dùng:
 #   bash scripts/run-battery.sh [ĐƯỜNG_DẪN_LOG]
@@ -43,10 +46,52 @@ RUN_DIR="$LOGDIR/run-$RUN_ID"
 mkdir -p "$RUN_DIR"
 
 START="$(date -u -d "@$(( START_EPOCH + 25200 ))" '+%Y-%m-%d %H:%M:%S giờ VN')"
+
+# Truy vết (Ngày 40, Ưu tiên 5): HEAD + trạng thái cây làm việc tại lúc
+# battery bắt đầu. Cây sạch = `git status --porcelain` rỗng. Cây bẩn
+# thì hash sha256 của toàn bộ diff: `git diff HEAD` (đổi trên file đã
+# track, cả staged lẫn unstaged) CỘNG nội dung từng file mới chưa
+# commit — file mới không có trong `git diff` nên phải băm riêng, mỗi
+# file kèm đường dẫn để đổi tên file cũng đổi hash. Không dùng
+# `git add --intent-to-add` (sẽ sửa index của repo). Nếu không phải
+# repo git thì ghi rõ "(không xác định)" thay vì nhận vơ là sạch.
+if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD)"
+  STATUS_LINES="$(git -C "$ROOT" status --porcelain)"
+  if [ -z "$STATUS_LINES" ]; then
+    TREE_STATE="sạch"
+    TREE_HASH=""
+  else
+    TREE_STATE="có thay đổi chưa commit"
+    TREE_HASH="$(
+      {
+        git -C "$ROOT" diff HEAD 2>/dev/null
+        git -C "$ROOT" ls-files --others --exclude-standard -z 2>/dev/null |
+          while IFS= read -r -d '' f; do
+            printf -- '--- file mới chưa commit: %s\n' "$f"
+            sha256sum "$ROOT/$f" 2>/dev/null
+          done
+      } | sha256sum | cut -d' ' -f1
+    )"
+  fi
+else
+  HEAD_SHA="(không phải repo git)"
+  STATUS_LINES=""
+  TREE_STATE="(không xác định)"
+  TREE_HASH=""
+fi
+
 {
   echo "== battery bắt đầu: $START =="
   echo "== lệnh: npm run verify:full (từ $ROOT) =="
   echo "== PID battery: $$ (file: $PID_FILE) =="
+  echo "== HEAD: $HEAD_SHA =="
+  echo "== cây làm việc: $TREE_STATE =="
+  if [ "$TREE_STATE" = "có thay đổi chưa commit" ]; then
+    echo "== git status --porcelain: =="
+    printf '%s\n' "$STATUS_LINES"
+    echo "== hash diff (gồm file mới chưa commit): $TREE_HASH =="
+  fi
   echo "== log từng bước: $RUN_DIR =="
 } > "$LOG"
 
