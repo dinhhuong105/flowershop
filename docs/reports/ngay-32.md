@@ -106,3 +106,8 @@ Nghiệm thu A: lệnh chạy server thử dùng `&` nền cả chuỗi `cd … 
 ### §10.7 Kết luận
 
 Ngày 32 sẵn sàng đẩy + tag **v1.0-rc9**. DB sau mọi việc về đường chuẩn (21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`, kiểm lại sáng 02/12 sau khi dựng lại DB).
+
+### §10.8 Đẩy + tag + live-check — XONG (02/12 ~07:1x giờ VN)
+
+- Đẩy: nhánh `rc9-push` từ remote main `c3f3a74`, cherry-pick 5 commit (B, A, D, báo cáo, §10) → `4bb6aff`; diff hai chiều vs local main = CHỈ `.github/workflows/ci.yml` (256 dòng xóa — file chỉ có ở local, không lên remote). Đẩy nhánh lên main, checkout main trước rồi xóa nhánh. **Tag `v1.0-rc9` trên `4bb6aff`**, đã đẩy; ls-remote xác nhận remote main = tag = `4bb6aff`. Askpass #182 đã xóa.
+- Live-check trên bản mới: home 200; cron 503, health/backup `{"ok":false}` (chưa có env — đúng như kỳ vọng, Phần C vẫn CHƯA KIỂM); **smoke 22/22, go-live 6/6, security 24/24** (log `pi-smoke-live32.log`, `pi-golive-live32.log`, `pi-security-live32.log`). Lập chỉ mục vẫn TẮT (robots Disallow: /, go-live check INFO).
