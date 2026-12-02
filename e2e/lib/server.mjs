@@ -180,7 +180,7 @@ export async function startStandalone(repoRoot, port, envFile, log) {
     if (rc.status !== 200) throw new Error(`e2e: chunk ${chunk} trả ${rc.status}`);
   }
   log(`e2e: server lên tại ${base} (PID ${server.pid}).`);
-  return { server, base, uploadsDir: path.join(repoRoot, ".next/standalone/public/uploads") };
+  return { server, base, uploadsDir: path.join(repoRoot, ".next/standalone/public/uploads"), logFile };
 }
 
 export async function stopServer(proc, port) {

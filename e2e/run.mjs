@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFile } from "node:child_process";
+import { execFile, execSync } from "node:child_process";
 import { CDP, evaljs, launchChrome, sleep } from "./lib/cdp.mjs";
 import { Checks } from "./lib/checks.mjs";
 import { createPageCtx } from "./lib/ctx.mjs";
@@ -28,10 +28,60 @@ const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const logFile = path.join(shotsDir, `e2e-${ts}.log`);
 fs.mkdirSync(shotsDir, { recursive: true });
 const logStream = fs.createWriteStream(logFile, { flags: "a" });
+// Ngày 37-2: đếm "418"/"Hydration" trong log e2e để theo dõi #418.
+let hydrationHits = 0;
 function log(...args) {
   const line = args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ");
+  if (/418|Hydration/.test(line)) hydrationHits++;
   console.log(line);
   logStream.write(line + "\n");
+}
+
+// Ngày 37-2: chẩn đoán flake "server e2e chết giữa suite"
+// (Ngày 36 §10.4 — server cổng 3321 chết giữa suite admin, chưa rõ
+// nguyên nhân, 1/2 lần chạy của Pi Em). Log server được cắt theo
+// từng suite; cuối mỗi suite ghi snapshot free -m + dmesg tail.
+// Không tự retry ngầm để che lỗi: server chết thì ghi rõ và để
+// các suite sau rớt tự nhiên.
+const serverLogPath = path.join(repoRoot, ".next/standalone-server.log");
+
+async function checkServerAlive(serverProc, base) {
+  if (!serverProc) return { alive: false, why: "chưa có tiến trình server" };
+  if (serverProc.exitCode !== null) return { alive: false, why: `tiến trình đã thoát (mã ${serverProc.exitCode})` };
+  try {
+    const res = await fetch(`${base}/`, { signal: AbortSignal.timeout(5000) });
+    if (res.status === 200) return { alive: true };
+    return { alive: false, why: `trả ${res.status} thay vì 200` };
+  } catch (err) {
+    return { alive: false, why: `fetch lỗi: ${String(err).slice(0, 120)}` };
+  }
+}
+
+function vnStamp() {
+  return new Date(Date.now() + 7 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
+}
+
+function snapshotHealth(outFile, suite, aliveInfo) {
+  let free = "(không đọc được free -m)";
+  try {
+    free = execSync("free -m", { encoding: "utf8" }).trim();
+  } catch {}
+  let dmesg = "(không đọc được dmesg)";
+  try {
+    dmesg = execSync("dmesg 2>/dev/null | tail -20", { encoding: "utf8" }).trim() || "(dmesg trống)";
+  } catch {}
+  fs.writeFileSync(
+    outFile,
+    [
+      `server-health sau suite ${suite} — ${vnStamp()} giờ VN`,
+      `server: ${aliveInfo.alive ? "SỐNG" : "CHẾT — " + aliveInfo.why}`,
+      "--- free -m ---",
+      free,
+      "--- dmesg tail -20 ---",
+      dmesg,
+      "",
+    ].join("\n"),
+  );
 }
 
 const SUITES = [
@@ -117,6 +167,12 @@ async function main() {
     for (const suite of selected) {
       const checks = new Checks(suite.name, log);
       allChecks.push(checks);
+      // Ngày 37-2: kiểm server còn sống TRƯỚC suite — chết thì ghi rõ.
+      const aliveBefore = await checkServerAlive(serverProc, base);
+      if (!aliveBefore.alive) {
+        log(`SERVER DIED trước suite ${suite.name} — ${aliveBefore.why}`);
+      }
+      const sliceStart = fs.existsSync(serverLogPath) ? fs.statSync(serverLogPath).size : 0;
       const mod = await import(suite.file);
       const sessionId = await cdp.newPage();
       // Cô lập phiên giữa các suite: checkout đăng nhập admin để
@@ -146,6 +202,24 @@ async function main() {
         } catch {}
       }
       log(`== e2e: suite ${suite.name}: ${checks.pass} PASS, ${checks.fail} FAIL (${Math.round((Date.now() - t0) / 1000)}s) ==`);
+      // Ngày 37-2: cắt log server của suite này + snapshot sức khỏe.
+      try {
+        const buf = fs.existsSync(serverLogPath) ? fs.readFileSync(serverLogPath) : Buffer.alloc(0);
+        const sliceEnd = Math.min(buf.length, fs.existsSync(serverLogPath) ? fs.statSync(serverLogPath).size : 0);
+        fs.writeFileSync(path.join(shotsDir, `server-${suite.name}.log`), buf.subarray(sliceStart, sliceEnd));
+        log(`e2e: log server suite ${suite.name}: e2e/shots/server-${suite.name}.log (${Math.max(0, sliceEnd - sliceStart)} byte)`);
+      } catch (err) {
+        log(`e2e: không cắt được log server suite ${suite.name}: ${err.message}`);
+      }
+      const aliveAfter = await checkServerAlive(serverProc, base);
+      try {
+        snapshotHealth(path.join(shotsDir, `server-health-${suite.name}.log`), suite.name, aliveAfter);
+      } catch (err) {
+        log(`e2e: không ghi được snapshot sức khỏe suite ${suite.name}: ${err.message}`);
+      }
+      if (!aliveAfter.alive) {
+        log(`SERVER DIED sau suite ${suite.name} — ${aliveAfter.why}`);
+      }
     }
   } catch (err) {
     log(`e2e: LỖI RUNNER: ${err?.stack || err}`);
@@ -209,6 +283,7 @@ async function main() {
     const ok = totalFail === 0 && baselineOk;
     log(`e2e: ${ok ? "TẤT CẢ PASS" : "CÓ FAIL"}`);
     if (!ok) process.exitCode = 1;
+    log(`e2e: đếm 418/Hydration trong log: ${hydrationHits}`);
     logStream.end();
   }
 }
