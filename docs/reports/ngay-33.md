@@ -98,3 +98,9 @@ C (diễn tập live — chờ Phần F), npm audit (không chạy lại), hydra
 ### §10.6 Kết luận
 
 Ngày 33 sẵn sàng đẩy + tag **v1.0-rc10**.
+
+### §10.8 Đẩy + tag + kiểm live
+
+- Đẩy: branch `rc10-push` off remote main `7339655`, cherry-pick 4 commit (A, B, báo cáo, §10) → `bb24518`; two-dot diff vs local main = chỉ ci.yml (256 deletions — ci.yml chỉ có ở local, không đẩy). Remote main `bb24518`, tag **`v1.0-rc10` trên `bb24518`** (ls-remote xác nhận remote main = tag = bb24518). Askpass #186 (đẩy main) + #187 (đẩy tag) đã dùng và xóa.
+- **Sự cố đẩy lần đầu (lỗi của Pi Em, không phải lỗi app):** lệnh đẩy đầu tiên tự ghi đè `GH_TOKEN` bằng kết quả của một lệnh placeholder không tồn tại → token rỗng → GitHub báo "Invalid username or token". Chạy lại với token lấy từ `muse.db` qua `env` (không ghi đè) thì đẩy thành công ngay. Bài học: không bao giờ gán `GH_TOKEN=$(...)` trong lệnh đẩy — token chỉ đi qua tham số `env`.
+- Live-check trên bản deploy mới: home 200; smoke **22/22** (`pi-smoke-live33.log`), go-live **6/6** (`pi-golive-live33.log`), security **24/24** (`pi-security-live33.log`); cron live 503, health/backup `{"ok":false}` (chưa có env, như kỳ vọng); indexing OFF (robots Disallow: /).
