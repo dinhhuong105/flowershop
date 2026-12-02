@@ -184,4 +184,26 @@ describe("e2e-db: dọn trạng thái sao lưu (Ngày 33 A)", () => {
     assert.notEqual(evil.status, 0);
     assert.match(evil.out + evil.err, /Từ chối chạy/);
   });
+
+  it("guard localhost (Ngày 35): chấp nhận [0:0:0:0:0:0:0:1]; từ chối [::ffff:127.0.0.1]", async () => {
+    const base = new URL(process.env.DATABASE_URL ?? "");
+    const variant = (hostname: string) => {
+      const u = new URL(base.toString());
+      u.hostname = hostname;
+      return u.toString();
+    };
+
+    // [0:0:0:0:0:0:0:1]: WHATWG chuẩn hóa về [::1] — guard phải
+    // chấp nhận. Nối DB thật, baseline trả JSON, exit 0.
+    const full = runCli(["baseline"], { DATABASE_URL: variant("[0:0:0:0:0:0:0:1]") });
+    assert.equal(full.status, 0);
+    assert.equal(parseJson(full.out).products, 21);
+
+    // [::ffff:127.0.0.1]: dạng IPv6 ánh xạ IPv4 — về mặt ngữ nghĩa
+    // là 127.0.0.1, nhưng guard CỐ Ý từ chối (bảo thủ: chỉ chấp nhận
+    // đúng 3 dạng localhost đã liệt kê, không suy diễn thêm).
+    const mapped = runCli(["baseline"], { DATABASE_URL: variant("[::ffff:127.0.0.1]") });
+    assert.notEqual(mapped.status, 0);
+    assert.match(mapped.out + mapped.err, /Từ chối chạy/);
+  });
 });
