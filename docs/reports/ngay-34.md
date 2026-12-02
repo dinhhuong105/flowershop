@@ -116,3 +116,9 @@ Log `~/workspace/day34-pi-shots/pi-test-head34.log` (server khởi động lại
 ### 10.6. Kết luận — sẵn sàng đẩy
 
 Code đúng đặc tả; battery độc lập exit 0 trên cây cuối; test:head đạt; diễn tập guard đỏ/xanh của riêng Pi Em đều đúng thiết kế; DB về đường chuẩn. Đẩy + tag **v1.0-rc11**, live-check, rồi gửi Claude nghiệm thu.
+
+### 10.7. Đẩy + tag + live-check (02/12 ~13:4x giờ VN)
+
+- Đẩy: nhánh `rc11-push` từ remote main `caa9e11`, cherry-pick 4 commit (974afbf, 0806725, 269be59, b5ca9ff) → `39726de`; diff hai chấm nhánh vs local main = CHỈ `.github/workflows/ci.yml` (256 dòng xóa — file chỉ có ở local, không đẩy). Đẩy nhánh:main thành công; checkout main trước rồi mới xóa nhánh (không lặp lỗi Ngày 30 đứng trên nhánh rồi xóa).
+- Tag **`v1.0-rc11` trên `39726de`**, đã đẩy; `git ls-remote` xác nhận remote main = tag = 39726de. Token truyền nguyên văn qua tham số `env` + askpass #189, không gán `GH_TOKEN=$(...)` trong lệnh (đúng quy tắc §8.2 mới); askpass đã xóa sau khi đẩy.
+- Live-check trên bản deploy mới (deployment id `9k9hv-1796193670957`, đổi so với Ngày 33): smoke **22/22** (log `pi-smoke-live34.log`), go-live **6/6** (log `pi-golive-live34.log`), security-scan-live **24/24** (log `pi-security-live34.log`); trang chủ 200; cron live 503, health/backup live `{"ok":false}` (chưa có env Phần F, như dự kiến); lập chỉ mục vẫn TẮT.
