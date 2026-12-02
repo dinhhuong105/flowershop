@@ -94,14 +94,9 @@ export type BackupHold = {
   newProducts: number;
 };
 
-export async function getBackupHold(): Promise<BackupHold | null> {
-  const row = await db.siteSetting.findUnique({
-    where: { key: BACKUP_HOLD_KEY },
-    select: { value: true },
-  });
-  if (!row) return null;
+function parseBackupHold(value: string): BackupHold | null {
   try {
-    const parsed = JSON.parse(row.value) as Partial<BackupHold>;
+    const parsed = JSON.parse(value) as Partial<BackupHold>;
     if (
       typeof parsed.at !== "string" ||
       typeof parsed.baselineOrders !== "number" ||
@@ -121,6 +116,15 @@ export async function getBackupHold(): Promise<BackupHold | null> {
   } catch {
     return null;
   }
+}
+
+export async function getBackupHold(): Promise<BackupHold | null> {
+  const row = await db.siteSetting.findUnique({
+    where: { key: BACKUP_HOLD_KEY },
+    select: { value: true },
+  });
+  if (!row) return null;
+  return parseBackupHold(row.value);
 }
 
 async function recordBackupHold(hold: BackupHold): Promise<void> {
@@ -159,32 +163,51 @@ export async function confirmBackupCountsDrop(
   | { ok: true; confirmedAt: string }
   | { ok: false; reason: "no-hold" | "hold-changed" }
 > {
-  const hold = await getBackupHold();
-  if (!hold) return { ok: false, reason: "no-hold" };
-  if (typeof holdAt !== "string" || holdAt.length === 0 || holdAt !== hold.at) {
-    return { ok: false, reason: "hold-changed" };
-  }
-  const confirmedAt = new Date().toISOString();
-  const confirmation: BackupCountsConfirmation = {
-    at: confirmedAt,
-    orders: hold.newOrders,
-    products: hold.newProducts,
-  };
-  await db.siteSetting.upsert({
-    where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
-    update: { value: JSON.stringify(confirmation) },
-    create: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY, value: JSON.stringify(confirmation) },
+  // Ngày 35 — chống race: đọc + kiểm tra + xóa trạng thái giữ phải
+  // là một khối nguyên tử. Hai yêu cầu đồng thời trước đây đều đọc
+  // được trạng thái giữ rồi cùng xác nhận (2 ok:true, 2 dòng audit).
+  // Cách sửa: compare-and-set — xóa trạng thái giữ CHỈ KHI giá trị
+  // vẫn đúng bản đã đọc (deleteMany có điều kiện trên value). Hai
+  // yêu cầu đồng thời → chỉ một xóa được (bên còn lại thấy count 0
+  // → hold-changed, route trả 409). Toàn bộ việc xác nhận chỉ có 3
+  // câu lệnh trong transaction nhỏ này (xóa CAS + ghi mốc + audit),
+  // không phải transaction lớn; xóa CAS là điều kiện quyết định.
+  return db.$transaction(async (tx) => {
+    const row = await tx.siteSetting.findUnique({
+      where: { key: BACKUP_HOLD_KEY },
+      select: { value: true },
+    });
+    if (!row) return { ok: false, reason: "no-hold" };
+    const hold = parseBackupHold(row.value);
+    if (!hold) return { ok: false, reason: "no-hold" };
+    if (typeof holdAt !== "string" || holdAt.length === 0 || holdAt !== hold.at) {
+      return { ok: false, reason: "hold-changed" };
+    }
+    const claimed = await tx.siteSetting.deleteMany({
+      where: { key: BACKUP_HOLD_KEY, value: row.value },
+    });
+    if (claimed.count === 0) return { ok: false, reason: "hold-changed" };
+    const confirmedAt = new Date().toISOString();
+    const confirmation: BackupCountsConfirmation = {
+      at: confirmedAt,
+      orders: hold.newOrders,
+      products: hold.newProducts,
+    };
+    await tx.siteSetting.upsert({
+      where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
+      update: { value: JSON.stringify(confirmation) },
+      create: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY, value: JSON.stringify(confirmation) },
+    });
+    await tx.settingsAudit.create({
+      data: {
+        key: "backup:counts-confirmed",
+        oldValue: `Giữ bản cũ: mốc ${hold.baselineOrders} đơn/${hold.baselineProducts} SP, bản mới ${hold.newOrders} đơn/${hold.newProducts} SP.`,
+        newValue: `Đã xác nhận số liệu giảm là đúng lúc ${confirmedAt} (giờ UTC) — đã xác nhận ${hold.newOrders} đơn/${hold.newProducts} SP, mốc từ đây là max(số đã xác nhận, các bản tải lên sau thời điểm này).`,
+        updatedBy: "admin",
+      },
+    });
+    return { ok: true, confirmedAt };
   });
-  await clearBackupHold();
-  await db.settingsAudit.create({
-    data: {
-      key: "backup:counts-confirmed",
-      oldValue: `Giữ bản cũ: mốc ${hold.baselineOrders} đơn/${hold.baselineProducts} SP, bản mới ${hold.newOrders} đơn/${hold.newProducts} SP.`,
-      newValue: `Đã xác nhận số liệu giảm là đúng lúc ${confirmedAt} (giờ UTC) — đã xác nhận ${hold.newOrders} đơn/${hold.newProducts} SP, mốc từ đây là max(số đã xác nhận, các bản tải lên sau thời điểm này).`,
-      updatedBy: "admin",
-    },
-  });
-  return { ok: true, confirmedAt };
 }
 
 // Ngày 28 B4: "đã cấu hình đủ biến" = cả ba biến sao lưu đều có

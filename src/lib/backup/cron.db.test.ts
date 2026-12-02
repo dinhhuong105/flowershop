@@ -834,6 +834,60 @@ describe("Ngày 31 A — holdAt bắt buộc", () => {
   });
 });
 
+// Ngày 35 — Nhánh 2: race khi xác nhận (mức thấp số 5 của Ngày 31).
+// Hai yêu cầu confirmBackupCountsDrop đồng thời với cùng holdAt:
+// chỉ MỘT được xác nhận (ok:true), yêu cầu còn lại phải bị từ chối;
+// chỉ MỘT dòng audit "đã xác nhận" được ghi. Trên code chưa sửa,
+// cả hai đều đọc được trạng thái giữ trước khi bên nào xóa → cả hai
+// đều ok:true và ghi 2 dòng audit → đỏ.
+describe("Ngày 35 — race khi xác nhận", () => {
+  async function writeHold(hold: {
+    at: string;
+    baselineOrders: number;
+    baselineProducts: number;
+    newOrders: number;
+    newProducts: number;
+  }): Promise<void> {
+    await db.siteSetting.upsert({
+      where: { key: BACKUP_HOLD_KEY },
+      update: { value: JSON.stringify(hold) },
+      create: { key: BACKUP_HOLD_KEY, value: JSON.stringify(hold) },
+    });
+  }
+
+  async function confirmedAuditCount(): Promise<number> {
+    return db.settingsAudit.count({ where: { key: "backup:counts-confirmed" } });
+  }
+
+  it("hai xác nhận đồng thời cùng holdAt → chỉ một ok:true, một dòng audit", async () => {
+    const at = new Date().toISOString();
+    await writeHold({
+      at,
+      baselineOrders: 100,
+      baselineProducts: 100,
+      newOrders: 100,
+      newProducts: 40,
+    });
+    const auditBefore = await confirmedAuditCount();
+    const [first, second] = await Promise.all([
+      confirmBackupCountsDrop(at),
+      confirmBackupCountsDrop(at),
+    ]);
+    const oks = [first, second].filter((r) => r.ok).length;
+    assert.equal(oks, 1, "chỉ một yêu cầu được xác nhận, yêu cầu còn lại phải bị từ chối");
+    assert.equal(await getBackupHold(), null, "xác nhận xong thì hết trạng thái giữ");
+    const confirmation = await getBackupCountsConfirmation();
+    assert.ok(confirmation, "phải có mốc xác nhận");
+    assert.equal(confirmation.orders, 100);
+    assert.equal(confirmation.products, 40);
+    assert.equal(
+      await confirmedAuditCount(),
+      auditBefore + 1,
+      "chỉ một dòng audit 'đã xác nhận' được ghi",
+    );
+  });
+});
+
 // Ngày 30 B — không xóa cảnh báo giữ khi chưa xét được (list()
 // lỗi thì chưa có quyết định, trạng thái giữ phải còn nguyên).
 describe("Ngày 30 B — list() lỗi thì giữ nguyên cảnh báo", () => {
