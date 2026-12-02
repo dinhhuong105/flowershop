@@ -753,3 +753,29 @@ Monitor này báo động khi lần sao lưu tự động thành công gần nh�
 cảnh báo, mở trang Sao lưu trong quản trị (`/admin/settings/backup`)
 xem "Lần thử gần nhất" để biết cron bỏ qua hay lỗi, rồi kiểm tra
 Vercel Dashboard → Cron Jobs và Runtime Logs.
+
+## 8. Quy tắc làm việc của team kỹ thuật (Ngày 34)
+
+Hai quy tắc dưới đây là quy tắc vận hành nội bộ của team (Pi Em +
+coordinator), ghi ở đây để lần sau ai làm cũng thấy — không phải việc
+của chủ shop.
+
+### 8.1. Đọc log sau 5 phút, không chỉ chờ tín hiệu hoàn thành
+
+Khi chờ một job nền dài (battery `verify:full`, `build`, suite e2e):
+sau **5 phút** không có tín hiệu hoàn thành thì **đọc log trực tiếp**
+(file log + exit code), không chờ thêm handoff hoàn thành. Handoff có
+thể bị mất — đã xảy ra Ngày 28 (battery xong nhưng không có tín hiệu,
+VM lại bị thay) và Ngày 33 (battery xong 08:39 nhưng tới 11:31 Henry
+hỏi mới phát hiện). Cách kiểm: đọc đuôi file log xem tới bước nào,
+`pgrep` xem tiến trình còn chạy không, rồi mới kết luận xong hay chưa.
+
+### 8.2. Đẩy/tag GitHub: token chỉ đi qua `env`, không bao giờ ghi đè `GH_TOKEN`
+
+Token GitHub chỉ truyền qua tham số `env` của lệnh chạy + askpass
+script tạm (xem quy tắc đẩy trong `~/AGENTS.md`). **Không bao giờ
+gán `GH_TOKEN=$(...)` trong cùng lệnh đẩy** — Ngày 33 đã xảy ra: ghi
+đè bằng kết quả của một lệnh placeholder không tồn tại → token rỗng →
+GitHub báo "Invalid username or token". Chạy lại với token nguyên văn
+qua `env` (không ghi đè) thì đẩy thành công ngay. Xóa askpass script
+sau khi đẩy xong.
