@@ -5,6 +5,7 @@ import { getNavCategories } from "@/lib/queries";
 import { getCartCount } from "@/lib/cart";
 import { getSettings } from "@/lib/settings-cache";
 import type { ShopSettings } from "@/lib/settings";
+import { toPublicSettings } from "@/lib/settings";
 import {
   resolveTitleTemplateForNext,
   validateTitleTemplate,
@@ -146,7 +147,12 @@ export default async function RootLayout({
             >
               Bỏ qua tới nội dung chính
             </a>
-            <Header categories={categories} cartCount={cartCount} settings={settings} />
+            {/* Ngày 41 Ưu tiên 1: Header là client component nên CHỈ
+                nhận PublicSettings đã lọc qua toPublicSettings — object
+                ShopSettings nguyên vẹn không được serialize vào RSC
+                payload. Footer là RSC nên vẫn nhận object đầy đủ phía
+                server (xem dưới). */}
+            <Header categories={categories} cartCount={cartCount} settings={toPublicSettings(settings)} />
           </>
         )}
         <main id="noi-dung-chinh">{children}</main>

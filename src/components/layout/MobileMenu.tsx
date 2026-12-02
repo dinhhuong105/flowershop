@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { telHref, zaloHref } from "@/config/site";
-import type { ShopSettings } from "@/lib/settings";
+import type { PublicSettings } from "@/lib/settings";
 import type { NavCategory } from "@/lib/queries";
 
 // Menu di động (mục 3.3 phụ lục, Ngày 21 B2): ngăn kéo trượt từ trái
@@ -18,7 +18,8 @@ export default function MobileMenu({
   settings,
 }: {
   categories: NavCategory[];
-  settings: ShopSettings;
+  // Ngày 41: chỉ PublicSettings đã lọc (xem Header).
+  settings: PublicSettings;
 }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());

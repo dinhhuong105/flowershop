@@ -292,10 +292,14 @@ async function main() {
   });
 
   // Ngày 24 D1/E-F1: /api/health trả 200 {"ok":true} + no-store.
-  await check("health: /api/health → 200 {\"ok\":true} + no-store", async () => {
+  // Ngày 41 Ưu tiên 2: body thành công thêm trường commit (SHA rút gọn,
+  // "unknown" khi thiếu biến) — kiểm JSON thay vì so chuỗi nguyên văn.
+  await check("health: /api/health → 200 {\"ok\":true,\"commit\":...} + no-store", async () => {
     const r = await fetchNoRedirect(`${BASE}/api/health`);
     assertEq(r.status, 200);
-    assertEq(await r.text(), '{"ok":true}');
+    const body = (await r.json()) as { ok?: unknown; commit?: unknown };
+    assertEq(body.ok, true);
+    assertEq(typeof body.commit, "string");
     assert((r.headers.get("cache-control") ?? "").includes("no-store"), "health thiếu no-store");
   });
 

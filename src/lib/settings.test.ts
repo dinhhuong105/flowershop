@@ -8,13 +8,16 @@ import {
   defaultTelegramEnabledFromEnv,
   maskAccountNumber,
   mergeSettings,
+  PUBLIC_SETTINGS_FIELDS,
   renderTransferContent,
+  toPublicSettings,
   validateBankValues,
   validateContactValues,
   validateGeneralValues,
   validateSeoValues,
   validateTelegramValues,
 } from "./settings";
+import type { PublicSettings, ShopSettings } from "./settings";
 
 describe("validateGeneralValues", () => {
   it("hợp lệ: tên + slogan + logo/favico trống → không lỗi", () => {
@@ -444,5 +447,113 @@ describe("validateSeoValues (Ngày 13 C1)", () => {
     assert.equal(DEFAULT_SETTINGS.titleTemplate, "%s | {siteName}");
     assert.equal(DEFAULT_SETTINGS.allowIndexing, false);
     assert.equal(DEFAULT_SETTINGS.defaultOgImage, "");
+  });
+});
+
+describe("toPublicSettings (Ngày 41 Ưu tiên 1 — chặn lộ settings ra client)", () => {
+  // Giá trị đánh dấu GIẢ cho từng trường nội bộ — không phải giá trị
+  // thật. Nếu bất kỳ giá trị nào lọt vào output thì test đỏ.
+  const INTERNAL_MARKERS = {
+    bankCode: "MARK41-bankCode-9x7q2",
+    accountNumber: "MARK41-accountNumber-4k8d1",
+    accountName: "MARK41-accountName-2m5p6",
+    transferNoteTemplate: "MARK41-transferNoteTemplate-7w3z8",
+    bankEnabled: "MARK41-bankEnabled-1q9r4",
+    telegramChatId: "MARK41-telegramChatId-6t2v7",
+    telegramEnabled: "MARK41-telegramEnabled-3n8s5",
+    notifyEnabled: "MARK41-notifyEnabled-8j4k9",
+    notifyOwnerEmail: "MARK41-notifyOwnerEmail-5h6d3",
+    notifySendCustomerConfirmation: "MARK41-notifySendCustomerConfirmation-2b7f1",
+  } as const;
+
+  // ShopSettings đầy đủ: trường công khai cũng đặt giá trị đánh dấu
+  // riêng để assert chúng VẪN có trong output (không lọc quá tay).
+  function fullSettings(): ShopSettings {
+    return {
+      siteName: "MARK41-siteName-pub1",
+      slogan: "MARK41-slogan-pub2",
+      logo: "/MARK41-logo-pub3.png",
+      favicon: "/MARK41-favicon-pub4.png",
+      hotline: "MARK41-hotline-pub5",
+      zalo: "MARK41-zalo-pub6",
+      email: "MARK41-email-pub7",
+      address: "MARK41-address-pub8",
+      openHours: "MARK41-openHours-pub9",
+      facebook: "https://example.com/MARK41-facebook-pub10",
+      instagram: "https://example.com/MARK41-instagram-pub11",
+      tiktok: "https://example.com/MARK41-tiktok-pub12",
+      topBarNote: "MARK41-topBarNote-pub13",
+      bankCode: INTERNAL_MARKERS.bankCode,
+      accountNumber: INTERNAL_MARKERS.accountNumber,
+      accountName: INTERNAL_MARKERS.accountName,
+      transferNoteTemplate: INTERNAL_MARKERS.transferNoteTemplate,
+      bankEnabled: true,
+      telegramChatId: INTERNAL_MARKERS.telegramChatId,
+      telegramEnabled: true,
+      titleTemplate: "MARK41-titleTemplate-pub14 %s",
+      defaultDescription: "MARK41-defaultDescription-pub15",
+      defaultOgImage: "/MARK41-defaultOgImage-pub16.jpg",
+      metaKeywords: "MARK41-metaKeywords-pub17",
+      allowIndexing: true,
+      notifyEnabled: true,
+      notifyOwnerEmail: INTERNAL_MARKERS.notifyOwnerEmail,
+      notifySendCustomerConfirmation: true,
+    };
+  }
+
+  it("(a) output KHÔNG chứa bất kỳ giá trị đánh dấu nào của trường nội bộ", () => {
+    const out = toPublicSettings(fullSettings());
+    const dumped = JSON.stringify(out);
+    for (const [field, marker] of Object.entries(INTERNAL_MARKERS)) {
+      assert.ok(!dumped.includes(marker), `lộ giá trị đánh dấu của trường nội bộ ${field}`);
+    }
+    // Các trường boolean nội bộ cũng không được xuất hiện dưới dạng key.
+    for (const key of ["bankEnabled", "telegramEnabled", "notifyEnabled", "notifySendCustomerConfirmation"]) {
+      assert.ok(!(key in out), `lộ key nội bộ ${key}`);
+    }
+  });
+
+  it("(a) trường công khai Header/MobileMenu thật sự dùng VẪN còn nguyên giá trị", () => {
+    const full = fullSettings();
+    const out: PublicSettings = toPublicSettings(full);
+    assert.deepEqual(out, {
+      siteName: full.siteName,
+      logo: full.logo,
+      hotline: full.hotline,
+      zalo: full.zalo,
+      openHours: full.openHours,
+      topBarNote: full.topBarNote,
+    });
+  });
+
+  it("(b) output chỉ gồm đúng các key trong allowlist đã biết", () => {
+    const out = toPublicSettings(fullSettings());
+    assert.deepEqual(Object.keys(out).sort(), [...PUBLIC_SETTINGS_FIELDS].sort());
+    assert.deepEqual([...PUBLIC_SETTINGS_FIELDS].sort(), [
+      "hotline",
+      "logo",
+      "openHours",
+      "siteName",
+      "topBarNote",
+      "zalo",
+    ]);
+  });
+
+  it("(b) trường mới thêm vào settings mặc định không được lộ", () => {
+    // Mô phỏng một trường nội bộ mới được thêm vào ShopSettings sau
+    // này: toPublicSettings pick theo allowlist nên trường lạ phải
+    // bị rơi, kể cả khi caller truyền thừa key.
+    const withNewField = {
+      ...fullSettings(),
+      newInternalField41: "MARK41-newInternalField-9z1x4",
+    } as unknown as ShopSettings;
+    const out = toPublicSettings(withNewField);
+    assert.ok(!JSON.stringify(out).includes("MARK41-newInternalField-9z1x4"));
+    assert.ok(!("newInternalField41" in out));
+  });
+
+  it("(b) DEFAULT_SETTINGS cũng chỉ lộ đúng allowlist khi qua toPublicSettings", () => {
+    const out = toPublicSettings(DEFAULT_SETTINGS);
+    assert.deepEqual(Object.keys(out).sort(), [...PUBLIC_SETTINGS_FIELDS].sort());
   });
 });

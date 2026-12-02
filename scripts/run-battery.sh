@@ -96,8 +96,38 @@ fi
 } > "$LOG"
 
 cd "$ROOT"
-npm run verify:full >> "$LOG" 2>&1
-CODE=$?
+
+# Kiểm kết nối DB NGAY ĐẦU, trước verify:full (Ngày 41, Ưu tiên 3):
+# battery #2 Ngày 40 kẹt 0 CPU vì PostgreSQL chưa lên sau VM thay mà
+# battery vẫn chạy tiếp vào verify. Probe dùng đúng PrismaClient mà
+# test:db dùng (src/lib/db.ts) nên đọc đúng DATABASE_URL mà verify.sh
+# dùng — Prisma tự đọc .env, --env-file=.env chỉ làm tường minh thêm.
+# Không dùng pg_isready: phải tự tách host/port khỏi URL trong bash
+# (dễ sai khi mật khẩu chứa ký tự đặc biệt) mà chỉ chứng minh được
+# cổng TCP mở, không chứng minh được đăng nhập đúng hay DB tồn tại.
+# Timeout 10s (probe thường xong <1s); quá 10s coi như DB sập.
+# Không kết nối được thì ghi lý do + EXIT=3, KHÔNG chạy tiếp.
+DB_PROBE_JS='import("./src/lib/db.ts").then(async (m) => { await m.db.$queryRawUnsafe("SELECT 1"); await m.db.$disconnect(); }).catch((e) => { const lines = String((e && e.message) || e).split("\n").map((s) => s.trim()).filter(Boolean); const reason = lines.find((s) => !s.startsWith("Invalid `prisma")) || lines[0] || "không rõ lý do"; console.error("DB-REASON: " + reason); process.exit(1); });'
+DB_PROBE_OUT=""
+DB_PROBE_CODE=0
+DB_PROBE_OUT="$(timeout 10 ./node_modules/.bin/tsx --env-file=.env -e "$DB_PROBE_JS" 2>&1)" || DB_PROBE_CODE=$?
+if [ "$DB_PROBE_CODE" -ne 0 ]; then
+  DB_REASON="$(printf '%s\n' "$DB_PROBE_OUT" | grep -m1 '^DB-REASON: ' | sed 's/^DB-REASON: //')"
+  if [ "$DB_PROBE_CODE" = "124" ]; then
+    DB_REASON="hết timeout 10s khi kiểm kết nối DB"
+  elif [ -z "$DB_REASON" ]; then
+    DB_REASON="(không đọc được lý do — probe thoát mã $DB_PROBE_CODE)"
+  fi
+  {
+    echo "== DB không kết nối được: $DB_REASON =="
+    echo "== battery dừng sớm, không chạy verify:full =="
+    printf '%s\n' "$DB_PROBE_OUT" | grep -v '^DB-REASON: ' || true
+  } >> "$LOG"
+  CODE=3
+else
+  npm run verify:full >> "$LOG" 2>&1
+  CODE=$?
+fi
 
 # Đưa log từng bước của verify.sh ra khỏi /tmp trước khi VM kịp thay.
 # Vào thư mục con theo từng lần chạy (Ngày 38-3), không ghi đè.

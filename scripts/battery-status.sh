@@ -31,7 +31,9 @@
 # thì PID trong log thắng. GIỮ fallback (không bỏ hẳn): log trước
 # Ngày 39 vẫn cần nó để phân biệt PROCESS DEAD với STALLED, và với
 # log có dòng PID thì fallback không bao giờ được dùng nên không còn
-# nguy cơ đọc nhầm. Chỉ tra PID khi log đã đứng quá 5 phút; nếu tiến
+# nguy cơ đọc nhầm. (Ngày 41: cả ba trạng thái RUNNING, PROCESS DEAD
+# và HUNG đều in nguồn PID — trước đây chỉ HUNG in.)
+# Chỉ tra PID khi log đã đứng quá 5 phút; nếu tiến
 # trình còn sống thì vẫn báo RUNNING dù log đứng lâu (bước dài không
 # ghi log), trừ khi đứng ≥15 phút thì báo HUNG.
 # Mọi mốc giờ in ra đều là giờ VN (VM không có zoneinfo Asia/Saigon,
@@ -119,11 +121,11 @@ if [ "$STALE_S" -ge 300 ]; then
           echo "  bắt đầu: ${START:-?} | bước cuối: $STEP | kiểm lúc: $(vn_now)"
           exit 1
         fi
-        echo "RUNNING — log đứng ${STALE_S}s (>5 phút) nhưng tiến trình battery còn sống (PID $PID) — log: $LOG"
+        echo "RUNNING — log đứng ${STALE_S}s (>5 phút) nhưng tiến trình battery còn sống (PID $PID, nguồn: $PID_SOURCE) — log: $LOG"
         echo "  bắt đầu: ${START:-?} | bước hiện tại: $STEP | kiểm lúc: $(vn_now)"
         exit 1
       else
-        echo "PROCESS DEAD — log đứng yên ${STALE_M} phút mà chưa có EXIT=, tiến trình battery (PID $PID) đã chết — log: $LOG"
+        echo "PROCESS DEAD — log đứng yên ${STALE_M} phút mà chưa có EXIT=, tiến trình battery (PID $PID, nguồn: $PID_SOURCE) đã chết — log: $LOG"
         echo "  bắt đầu: ${START:-?} | bước cuối: $STEP | kiểm lúc: $(vn_now)"
         exit 1
       fi

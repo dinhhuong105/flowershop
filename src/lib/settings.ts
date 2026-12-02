@@ -56,6 +56,50 @@ export type ShopSettings = {
 
 export type SettingsGroup = "general" | "contact" | "bank" | "telegram" | "seo" | "notify";
 
+// PublicSettings (Ngày 41 Ưu tiên 1 — chặn lộ settings ra client):
+// CHỈ các trường mà client component ở layout thật sự dùng — Header
+// (siteName, logo, hotline, openHours, topBarNote) + MobileMenu
+// (siteName, hotline, zalo). Đây là allowlist: toPublicSettings pick
+// đúng các trường này, trường mới thêm vào ShopSettings sau này KHÔNG
+// tự lọt ra client. Mọi trường còn lại chỉ ở phía server hoặc nội bộ:
+//   - slogan, email, address, facebook, instagram, tiktok: Footer là
+//     RSC nên render thành HTML phía server, không cần qua props client.
+//   - favicon, titleTemplate, defaultDescription, defaultOgImage,
+//     metaKeywords, allowIndexing: chỉ generateMetadata/robots.ts dùng
+//     phía server (allowIndexing chỉ đổi hành vi robots/noindex).
+//   - bankConfigured (boolean suy ra): CheckoutForm đã nhận riêng từ
+//     trang checkout, Header/MobileMenu không cần nên không đưa vào.
+//   - 10 trường nội bộ (bankCode, accountNumber, accountName,
+//     transferNoteTemplate, bankEnabled, telegramChatId,
+//     telegramEnabled, notifyEnabled, notifyOwnerEmail,
+//     notifySendCustomerConfirmation): KHÔNG BAO GIỜ ra client qua
+//     layout (trừ STK hiển thị có chủ đích trên trang đơn hàng của
+//     chính khách đó — đường riêng, không qua PublicSettings).
+export type PublicSettings = Pick<
+  ShopSettings,
+  "siteName" | "logo" | "hotline" | "zalo" | "openHours" | "topBarNote"
+>;
+
+export const PUBLIC_SETTINGS_FIELDS = [
+  "siteName",
+  "logo",
+  "hotline",
+  "zalo",
+  "openHours",
+  "topBarNote",
+] as const satisfies ReadonlyArray<keyof ShopSettings>;
+
+export function toPublicSettings(settings: ShopSettings): PublicSettings {
+  return {
+    siteName: settings.siteName,
+    logo: settings.logo,
+    hotline: settings.hotline,
+    zalo: settings.zalo,
+    openHours: settings.openHours,
+    topBarNote: settings.topBarNote,
+  };
+}
+
 // Khóa trong bảng site_settings: "nhóm.trường".
 export const SETTING_KEYS = {
   siteName: "general.siteName",

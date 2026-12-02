@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { siteConfig } from "@/config/site";
-import type { ShopSettings } from "@/lib/settings";
+import type { PublicSettings } from "@/lib/settings";
 import type { NavCategory } from "@/lib/queries";
 import {
   NAV_BAR_FALLBACK_COUNT,
@@ -59,7 +59,9 @@ export default function Header({
 }: {
   categories: NavCategory[];
   cartCount: number;
-  settings: ShopSettings;
+  // Ngày 41: chỉ PublicSettings đã lọc — không nhận object
+  // ShopSettings nguyên vẹn (tránh lộ trường nội bộ vào RSC payload).
+  settings: PublicSettings;
 }) {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
