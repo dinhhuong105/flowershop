@@ -19,7 +19,14 @@ LOG="${1:-$HOME/workspace/day36-shots/verify-full36.log}"
 LOGDIR="$(dirname "$LOG")"
 mkdir -p "$LOGDIR"
 
-START="$(date '+%Y-%m-%d %H:%M:%S %Z')"
+# Mọi mốc giờ trong log dùng MỘT múi giờ, luôn ghi nhãn giờ VN
+# (Ngày 37: verdict Ngày 36 điểm 4 — VM không có zoneinfo
+# Asia/Saigon nên `date` trả UTC; cộng tay 7 giờ từ UTC).
+vn_now() {
+  date -u -d "@$(( $(date -u +%s) + 25200 ))" '+%Y-%m-%d %H:%M:%S giờ VN'
+}
+
+START="$(vn_now)"
 {
   echo "== battery bắt đầu: $START =="
   echo "== lệnh: npm run verify:full (từ $ROOT) =="
@@ -33,8 +40,13 @@ CODE=$?
 for f in /tmp/verify-*.log; do
   [ -f "$f" ] && cp "$f" "$LOGDIR/" 2>/dev/null || true
 done
+# Đưa log server e2e từng suite + log e2e đầy đủ ra khỏi cây repo
+# tạm (e2e/shots) sang cùng thư mục bền vững (Ngày 37-2).
+for f in "$ROOT"/e2e/shots/server-*.log "$ROOT"/e2e/shots/e2e-*.log; do
+  [ -f "$f" ] && cp "$f" "$LOGDIR/" 2>/dev/null || true
+done
 
-END="$(date '+%Y-%m-%d %H:%M:%S %Z')"
+END="$(vn_now)"
 {
   echo "== battery kết thúc: $END =="
   echo "EXIT=$CODE"
