@@ -1,5 +1,6 @@
 // Helper DB cho e2e — chạy bằng `npx tsx e2e/lib/e2e-db.ts <lệnh>`.
-//   baseline  — in JSON { products, orders, categories, allowIndexing }
+//   baseline  — in JSON { products, orders, categories, allowIndexing, backupHold, backupCountsConfirmedAt }
+//     (backupHold / backupCountsConfirmedAt: true nếu khóa trạng thái giữ sao lưu còn tồn tại)
 //   cleanup   — xóa mọi dữ liệu mang tiền tố E2E + dọn rate_limit_events
 //   seed-backup-hold / clear-backup-hold — gieo/dọn trạng thái giữ
 //     sao lưu để thử route xác nhận số liệu giảm (Ngày 31 B).
