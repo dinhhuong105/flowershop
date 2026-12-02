@@ -78,3 +78,40 @@
 - `58d7b04` — Ngày 35 Nhánh 2: chống race khi xác nhận bằng compare-and-set (test đỏ 20/20 → xanh 20/20).
 - `6f080d4` — Ngày 35 Nhánh 3: test guard `[0:0:0:0:0:0:0:1]` chấp nhận, `[::ffff:127.0.0.1]` từ chối (chỉ thêm test, không đổi code guard).
 - Diff vs remote main 29853b5 (không tính ci.yml): **3 file code, +131/−32** — `src/lib/backup/cron.ts`, `src/lib/backup/cron.db.test.ts`, `e2e/lib/e2e-db.db.test.ts`. Cộng file báo cáo này thành **4 file**. Không migration, không dependency mới, package-lock không đổi. Working tree sạch sau khi commit báo cáo, không còn `.pi-tmp/`.
+
+## §10. Kiểm độc lập của Pi Em — ĐẠT, sẵn sàng đẩy
+
+### §10.1. Rà code — khớp đặc tả
+
+- Đọc trực tiếp diff 3 file code. **Nhánh 2:** `deleteMany({ where: { key: BACKUP_HOLD_KEY, value: row.value } })` là CAS đúng nghĩa — ở mức Read Committed, câu DELETE đơn lẻ là nguyên tử: hai yêu cầu đồng thời chỉ một bên xóa được (count 1), bên còn lại count 0 → `hold-changed` → route 409. Transaction chỉ gom 3 câu lệnh (đọc lại trạng thái giữ → CAS → ghi mốc xác nhận + audit) sau khi đã chiếm giữ thành công; không khóa bảng. Dùng đúng chuỗi `row.value` đã đọc làm điều kiện (không stringify lại) nên không lệch thứ tự khóa JSON. Trạng thái giữ hỏng → `no-hold` như cũ; mất mốc xác nhận → mốc tính từ mọi bản (quay về giữ, phía an toàn) như cũ. `clearBackupHold` (xóa vô điều kiện, dùng ở nơi khác) không đụng tới. Kiểu trả về không đổi.
+- **Test race:** thiết kế đúng — gieo trạng thái giữ trực tiếp, `Promise.all` hai lần xác nhận cùng holdAt, khẳng định đúng 1 ok:true + trạng thái giữ đã xóa + mốc xác nhận {100,40} + audit tăng đúng 1.
+- **Nhánh 3:** test đúng — `[0:0:0:0:0:0:0:1]` được WHATWG chuẩn hóa về `[::1]` nên guard chấp nhận; `[::ffff:127.0.0.1]` bị từ chối có chủ ý (bảo thủ), đã ghi chú trong test.
+
+### §10.2. Battery riêng — VERIFY_FULL_EXIT=0 (nhưng tín hiệu báo xong bị mất + VM thay giữa chừng)
+
+- Battery riêng chạy trên cây cuối `68490e6` (log `~/workspace/day35-pi-shots/pi-verify-full35.log`, bắt đầu ~14:08 VN): typecheck PASS (6s), lint PASS (14s), unit PASS (30s), test-db PASS (111s), build PASS (86s), test-security PASS (72s), **e2e 164/164** (shop 31, checkout 16, admin 50, totp 13, quality 54; hydration #418 không tái hiện), DB đường chuẩn ĐÚNG. **VERIFY_FULL_EXIT=0.**
+- **Lỗi quy trình của Pi Em (nhận lỗi, lần thứ ba sau Ngày 28 và Ngày 33):** battery kết thúc ~14:26 VN nhưng tín hiệu báo xong không tới; mình ngồi chờ thay vì đọc log theo §8.1. Henry hỏi lúc 14:49 "sao không thấy bạn làm việc vậy?" mới phát hiện. Trong lúc đó VM bị thay: Chrome mất, Postgres là cluster mới (mật khẩu role `hoa` không khớp → server local lỗi auth, không khởi động được).
+- **Dựng lại hạ tầng theo công thức:** cogentco đã sạch, apt lists đủ 41 file, lock trống, postgresql-16 16.15 đã có sẵn do replay cài; cài lại Chrome 158.0.8127.107; `rebuild-flower-db.mjs` + `prisma migrate deploy` + `npm run db:seed` + `recreate-test-data.ts`; đặt lại `seo.allowIndexing=false`. Baseline xác nhận lại: 21 SP / 3 đơn / 4 danh mục, hai khóa sao lưu không tồn tại.
+- **Số unit/test-db chính xác — chạy lại RIÊNG trên cùng cây `68490e6` sau khi dựng lại hạ tầng** (log `/tmp` của battery mất theo VM; theo ghi chú của Claude ở Ngày 33, phải nêu rõ đây là các lần chạy riêng, không phải log của battery): **unit 754/754** (fail 0), **test-db 304/304** (fail 0 = 302 cũ + 1 race + 1 guard), cả hai exit 0. Không có thay đổi code nào giữa battery và hai lần chạy này.
+- Đính chính một câu trong mục Battery của team: "Không có VM thay trong phiên này" đúng với phiên làm việc của team (battery của team chạy xong trước khi VM thay); VM thay xảy ra trong phiên kiểm độc lập của Pi Em, sau battery của team và của Pi Em.
+
+### §10.3. test:head riêng — TẤT CẢ ĐẠT
+
+- Server khởi động lại bằng `scripts/start-standalone.sh 3000` (PID 7530; log `~/workspace/day35-pi-shots/pi-start-server35.log`): 6 PASS (home, category-parent, product, news-list, static-faq, cart) + 2 SKIP volatile (category-child, news-detail — 404 vì thiếu fixture, như mọi ngày). Log `~/workspace/day35-pi-shots/pi-test-head35.log`.
+
+### §10.4. Diễn tập riêng — race đỏ/xanh + guard xanh
+
+- **Race, chiều xanh:** chạy trực tiếp ca test race mới → xanh, exit 0 (log `~/workspace/day35-pi-shots/pi-race-green35.log`); sau test, cả `backup.hold` và `backup.countsConfirmedAt` đều không còn (test tự dọn).
+- **Race, chiều đỏ (kiểm độ nhạy):** khôi phục file `cron.ts` CŨ từ 29853b5 (`git show`) → ca test race **5/5 fail, tất cả `2 !== 1`**; khôi phục lại file đã sửa từ bản sao `/tmp`, `git status` sạch, chạy lại → xanh, exit 0 (log `~/workspace/day35-pi-shots/pi-race-green35b.log`). Cả hai chiều đều đã chứng minh.
+- **Guard Nhánh 3:** chạy trực tiếp ca test mới → xanh, exit 0 (log `~/workspace/day35-pi-shots/pi-guard-green35.log`).
+
+### §10.5. Chưa kiểm (Pi Em xác nhận lại)
+
+1. **C** — diễn tập khôi phục từ bản live đầu tiên (chờ Phần F của Henry).
+2. `npm audit` — không chạy lại (proxy chặn 403; Claude nhờ Henry chạy ở máy có mạng).
+3. Hydration #418 — không tái hiện trong battery này.
+4. **D** — CI trên GitHub (việc của Henry, chưa xong).
+
+### §10.6. Kết luận
+
+Ngày 35 làm đúng đặc tả: race tái hiện tất định 20/20 rồi sửa bằng CAS (xanh 20/20), test guard 2 biến thể IPv6 đúng như đặc tả, battery riêng exit 0, test:head đạt, diễn tập đỏ/xanh của Pi Em đều qua. **Sẵn sàng đẩy + tag v1.0-rc12.**
