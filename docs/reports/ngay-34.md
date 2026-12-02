@@ -79,3 +79,40 @@
 - `0806725` Ngày 34 mục 2: ca test biên guard localhost + sửa guard chuẩn hóa IPv6 có ngoặc — `e2e/lib/e2e-db.db.test.ts` +36, `e2e/lib/e2e-db.ts` +5/−1
 
 Diff vs remote main caa9e11 (không tính ci.yml local-only), tại commit `0806725`: **3 file code, +67/−1**. Cộng file báo cáo này (`docs/reports/ngay-34.md`, mới) thành **4 file** theo cách đếm duy nhất ở đầu báo cáo. Không migration, không dependency mới, package-lock không đổi. Ngoài ra: 1 dòng bổ sung vào `~/AGENTS.md` (ngoài repo, không tính trong diff).
+
+## 10. Kiểm độc lập của Pi Em — ĐẠT, sẵn sàng đẩy (02/12 ~12:3x–13:4x giờ VN)
+
+### 10.1. Đọc code — đúng đặc tả
+
+- **Mục 1:** `docs/van-hanh.md` §8 mới (+26 dòng): §8.1 ghi rõ N = **5 phút** (đọc log trực tiếp khi job nền dài không có tín hiệu hoàn thành, kèm 2 ví dụ Ngày 28/33) và §8.2 token chỉ qua `env`, không bao giờ gán `GH_TOKEN=$(...)` trong lệnh đẩy (kèm ví dụ lỗi Ngày 33). Dòng bổ sung vào `~/AGENTS.md` (bullet "Đẩy GitHub bằng token") đã xác nhận có trên đĩa.
+- **Mục 2:** sửa guard đúng và tối thiểu — `dbHostIsLocalhost()` chuẩn hóa hostname bằng cách bỏ ngoặc vuông ngoài cùng nếu có (`"[::1]"` → `"::1"`), rồi so khớp chính xác như cũ (`localhost | 127.0.0.1 | ::1`); không đổi sang `endsWith` nên `localhost.evil.example` vẫn bị từ chối. Đọc trực tiếp code: WHATWG URL thật sự trả hostname `"[::1]"` có ngoặc cho IPv6 — lỗi chặn nhầm `::1` của guard cũ là lỗi thật, không phải giả định. Test mới (+36 dòng, 1 ca `it`) bao đủ 4 biến thể: 127.0.0.1 nối DB thật exit 0; `[::1]` nối DB thật exit 0; `localhost:5433` guard chấp nhận (exit ≠ 0 nhưng không "Từ chối chạy", lỗi "Can't reach database server"); `localhost.evil.example` bị từ chối trước khi chạm DB.
+- **Mục 4:** đầu báo cáo ghi SHA live `caa9e11` + mốc đếm tại commit `0806725` (3 file code +67/−1), cộng báo cáo = 4 file — đúng một cách đếm duy nhất, không ghi mơ hồ "bản deploy mới".
+- **Mục 3:** không làm, ghi rõ lý do trong báo cáo — khớp đặc tả ("chỉ làm nếu còn thời gian, không bắt buộc").
+
+### 10.2. Battery độc lập trên cây cuối (commit `269be59`) — VERIFY_FULL_EXIT=0
+
+Log `~/workspace/day34-pi-shots/pi-verify-full34.log` (bắt đầu ~12:41, xong ~12:59): typecheck PASS (10s), lint PASS (30s), unit PASS (65s), test-db PASS (141s), build PASS (78s), test-security PASS (38s), **e2e 164/164** (shop 31, checkout 16, admin 50, totp 13, quality 54; 742s; log `e2e/shots/e2e-2026-12-02T05-48-39.log`), DB đường chuẩn ĐÚNG. **Số unit/test-db xác nhận lại bằng 2 lần chạy riêng trên cùng cây cuối** (log của battery không in số đếm chi tiết; ghi rõ đây là 2 lần chạy khác nhau theo ghi nhận Ngày 33 của Claude): **unit 754/754** (fail 0), **test-db 302/302** (fail 0 — 301 cũ + 1 ca mới Ngày 34 mục 2). Lần chạy kiểm đếm này là lần chạy thứ hai, không phải battery — battery exit 0 đứng độc lập.
+- **Tuân thủ quy tắc §8.1 trong chính lần kiểm này:** battery chạy nền; mình đọc log trực tiếp sau ~5 phút (12:47: lint PASS, unit PASS, test-db PASS, đang build) thay vì chờ handoff — không có handoff bị mất lần này.
+
+### 10.3. test:head — TẤT CẢ ĐẠT
+
+Log `~/workspace/day34-pi-shots/pi-test-head34.log` (server khởi động lại bằng `bash scripts/start-standalone.sh 3000`, PID 25126): PASS home, category-parent, product, news-list, static-faq, cart; 2 SKIP volatile (category-child, news-detail — 404 vì thiếu fixture, như mọi ngày).
+
+### 10.4. Diễn tập guard của riêng Pi Em — đỏ/xanh đều đúng thiết kế
+
+- **Xanh (log `pi-guard-green34c.log`):** chạy file test mới trực tiếp → **3/3 pass**.
+- **Đỏ (log `pi-guard-red34b.log`):** tạm trả guard về dạng cũ (không chuẩn hóa ngoặc), chạy lại → **2 pass / 1 fail** — ca mới đỏ đúng thiết kế, fail tại assert `[::1]` (dòng 171, `1 !== 0`, `v6.status` là 1 thay vì 0). Khôi phục file từ bản sao, `git status` sạch, chạy lại → **xanh 3/3** (log `pi-guard-green34d.log`). Cả hai nửa của test (đỏ và xanh) đều đã được chứng minh nhạy với code hỏng.
+- **VM thay giữa chừng (sự cố hạ tầng, không phải lỗi app):** lần thử đỏ đầu tiên (log `pi-guard-red34.log`) thất bại toàn bộ 3 ca vì Postgres chết — `Can't reach database server at localhost:5432` ở hook `before`; kiểm tra thì VM đã bị thay (postgresql-16 và Chrome biến mất, server local tắt). Dựng lại hạ tầng theo công thức: mirror cogentco đã không còn trong sources; `apt-get update` của replay (PID 830) chạy xong tự nó sau ~75s (41 list, lock rảnh — không cần kill); postgresql-16 đã được replay cài sẵn, chỉ cần `pg_ctlcluster 16 main start`; Chrome cài lại 158.0.8127.107; rebuild DB + migrate deploy + seed + recreate-test-data + reset `seo.allowIndexing=false` → đường chuẩn 21/3/4, `allowIndexing=false`, hai khóa sao lưu không tồn tại. Sau đó mới chạy lại đỏ/xanh ở trên.
+- **Kiểm rò rỉ mật khẩu (team nêu ở mục "Hạ tầng / lỗi script"):** grep toàn bộ `~/workspace/day34-shots/` không thấy chuỗi `postgresql://` trong file/log nào — mật khẩu DB local chỉ xuất hiện trên stdout của lệnh kiểm phụ, không ghi vào file. Pi Em không lặp lại lỗi này (mọi URL biến thể trong lần diễn tập của mình đều xây trong test, không echo ra ngoài).
+
+### 10.5. Chưa kiểm
+
+1. **C — diễn tập khôi phục từ bản live đầu tiên** (chờ Phần F của Henry).
+2. `npm audit` (proxy chặn 403 — Claude nhờ Henry chạy ở máy có mạng).
+3. Hydration #418: không tái hiện (e2e quality 54/54).
+4. **D — CI trên GitHub** (việc của Henry, chưa xong).
+5. **Mục 3 — race khi xác nhận** (chưa làm, không bắt buộc).
+
+### 10.6. Kết luận — sẵn sàng đẩy
+
+Code đúng đặc tả; battery độc lập exit 0 trên cây cuối; test:head đạt; diễn tập guard đỏ/xanh của riêng Pi Em đều đúng thiết kế; DB về đường chuẩn. Đẩy + tag **v1.0-rc11**, live-check, rồi gửi Claude nghiệm thu.
