@@ -59,6 +59,11 @@ function parseJson(out: string): Record<string, unknown> {
 let savedHold: string | null = null;
 let savedConfirmedAt: string | null = null;
 
+// Ngày 38-1: trạng thái seo.allowIndexing lúc bắt đầu chạy file.
+// (Khóa này trùng SETTING_KEYS.allowIndexing trong src/lib/settings.ts.)
+const ALLOW_INDEXING_KEY = "seo.allowIndexing";
+let savedAllowIndexing: { exists: boolean; value: string | null } = { exists: false, value: null };
+
 describe("e2e-db: dọn trạng thái sao lưu (Ngày 33 A)", () => {
   before(async () => {
     savedHold = await db.siteSetting
@@ -67,6 +72,19 @@ describe("e2e-db: dọn trạng thái sao lưu (Ngày 33 A)", () => {
     savedConfirmedAt = await db.siteSetting
       .findUnique({ where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY } })
       .then((r) => r?.value ?? null);
+    // Tự cô lập (Ngày 38-1): file này kiểm đường chuẩn
+    // allowIndexing=false nên tự đặt về false, không phụ thuộc trạng
+    // thái lúc bắt đầu chạy suite — node:test chạy file này TRƯỚC
+    // settings.db.test.ts dù nó là đối số cuối, mà settings gieo mặc
+    // định "true" nên mọi lần chạy test-db đều để DB ở "true" và lần
+    // chạy sau rớt ở assert dòng 96 nếu không tự đặt ở đây.
+    const allowRow = await db.siteSetting.findUnique({ where: { key: ALLOW_INDEXING_KEY } });
+    savedAllowIndexing = { exists: allowRow !== null, value: allowRow?.value ?? null };
+    await db.siteSetting.upsert({
+      where: { key: ALLOW_INDEXING_KEY },
+      update: { value: "false" },
+      create: { key: ALLOW_INDEXING_KEY, value: "false" },
+    });
   });
 
   after(async () => {
@@ -90,12 +108,25 @@ describe("e2e-db: dọn trạng thái sao lưu (Ngày 33 A)", () => {
       });
     }
     const final = parseJson(runCli(["baseline"]).out);
-    assert.equal(final.products, 21);
-    assert.equal(final.orders, 3);
-    assert.equal(final.categories, 4);
-    assert.equal(final.allowIndexing, "false");
-    assert.equal(final.backupHold, false);
-    assert.equal(final.backupCountsConfirmedAt, false);
+    try {
+      assert.equal(final.products, 21);
+      assert.equal(final.orders, 3);
+      assert.equal(final.categories, 4);
+      assert.equal(final.allowIndexing, "false");
+      assert.equal(final.backupHold, false);
+      assert.equal(final.backupCountsConfirmedAt, false);
+    } finally {
+      // Trả allowIndexing về trạng thái lúc bắt đầu chạy file (Ngày 38-1).
+      if (savedAllowIndexing.exists) {
+        await db.siteSetting.upsert({
+          where: { key: ALLOW_INDEXING_KEY },
+          update: { value: savedAllowIndexing.value ?? "false" },
+          create: { key: ALLOW_INDEXING_KEY, value: savedAllowIndexing.value ?? "false" },
+        });
+      } else {
+        await db.siteSetting.deleteMany({ where: { key: ALLOW_INDEXING_KEY } });
+      }
+    }
   });
 
   it("baseline SAI khi còn hai khóa, cleanup dọn cả hai rồi baseline ĐÚNG", async () => {

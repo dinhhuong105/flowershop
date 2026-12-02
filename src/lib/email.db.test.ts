@@ -179,6 +179,24 @@ async function clearNotify(): Promise<void> {
   });
 }
 
+// Ngày 38-1: lưu/trả 3 khóa notify lúc bắt đầu/kết thúc chạy file —
+// after() trước đây xóa hẳn chúng, làm lần chạy test-db sau chỉ còn
+// 25 khóa cài đặt (thay vì 28) và rớt test restore ghi cứng 28 hàng.
+let savedNotify: Array<{ key: string; value: string; updatedBy: string | null }> = [];
+
+async function saveNotify(): Promise<void> {
+  savedNotify = await db.siteSetting.findMany({
+    where: { key: { in: ["notify.enabled", "notify.ownerEmail", "notify.sendCustomerConfirmation"] } },
+  });
+}
+
+async function restoreNotify(): Promise<void> {
+  await clearNotify();
+  if (savedNotify.length > 0) {
+    await db.siteSetting.createMany({ data: savedNotify });
+  }
+}
+
 function nextPhones(): { senderPhone: string; receiverPhone: string } {
   phoneSeq += 1;
   return {
@@ -233,6 +251,7 @@ async function outboxForOrder(orderId: number) {
 before(async () => {
   await smtp.start();
   setSmtpEnv();
+  await saveNotify();
   const category = await db.category.findFirst({ where: { id: 1 }, select: { id: true } });
   assert.ok(category, "cần danh mục id 1 (chạy seed gốc trước)");
   const p = await db.product.create({
@@ -280,7 +299,7 @@ after(async () => {
   if (createdAuditIds.length > 0) {
     await db.settingsAudit.deleteMany({ where: { id: { in: createdAuditIds } } });
   }
-  await clearNotify();
+  await restoreNotify();
   if (createdCartIds.length > 0) {
     await db.cartItem.deleteMany({ where: { cartId: { in: createdCartIds } } });
     await db.cart.deleteMany({ where: { id: { in: createdCartIds } } });

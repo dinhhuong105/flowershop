@@ -53,17 +53,37 @@ async function cleanupSettings() {
   await db.siteSetting.deleteMany({});
 }
 
+// Ngày 38-1: lưu/trả trạng thái cài đặt lúc bắt đầu chạy file —
+// after() trả về đúng trạng thái đầu vào thay vì gieo mặc định
+// (mặc định allowIndexing=true làm lần chạy test-db sau rớt ở
+// e2e-db:96). Chỉ lưu bảng siteSetting; bảng audit vẫn xóa hẳn
+// theo hành vi có từ trước (xem ghi chú Ngày 36 E ở trên).
+type SavedSettingRow = { key: string; value: string; updatedBy: string | null };
+let savedSettings: SavedSettingRow[] = [];
+
+async function saveInitialSettings(): Promise<void> {
+  savedSettings = await db.siteSetting.findMany({ orderBy: { key: "asc" } });
+}
+
+async function restoreInitialSettings(): Promise<void> {
+  await db.siteSetting.deleteMany({});
+  if (savedSettings.length > 0) {
+    await db.siteSetting.createMany({ data: savedSettings });
+  }
+}
+
 describe("settings (DB)", () => {
   before(async () => {
+    await saveInitialSettings();
     await cleanupSettings();
   });
 
   after(async () => {
-    // Trả DB về trạng thái seed: 28 khóa mặc định (12 cũ + 5 bank +
-    // 2 telegram, Ngày 12 + 5 seo, Ngày 13 + 1 topBarNote, Ngày 21 B2
-    // + 3 notify, Ngày 26 Phần C).
+    // Trả DB về trạng thái lúc bắt đầu chạy file (Ngày 38-1), không
+    // gieo mặc định — gieo mặc định để allowIndexing=true, làm rớt
+    // lần chạy test-db sau ở e2e-db:96.
     await cleanupSettings();
-    await seedDefaultSettings();
+    await restoreInitialSettings();
   });
 
   it("bảng trống → đọc được mặc định (shop không đổi)", async () => {
@@ -216,6 +236,7 @@ describe("settings env-fallback (DB, Ngày 13 A2)", () => {
   const TEST_CHAT_ID = "-1001234567890";
 
   before(async () => {
+    await saveInitialSettings();
     await cleanupSettings();
     await db.order.deleteMany({ where: { code: { startsWith: "A2TEST" } } });
   });
@@ -223,7 +244,7 @@ describe("settings env-fallback (DB, Ngày 13 A2)", () => {
   after(async () => {
     await db.order.deleteMany({ where: { code: { startsWith: "A2TEST" } } });
     await cleanupSettings();
-    await seedDefaultSettings();
+    await restoreInitialSettings();
   });
 
   // Đọc cài đặt hiệu dụng trong tiến trình MỚI với env cho trước

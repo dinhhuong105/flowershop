@@ -83,9 +83,23 @@ async function dropTestDbIfExists(): Promise<void> {
     // (client chia sẻ testClient chỉ ngắt ở after()) — chấm dứt
     // các phiên đó trước rồi mới DROP, nếu không Postgres 55006.
     // Chỉ chạm DB phụ này, không chạm DB chính.
-    await admin.$executeRawUnsafe(
-      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${TEST_DB_NAME}' AND pid <> pg_backend_pid()`,
-    );
+    // Ngày 38-2: chỉ dừng backend CLIENT thuộc vai trò hiện tại của
+    // đúng DB phụ — backend hệ thống (autovacuum...) thuộc superuser
+    // nên pg_terminate_backend rớt 42501 nếu chạm tới chúng (flake
+    // Ngày 37: 2 lần rớt ở test 1.200 sản phẩm). 42501 còn sót thì
+    // thử lại một lần sau 300ms; vẫn rớt thì để lỗi nổi, không nuốt.
+    const terminateSql = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${TEST_DB_NAME}' AND pid <> pg_backend_pid() AND backend_type = 'client backend' AND usename = current_user`;
+    try {
+      await admin.$executeRawUnsafe(terminateSql);
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "42501") {
+        console.warn("[dropTestDbIfExists] terminate rớt 42501, thử lại 1 lần sau 300ms");
+        await sleep(300);
+        await admin.$executeRawUnsafe(terminateSql);
+      } else {
+        throw err;
+      }
+    }
     await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${TEST_DB_NAME}"`);
   } finally {
     await admin.$disconnect();
@@ -236,6 +250,12 @@ describe("khôi phục: các ca từ chối (DB chính không đổi)", () => {
   });
 
   it("--confirm trên DB không trống → từ chối, liệt kê bảng + số hàng, DB không đổi", async () => {
+    // Ngày 38-1: số hàng SiteSetting đọc thực tế lúc chạy, không ghi
+    // cứng 28 — file email.db.test.ts xóa 3 khóa notify trong after()
+    // của nó, và thứ tự chạy file của node:test làm số này khác nhau
+    // giữa các lần chạy liên tiếp (lần 1: 28, lần sau: 25). Ý nghĩa
+    // kiểm vẫn giữ nguyên: thông báo liệt kê đúng số hàng thật.
+    const settingsCount = await db.siteSetting.count();
     await assert.rejects(
       restoreBackup(db, backupBuffer, { dryRun: false }),
       (err: unknown) => {
@@ -243,7 +263,7 @@ describe("khôi phục: các ca từ chối (DB chính không đổi)", () => {
         assert.match(msg, /không trống/);
         assert.match(msg, /Product \(21 hàng\)/);
         assert.match(msg, /Category \(4 hàng\)/);
-        assert.match(msg, /SiteSetting \(28 hàng\)/);
+        assert.match(msg, new RegExp(`SiteSetting \\(${settingsCount} hàng\\)`));
         return true;
       },
     );

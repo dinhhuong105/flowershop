@@ -11,7 +11,10 @@
 #   tail -20 ~/workspace/day36-shots/verify-full36.log
 #
 # Lưu ý: verify.sh còn ghi log từng bước ra /tmp/verify-<bước>.log;
-# script này copy chúng sang cùng thư mục bền vững khi battery xong.
+# script này copy chúng sang thư mục con theo từng lần chạy
+# (run-<timestamp>/) trong thư mục bền vững — KHÔNG ghi đè lần trước
+# (Ngày 38-3: lần 3 của Ngày 37 đã ghi đè log lần 1–2, làm mất bằng
+# chứng số đếm).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,10 +29,16 @@ vn_now() {
   date -u -d "@$(( $(date -u +%s) + 25200 ))" '+%Y-%m-%d %H:%M:%S giờ VN'
 }
 
-START="$(vn_now)"
+START_EPOCH="$(date -u +%s)"
+RUN_ID="$(date -u -d "@$(( START_EPOCH + 25200 ))" '+%Y-%m-%d_%H-%M-%S')"
+RUN_DIR="$LOGDIR/run-$RUN_ID"
+mkdir -p "$RUN_DIR"
+
+START="$(date -u -d "@$(( START_EPOCH + 25200 ))" '+%Y-%m-%d %H:%M:%S giờ VN')"
 {
   echo "== battery bắt đầu: $START =="
   echo "== lệnh: npm run verify:full (từ $ROOT) =="
+  echo "== log từng bước: $RUN_DIR =="
 } > "$LOG"
 
 cd "$ROOT"
@@ -37,14 +46,18 @@ npm run verify:full >> "$LOG" 2>&1
 CODE=$?
 
 # Đưa log từng bước của verify.sh ra khỏi /tmp trước khi VM kịp thay.
+# Vào thư mục con theo từng lần chạy (Ngày 38-3), không ghi đè.
 for f in /tmp/verify-*.log; do
-  [ -f "$f" ] && cp "$f" "$LOGDIR/" 2>/dev/null || true
+  [ -f "$f" ] && cp "$f" "$RUN_DIR/" 2>/dev/null || true
 done
-# Đưa log server e2e từng suite + log e2e đầy đủ ra khỏi cây repo
-# tạm (e2e/shots) sang cùng thư mục bền vững (Ngày 37-2).
-for f in "$ROOT"/e2e/shots/server-*.log "$ROOT"/e2e/shots/e2e-*.log; do
-  [ -f "$f" ] && cp "$f" "$LOGDIR/" 2>/dev/null || true
+# Đưa log server e2e từng suite ra khỏi cây repo tạm (e2e/shots) sang
+# cùng thư mục con (Ngày 37-2). Log e2e đầy đủ chỉ lấy file MỚI NHẤT
+# (không lấy cả lịch sử e2e-*.log tích lũy trong repo).
+for f in "$ROOT"/e2e/shots/server-*.log; do
+  [ -f "$f" ] && cp "$f" "$RUN_DIR/" 2>/dev/null || true
 done
+newest_e2e="$(ls -t "$ROOT"/e2e/shots/e2e-*.log 2>/dev/null | head -1 || true)"
+[ -n "$newest_e2e" ] && cp "$newest_e2e" "$RUN_DIR/" 2>/dev/null || true
 
 END="$(vn_now)"
 {
@@ -52,5 +65,5 @@ END="$(vn_now)"
   echo "EXIT=$CODE"
 } >> "$LOG"
 
-echo "battery xong: EXIT=$CODE — log: $LOG"
+echo "battery xong: EXIT=$CODE — log: $LOG — log từng bước: $RUN_DIR"
 exit "$CODE"
