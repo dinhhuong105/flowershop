@@ -115,3 +115,8 @@
 ### §10.6. Kết luận
 
 Ngày 35 làm đúng đặc tả: race tái hiện tất định 20/20 rồi sửa bằng CAS (xanh 20/20), test guard 2 biến thể IPv6 đúng như đặc tả, battery riêng exit 0, test:head đạt, diễn tập đỏ/xanh của Pi Em đều qua. **Sẵn sàng đẩy + tag v1.0-rc12.**
+
+### §10.7. Đã đẩy + tag + live-check đạt (02/12 ~15:1x giờ VN)
+
+- Đẩy: branch `rc12-push` từ remote main 29853b5, cherry-pick 4 commit (58d7b04, 6f080d4, 68490e6, 91504ec) → **bc75058**; diff hai điểm vs local main chỉ có ci.yml (local-only, không đẩy). **Remote main = bc75058, tag `v1.0-rc12` trên bc75058** (ls-remote xác nhận main = tag). Askpass #191 đã xóa sau khi đẩy.
+- Live-check trên deployment mới `68lp6-1796198216720`: home 200; smoke **22/22** (log `pi-smoke-live35.log`), go-live **6/6** (log `pi-golive-live35.log`), security **24/24** (log `pi-security-live35.log`); cron live 503, health/backup `{"ok":false}` (chưa có env Phần F, như dự kiến); lập chỉ mục vẫn TẮT.
