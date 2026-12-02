@@ -1,6 +1,6 @@
 # Báo cáo Ngày 32 — e2e chạy đúng code + dọn trạng thái sao lưu chắc chắn
 
-- Tag đích: `v1.0-rc9` (chưa đẩy — Pi Em kiểm độc lập trước, theo quy tắc không-đẩy-trước-khi-kiểm).
+- Tag đích: `v1.0-rc9` — ĐÃ ĐẨY + TAG 02/12 ~07:1x (xem §10.8); dòng "(chưa đẩy)" ban đầu chỉ đúng trước khi Pi Em kiểm xong.
 - Thứ tự: A → B → C → D; C không làm (Henry chưa xong Phần F — live vẫn chưa có env).
 - Không migration, không dependency mới; lập chỉ mục và chuyển khoản vẫn TẮT.
 - Base: remote main c3f3a74 (= local dfb2240 cùng cây, chỉ khác ci.yml local-only).
