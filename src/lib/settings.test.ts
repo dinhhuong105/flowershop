@@ -392,6 +392,13 @@ describe("validateSeoValues (Ngày 13 C1)", () => {
     assert.equal(values.titleTemplate, "%s | Hoa Tươi Demo");
     assert.equal(values.allowIndexing, true);
   });
+  it("Ngày 39 Ưu tiên 1: thiếu trường allowIndexing → false, KHÔNG bật ngầm", () => {
+    const { values, errors } = validateSeoValues({
+      titleTemplate: "%s | Hoa Tươi Demo",
+    });
+    assert.deepEqual(errors, {});
+    assert.equal(values.allowIndexing, false);
+  });
   it("mẫu thiếu %s, thừa %s, rỗng hoặc > 80 ký tự → lỗi", () => {
     assert.ok(
       validateSeoValues({ titleTemplate: "Hoa Tươi Demo" }).errors.titleTemplate,
@@ -433,9 +440,9 @@ describe("validateSeoValues (Ngày 13 C1)", () => {
       {},
     );
   });
-  it("mặc định seo: mẫu mới dùng {siteName}, lập chỉ mục BẬT", () => {
+  it("mặc định seo: mẫu mới dùng {siteName}, lập chỉ mục TẮT theo mặc định (Ngày 39)", () => {
     assert.equal(DEFAULT_SETTINGS.titleTemplate, "%s | {siteName}");
-    assert.equal(DEFAULT_SETTINGS.allowIndexing, true);
+    assert.equal(DEFAULT_SETTINGS.allowIndexing, false);
     assert.equal(DEFAULT_SETTINGS.defaultOgImage, "");
   });
 });

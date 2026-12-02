@@ -205,7 +205,9 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   defaultDescription: siteConfig.description,
   defaultOgImage: "",
   metaKeywords: "",
-  allowIndexing: true,
+  // Ngày 39 Ưu tiên 1: mặc định TẮT — DB trống/mới không được lập chỉ
+  // mục cho tới khi Henry bật có chủ đích (go-live). Trước đây true.
+  allowIndexing: false,
   // Thông báo email (Ngày 26 Phần C): mặc định TẮT — shop không đổi
   // hành vi khi chưa cấu hình SMTP hay bật công tắc.
   notifyEnabled: false,
@@ -470,7 +472,16 @@ export function validateSeoValues(input: {
   const defaultDescription = (input.defaultDescription ?? "").trim();
   const defaultOgImage = (input.defaultOgImage ?? "").trim();
   const metaKeywords = (input.metaKeywords ?? "").trim();
-  const allowIndexing = input.allowIndexing ?? true;
+  // Ngày 39 Ưu tiên 1: thiếu trường → false, KHÔNG được true. Bật lập
+  // chỉ mục phải là hành động có chủ đích của admin. "Giữ nguyên giá
+  // trị đang lưu" không khả thi ở đây: hàm này thuần (chỉ nhận input,
+  // trả {values, errors}), không truy cập DB và chữ ký không có tham
+  // số giá trị hiện tại; đổi chữ ký thì lan sang caller + test mà
+  // không thêm an toàn nào so với fallback false — vì đường gọi duy
+  // nhất (saveSeoSettingsAction) luôn truyền boolean tường minh qua
+  // formDataBoolean (thiếu trường FormData → false), nên fallback
+  // này chỉ bảo vệ các đường gọi tương lai / gọi thiếu trường.
+  const allowIndexing = input.allowIndexing ?? false;
   const errors: SettingsFieldErrors = {};
   const templateError = validateTitleTemplate(titleTemplate);
   if (templateError) errors.titleTemplate = templateError;

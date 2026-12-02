@@ -22,6 +22,14 @@ LOG="${1:-$HOME/workspace/day36-shots/verify-full36.log}"
 LOGDIR="$(dirname "$LOG")"
 mkdir -p "$LOGDIR"
 
+# PID của chính tiến trình battery (Ngày 39-2): ghi đè mỗi lần chạy để
+# battery-status.sh phân biệt "log đứng vì bước dài" với "log đứng vì
+# tiến trình đã chết" (ca runtime restart Ngày 38: log đứng 299s mà
+# script vẫn báo RUNNING). Xóa khi battery ghi xong EXIT=, để lần sau
+# không đọc nhầm PID của lần chạy cũ.
+PID_FILE="$LOGDIR/battery.pid"
+echo "$$" > "$PID_FILE"
+
 # Mọi mốc giờ trong log dùng MỘT múi giờ, luôn ghi nhãn giờ VN
 # (Ngày 37: verdict Ngày 36 điểm 4 — VM không có zoneinfo
 # Asia/Saigon nên `date` trả UTC; cộng tay 7 giờ từ UTC).
@@ -38,6 +46,7 @@ START="$(date -u -d "@$(( START_EPOCH + 25200 ))" '+%Y-%m-%d %H:%M:%S giờ VN')
 {
   echo "== battery bắt đầu: $START =="
   echo "== lệnh: npm run verify:full (từ $ROOT) =="
+  echo "== PID battery: $$ (file: $PID_FILE) =="
   echo "== log từng bước: $RUN_DIR =="
 } > "$LOG"
 
@@ -64,6 +73,9 @@ END="$(vn_now)"
   echo "== battery kết thúc: $END =="
   echo "EXIT=$CODE"
 } >> "$LOG"
+
+# Battery đã ghi EXIT= → xóa PID file để lần sau không đọc nhầm PID cũ.
+rm -f "$PID_FILE"
 
 echo "battery xong: EXIT=$CODE — log: $LOG — log từng bước: $RUN_DIR"
 exit "$CODE"

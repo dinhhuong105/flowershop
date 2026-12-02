@@ -90,6 +90,8 @@ describe("settings (DB)", () => {
     const partial = await readSettingsFromDb();
     assert.deepEqual(partial, {});
     assert.deepEqual(mergeSettings(partial), DEFAULT_SETTINGS);
+    // Ngày 39 Ưu tiên 1: DB trống/mới → lập chỉ mục TẮT theo mặc định.
+    assert.equal(mergeSettings(partial).allowIndexing, false);
   });
 
   it("lưu nhóm general → đọc lại đúng; chỉ ghi khóa đã đổi + ghi nhật ký", async () => {
