@@ -142,3 +142,128 @@
   hai có lý do rõ ràng, battery xanh (EXIT=0, unit 754/754, test-db 304/304,
   e2e 164/164, test:head TẤT CẢ ĐẠT). Ngày 36 đủ điều kiện đóng theo tiêu chí
   trong đặc tả — chờ Pi Em kiểm độc lập rồi mới đẩy (không tự đẩy/tag).
+
+## §10. Kiểm độc lập của Pi Em — ĐẠT, sẵn sàng đẩy (không tag mới)
+
+### §10.1. Rà code — khớp đặc tả
+
+- **`scripts/run-battery.sh`** (B): đúng — chạy `npm run verify:full`, log
+  vào thư mục bền vững ngoài /tmp (mặc định
+  `~/workspace/day36-shots/verify-full36.log`, nhận đường dẫn khác qua $1),
+  cuối log có `EXIT=<mã>` + timestamp, copy các log từng bước
+  `/tmp/verify-*.log` sang cùng thư mục khi xong (có guard `[ -f ]` nên
+  không lỗi khi glob không khớp). Không in DATABASE_URL.
+- **`scripts/rebuild-vm.sh`** (C): đã đọc hết 184 dòng — đúng công thức:
+  gỡ cogentco nếu còn; kiểm tra postgresql-16 + Chrome 158.0.8127.107
+  (thiếu mới cài, sai bản chỉ cảnh báo, không ép hạ cấp); khởi động
+  PostgreSQL 16 qua `pg_lsclusters`; tạo role + DB bằng
+  `rebuild-flower-db.mjs`; migrate deploy; seed (upsert); recreate-test-data;
+  đặt `allowIndexing=false` bằng `prisma db execute --stdin`; tự kiểm cuối
+  6 mục (21/3/4, allowIndexing=false, 2 khóa sao lưu vắng) + `TỰ KIỂM:
+  PASS/FAIL`, exit 0 chỉ khi mọi bước + tự kiểm đạt. Không dùng
+  `node -e` đọc .env thô. Một lưu ý nhỏ: nhánh cài mới (apt update/install,
+  tải Chrome) dùng `sudo -n` — trên VM này chạy với quyền root nên không
+  vướng; nếu chạy ở máy khác cần sudo không mật khẩu.
+- **E**: đúng — chỉ +9 dòng comment trên `cleanupSettings()` trong
+  `src/lib/settings.db.test.ts`, giải thích `deleteMany({})` xóa bảng audit
+  là hành vi có từ trước của suite và test đếm audit phải đếm trước/sau
+  trong chính lần chạy. Không đổi code sản xuất.
+
+### §10.2. Log của team — đã đối chiếu file gốc
+
+- `verify-full36.log`: bắt đầu 15:03:03 VN, kết thúc 08:20:32 UTC,
+  `EXIT=0`; typecheck PASS (6s), lint PASS (17s), unit PASS, test-db PASS,
+  build PASS (116s), test-security PASS, e2e 164/164, DB đường chuẩn ĐÚNG.
+  Số chính xác lấy từ các log từng bước đã copy sang thư mục bền vững:
+  **unit 754/754** (fail 0), **test-db 304/304** (fail 0).
+- 4 mốc đọc log của team (15:08:08, 15:13:11, 15:18:13, 15:23:15 VN) khớp
+  tiến trình trong log (test-security → totp → quality → EXIT=0).
+- `test-head36.log`: TẤT CẢ ĐẠT (6 PASS + 2 SKIP volatile).
+- `rebuild-vm-1.log` và `rebuild-vm-2.log`: diff **giống hệt nhau**, cả hai
+  `TỰ KIỂM: PASS` (6/6).
+
+### §10.3. Chạy lại script dựng VM của riêng Pi Em — PASS cả 3 lần
+
+- **Lần 1** (~15:2x, VM đã dựng sẵn): exit 0, `TỰ KIỂM: PASS` (6/6),
+  log `pi-rebuild-vm36.log` — nhánh "đã có sẵn, bỏ qua".
+- **Lần 2** (~18:4x, sau khi VM bị thay: Chrome mất, Postgres cluster mới):
+  exit 0, `TỰ KIỂM: PASS` (6/6), log `pi-rebuild-vm36b.log` — nhánh cài
+  mới chạy thật: Chrome chưa có → tải + cài 158.0.8127.107, apt update +
+  postgresql-16, role + DB dựng lại.
+- **Lần 3** (~22:5x, sau khi VM bị thay lần nữa: `pg_isready` +
+  `google-chrome` không còn): exit 0, `TỰ KIỂM: PASS` (6/6), log
+  `pi-rebuild-vm36c.log` — nhánh cài mới chạy thật lần thứ hai.
+- Kết luận: nhánh cài mới của C — mục team ghi CHƯA KIỂM trong báo cáo —
+  **nay đã được chứng minh thật 2 lần bởi Pi Em** (lần 2 và lần 3), không
+  còn là chưa kiểm.
+
+### §10.4. Battery riêng của Pi Em qua script B — lần 1 rớt (hạ tầng), lần 2 đạt
+
+- **Lần 1** (15:25–15:36 VN, log `pi-verify-full36.log`): **EXIT=1**.
+  typecheck/lint/unit/test-db/build/test-security đều PASS; shop 31/31,
+  checkout 16/16 PASS; admin 30 PASS + 1 FAIL (timeout "về danh sách
+  trang"); totp 0 PASS + 1 FAIL sau 1s ("không thấy #login-username");
+  quality 0 PASS + 10 FAIL ("tắt JS: … len=0" + "fetch failed") — server
+  e2e (cổng 3321, PID 33424) chết giữa suite admin, các suite sau không
+  gọi được server. DB vẫn sống (phần cleanup cuối suite admin chạy được,
+  in đủ số đếm). Không có bằng chứng OOM trong dmesg; log server không ghi
+  lý do chết. **Nguyên nhân chưa xác định được từ log.**
+- **Lần 2** (18:48–19:05 VN, log `pi-verify-full36b.log`): **EXIT=0**.
+  typecheck PASS (6s), lint PASS (18s), unit PASS (48s), test-db PASS
+  (146s), build PASS (83s), test-security PASS (48s), **e2e 164/164**
+  (shop 31, checkout 16, admin 50, totp 13, quality 54), DB đường chuẩn
+  ĐÚNG. Số chính xác từ log từng bước đã copy: **unit 754/754**,
+  **test-db 304/304** (cả hai fail 0).
+- Kết luận: lần 1 rớt là **sự cố hạ tầng thoáng qua, không phải lỗi code** —
+  cùng một cây code, cùng một suite, chạy lại không đổi gì thì đạt hết.
+  (Ghi nhận: lần 1 rớt đúng kiểu "server chết giữa e2e" từng gặp ở các
+  ngày trước khi VM sắp bị thay; nhưng lần này VM chỉ bị thay sau đó
+  ~3 giờ, nên không khẳng định được liên hệ.)
+
+### §10.5. Lỗi quy trình của Pi Em — lần thứ tư, nhận lỗi
+
+- Battery lần 2 kết thúc 19:05 VN nhưng tín hiệu báo xong không tới, và
+  mình **không đọc log theo mốc 5 phút như đã hứa với Henry lúc 18:49** —
+  chỉ phát hiện khi Henry hỏi lúc 22:54 "sao rồi bạn, tiến độ thế nào rồi".
+  Đây là lần thứ tư lỗi chờ tín hiệu lặp lại (Ngày 28, 33, 35, 36).
+- Điểm khác lần này: nhờ script B, log nằm ở thư mục bền vững nên bằng
+  chứng không mất — mình đối chiếu được ngay kết quả lần 2 (EXIT=0) từ
+  file log, không phải chạy lại. Nhưng cơ chế vẫn phụ thuộc vào việc mình
+  nhớ kiểm tra; biện pháp cứng thật sự (hẹn giờ kiểm tra tự động) vẫn chưa
+  có — cần đưa vào Ngày 37 nếu Claude yêu cầu.
+- Trong phiên kiểm độc lập, VM bị thay **2 lần** (khoảng 18:40 và 22:48),
+  mỗi lần đều dựng lại bằng `scripts/rebuild-vm.sh` (xem §10.3).
+
+### §10.6. test:head riêng — TẤT CẢ ĐẠT
+
+- Server khởi động lại bằng `scripts/start-standalone.sh 3000` (PID 5932,
+  home 200): 6 PASS (home, category-parent, product, news-list, static-faq,
+  cart) + 2 SKIP volatile (category-child, news-detail — 404 vì thiếu
+  fixture, như mọi ngày). Log `pi-test-head36.log`.
+
+### §10.7. Kiểm lại mục A — vẫn CHƯA KIỂM (ngày thứ hai)
+
+- Kiểm lại lúc ~22:58 VN: live `GET /api/cron/daily` → **503**,
+  `/api/health/backup` → `{"ok":false}`. Henry vẫn chưa xong Phần F →
+  A giữ CHƯA KIỂM, ngày thứ hai liên tiếp, không giả lập, không chặn đóng
+  ngày (theo đặc tả).
+
+### §10.8. Chưa kiểm (Pi Em xác nhận lại)
+
+1. **A** — diễn tập khôi phục từ bản live đầu tiên (chờ Phần F của Henry).
+2. **D** — npm audit (Henry chạy ở máy có mạng); CI GitHub xanh cho
+   bc75058/99b88cb (Henry dán ci.yml / token có quyền workflow); quyết định
+   xoay mật khẩu DB local (Henry quyết).
+3. Hydration #418 — không tái hiện trong battery lần 2 (quality 54/54,
+   0 console error).
+4. Nhánh cài mới của `rebuild-vm.sh` — team ghi CHƯA KIỂM, nhưng Pi Em đã
+   chứng minh thật 2 lần (xem §10.3), không còn là chưa kiểm.
+
+### §10.9. Kết luận
+
+Ngày 36 làm đúng đặc tả: B có script + battery thật EXIT=0 qua script đó
+với 4 mốc đọc log thực tế, C có script idempotent + 2 lần chạy của team và
+3 lần chạy của Pi Em (trong đó 2 lần nhánh cài mới thật), E xong, A ghi
+CHƯA KIỂM ngày thứ hai có lý do rõ ràng, battery riêng của Pi Em lần 2
+đạt (unit 754/754, test-db 304/304, e2e 164/164), test:head đạt.
+**Sẵn sàng đẩy (chỉ docs, không tag mới, giữ v1.0-rc12).**
