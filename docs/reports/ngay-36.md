@@ -4,6 +4,7 @@
 - Tag đích: **GIỮ v1.0-rc12 — KHÔNG tag mới** (Ngày 36 chỉ thêm 2 script + 1 ghi chú trong file test, không đổi code sản xuất).
 - Không migration, không dependency mới, không bật lập chỉ mục, không bật chuyển khoản.
 - Đếm file Ngày 36 (MỘT cách duy nhất, so với remote main `99b88cb`, bỏ ci.yml): xem §7.
+- **Số cuối chốt (theo điều kiện verdict Claude, tính lại bằng `git diff --stat 99b88cb..538d834`): 4 file, +521/−0** — `scripts/run-battery.sh` 44, `scripts/rebuild-vm.sh` 184, `src/lib/settings.db.test.ts` +9, `docs/reports/ngay-36.md` 284 (144 lúc đầu + §10 125 dòng + §10.10 15 dòng). Số +381 ở §7 là số trước khi thêm §10 và §10.10.
 
 ## ĐÃ KIỂM (có bằng chứng)
 
@@ -15,8 +16,10 @@
   Script còn copy các log từng bước của `verify.sh` (`/tmp/verify-*.log`) sang
   cùng thư mục bền vững khi battery xong, vì chính `verify.sh` vẫn ghi ra /tmp.
 - Chứng minh bằng battery thật qua script mới này:
-  - Log: `~/workspace/day36-shots/verify-full36.log` (bắt đầu 2026-12-02
-    08:03:03 UTC = 15:03:03 giờ VN; kết thúc 08:20:32 UTC; dòng cuối `EXIT=0`).
+  - Log: `~/workspace/day36-shots/verify-full36.log` (bắt đầu 15:03:03 giờ VN;
+    kết thúc 15:20:32 giờ VN — sửa theo điều kiện verdict Claude: trước đây
+    ghi lẫn "08:20:32 UTC". Từ nay mọi mốc giờ trong báo cáo và log dùng
+    MỘT múi giờ, luôn ghi nhãn giờ VN).
   - typecheck PASS (6s), lint PASS (17s), unit **754/754** (fail 0),
     test-db **304/304** (fail 0), build PASS (116s), test-security PASS
     (TẤT CẢ ĐẠT, trong đó có test:head), e2e **164/164** (shop 31, checkout 16,
@@ -125,18 +128,20 @@
 
 - Hydration #418: không tái hiện trong battery Ngày 36 (e2e quality 54/54,
   0 console error) — vẫn theo dõi, không phải lỗi chặn.
-- Nhánh cài mới của `scripts/rebuild-vm.sh` (apt-get update/install, tải
-  Chrome, khởi động PostgreSQL từ trạng thái chưa có) chưa được chạy thật vì
-  VM không bị thay trong phiên Ngày 36 — chỉ chứng minh được nhánh "đã có
-  sẵn". Lần VM thay tiếp theo sẽ là kiểm chứng thật; nếu nhánh cài mới lỗi
-  thì sửa script ngay lúc đó.
+- Nhánh cài mới của `scripts/rebuild-vm.sh` — **ĐÃ KIỂM bởi Pi Em, 2 lần,
+  nhánh cài mới thật** (xem §10.3: VM bị thay 2 lần trong phiên kiểm độc
+  lập, mỗi lần script chạy thật nhánh cài mới và đều TỰ KIỂM: PASS). Sửa
+  theo điều kiện verdict Claude — phần team ghi CHƯA KIỂM ở trên là chưa
+  cập nhật. Lưu ý `sudo -n` (xem §10.1) vẫn giữ nguyên.
 
 ## §7. Đếm file Ngày 36 + kết luận
 
 - Đếm file (MỘT cách duy nhất, so với remote main `99b88cb`, bỏ ci.yml):
   **4 file, +381/−0** — `scripts/run-battery.sh` (mới, 44 dòng),
   `scripts/rebuild-vm.sh` (mới, 184 dòng), `src/lib/settings.db.test.ts` (+9 dòng ghi
-  chú), `docs/reports/ngay-36.md` (báo cáo này, 144 dòng).
+  chú), `docs/reports/ngay-36.md` (báo cáo này, 144 dòng). **Số cuối chốt
+  sau khi thêm §10 + §10.10: 4 file, +521/−0 trên remote main 538d834**
+  (báo cáo này 284 dòng) — xem dòng số cuối ở đầu báo cáo.
 - Không đổi code sản xuất → **giữ tag v1.0-rc12, không tag mới**.
 - Kết luận: B và C có bằng chứng chạy được, E xong, A ghi CHƯA KIỂM ngày thứ
   hai có lý do rõ ràng, battery xanh (EXIT=0, unit 754/754, test-db 304/304,
@@ -214,11 +219,11 @@
   (shop 31, checkout 16, admin 50, totp 13, quality 54), DB đường chuẩn
   ĐÚNG. Số chính xác từ log từng bước đã copy: **unit 754/754**,
   **test-db 304/304** (cả hai fail 0).
-- Kết luận: lần 1 rớt là **sự cố hạ tầng thoáng qua, không phải lỗi code** —
-  cùng một cây code, cùng một suite, chạy lại không đổi gì thì đạt hết.
-  (Ghi nhận: lần 1 rớt đúng kiểu "server chết giữa e2e" từng gặp ở các
-  ngày trước khi VM sắp bị thay; nhưng lần này VM chỉ bị thay sau đó
-  ~3 giờ, nên không khẳng định được liên hệ.)
+- Kết luận (sửa theo điều kiện verdict Claude — không ghi là đã khép):
+  lần 1 rớt rồi lần 2 đạt chỉ chứng minh có một flake chưa rõ nguồn.
+  Ghi thành **mục mở: "server e2e (cổng 3321) chết giữa suite admin,
+  chưa rõ nguyên nhân — 1/2 lần chạy của Pi Em"**, chuyển sang Ngày 37
+  chẩn đoán (mục 2 đặc tả Ngày 37), không ghi là "không phải lỗi code".
 
 ### §10.5. Lỗi quy trình của Pi Em — lần thứ tư, nhận lỗi
 
