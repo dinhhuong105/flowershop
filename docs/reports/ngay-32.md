@@ -62,3 +62,47 @@
 - `59d9122` Ngày 32 D: sửa 2 chỗ sai trong báo cáo Ngày 31 (từ chối sẵn thay cho đỏ sẵn; giờ battery + kiểm live 19:0x -> 18:0x giờ VN)
 
 Diff vs remote main: 6 file code (+ ci.yml local-only, không đẩy), không migration, không dependency mới, package-lock không đổi.
+
+## §10. Kiểm độc lập của Pi Em — ĐẠT, sẵn sàng đẩy (02/12 ~07:0x giờ VN)
+
+### §10.1 Rà code trực tiếp — đúng đặc tả
+
+Đọc diff `c3f3a74..3b4aec1` (7 file, +150/−38, không tính ci.yml local-only):
+
+- **A — `e2e/lib/server.mjs`:** `ensureBuild` mặc định luôn `npm run build`; chỉ bỏ qua khi `E2E_SKIP_BUILD=1` và log cảnh báo rõ; nếu chưa có build standalone thì vẫn build dù có đặt biến. `package.json`: `verify:full` đặt `E2E_SKIP_BUILD=1` chỉ ở bước `test:e2e` ngay sau `verify.sh`. Đúng đặc tả.
+- **B — `e2e/admin.e2e.mjs`, `e2e/lib/e2e-db.ts`, `e2e/run.mjs`:** ca confirm-counts bọc try/finally (cleanup trong finally); `cleanup` xóa cả `backup.hold` và `backup.countsConfirmedAt` (đếm số dòng xóa, in vào JSON); `baseline` in thêm `backupHold`/`backupCountsConfirmedAt` (boolean theo sự tồn tại của khóa); `run.mjs` coi baseline SAI nếu một trong hai khóa còn. Đúng đặc tả.
+- **D — `docs/reports/ngay-31.md`:** "đã đỏ sẵn" → "đã bị từ chối sẵn"; giờ battery "19:1x–19:3x" → "~18:08–18:24, giờ VN"; kiểm live §C "~19:0x" → "~18:0x, giờ VN". Hai chỗ "19:5x" còn lại ở §10/§10.8 là giờ làm việc của Pi Em sau commit báo cáo, không bị Claude nêu — để nguyên là đúng.
+- Không migration, không dependency mới, package-lock không đổi. Chuỗi thử nghiệm thu A đã hoàn nguyên (`src/config/site.ts` không còn trong diff).
+
+### §10.2 Battery riêng trên cây cuối — VERIFY_FULL_EXIT=0
+
+Log `~/workspace/day32-pi-shots/pi-verify-full32.log` (chạy đêm 01/12, xong ~23:09 giờ VN): typecheck PASS (4s), lint PASS (12s), **unit 754/754** (fail 0), **test-db 299/299** (fail 0), build PASS (70s), **test-security PASS** (34s), **e2e 164/164** (shop 31, checkout 16, admin 50, totp 13, quality 54 — hydration #418 không tái hiện), DB đường chuẩn ĐÚNG (baseline cuối `backupHold:false`, `backupCountsConfirmedAt:false`).
+
+Số đếm unit/test-db xác nhận lại sáng 02/12 bằng hai lần chạy riêng (log `pi-unit32.log`, `pi-test-db32.log`) vì các log `/tmp` của battery đêm qua mất theo lần VM thay: **unit exit 0, pass 754 fail 0; test-db exit 0, pass 299 fail 0**.
+
+Log battery của team (`verify-full32b.log`) cũng đã đối chiếu: các bước PASS, e2e 164/164, baseline cuối ĐÚNG — khớp với kết quả của Pi Em. Log đỏ B của team (`red-baseline32.log`, 3 FAIL đúng như thiết kế) và log xanh (`green-baseline32.log`, 7/7 PASS) đã đọc trực tiếp — khớp với diễn tập riêng dưới đây.
+
+### §10.3 test:head riêng — TẤT CẢ ĐẠT
+
+Log `~/workspace/day32-pi-shots/pi-test-head32.log` (server khởi động lại bằng `bash scripts/start-standalone.sh 3000`, PID 23994): PASS home, category-parent, product, news-list, static-faq, cart; 2 SKIP volatile (category-child, news-detail — 404 vì thiếu fixture, như mọi ngày).
+
+### §10.4 Diễn tập riêng — ĐẠT
+
+**B (log `pi-rehearsal-b32.log`, script `.pi-tmp/pi32-b.mts` — đã xóa):** baseline đầu ĐÚNG; gieo giữ → baseline SAI (`backupHold:true`); cleanup xóa `backupHold:1` → baseline ĐÚNG; gieo trực tiếp khóa `backup.countsConfirmedAt` → baseline SAI; cleanup xóa `backupCountsConfirmedAt:1` → baseline ĐÚNG. 5/5 PASS — cả hai khóa đều được baseline bắt và cleanup dọn.
+
+**A (log `pi-acceptance-a32.log`, server thử cổng 3322):** đổi chuỗi USP trong `src/config/site.ts` thành "… — KIỂM-PI32.", gọi trực tiếp `ensureBuild` (không đặt `E2E_SKIP_BUILD`) → log có đúng hai dòng "e2e: build lại code hiện tại (mặc định luôn build…)" + "e2e: build xong."; server standalone cổng 3322 trả trang chủ 200, chứa chuỗi MỚI 3 lần, chuỗi CŨ 0 lần. Sau đó hoàn nguyên chuỗi và build lại sạch (exit 0).
+
+### §10.5 Lỗi script của Pi Em (không phải lỗi app) — đã sửa, ghi lại
+
+Nghiệm thu A: lệnh chạy server thử dùng `&` nền cả chuỗi `cd … && PORT=3322 node …`, khiến các lệnh sau (sed hoàn nguyên, git status, npm run build) chạy ở `/home/hatch` thay vì repo — sed/git/npm đều lỗi, chuỗi thử CHƯA được hoàn nguyên lúc đó. Phát hiện ngay từ stderr trong cùng lượt, chạy lại lệnh hoàn nguyên + build sạch với `cd` riêng: chuỗi đã về nguyên văn, `git status` sạch (chỉ còn `.pi-tmp/`), rebuild exit 0. Bài học: không nền cả chuỗi có `cd` ở đầu — tách lệnh nền ra riêng hoặc dùng đường dẫn tuyệt đối.
+
+### §10.6 Chưa kiểm
+
+1. **C — diễn tập khôi phục từ bản live** (chờ Phần F của Henry; live kiểm lại 01/12 ~22:5x: cron 503, health/backup `{"ok":false}`, trang chủ 200).
+2. `npm audit` — proxy chặn 403 các ngày trước, không đổi dependency, ghi nguyên trạng.
+3. Hydration #418 — không tái hiện.
+4. Ghi nhận mức thấp số (5) của Claude (race khi xác nhận) — không bắt buộc sửa, không làm.
+
+### §10.7 Kết luận
+
+Ngày 32 sẵn sàng đẩy + tag **v1.0-rc9**. DB sau mọi việc về đường chuẩn (21 SP / 3 đơn / 4 danh mục, `allowIndexing=false`, kiểm lại sáng 02/12 sau khi dựng lại DB).
