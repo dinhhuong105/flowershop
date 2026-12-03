@@ -193,6 +193,70 @@
 
 ## §7. Đếm file Ngày 45 + kết luận
 
-- Đếm file (MỘT cách duy nhất, so với remote main `3d7b447`, bỏ ci.yml): **9 file, +646/−128** — `docs/reports/ngay-44.md` (+5/−5: fixup ghi sai người kiểm, phát hiện 1 verdict Ngày 44), `docs/reports/ngay-45.md` (+198/−0: báo cáo này — số dòng và số đếm cuối tính lại sau khi Pi Em viết xong §10, xem §10), `e2e/lib/server.mjs` + 6 file script (`scripts/check-no-internal-settings.ts`, `scripts/head-snapshot.ts`, `scripts/security-live-check.ts`, `scripts/start-standalone.sh`, `scripts/test-security.mjs`, `scripts/verify.sh`) (+443/−123: battery dùng cổng riêng 3443, chỉ kill PID đã đối chiếu, kiểm cổng bận bằng socket). `src/` diff = 0 (không đổi code sản xuất).
+- Đếm file (MỘT cách duy nhất, so với remote main `3d7b447`, bỏ ci.yml): **9 file, +710/−128** — `docs/reports/ngay-44.md` (+5/−5: fixup ghi sai người kiểm, phát hiện 1 verdict Ngày 44), `docs/reports/ngay-45.md` (+262/−0: báo cáo này, đã gồm §10 — xem §10.9), `e2e/lib/server.mjs` + 6 file script (`scripts/check-no-internal-settings.ts`, `scripts/head-snapshot.ts`, `scripts/security-live-check.ts`, `scripts/start-standalone.sh`, `scripts/test-security.mjs`, `scripts/verify.sh`) (+443/−123: battery dùng cổng riêng 3443, chỉ kill PID đã đối chiếu, kiểm cổng bận bằng socket). `src/` diff = 0 (không đổi code sản xuất).
 - Chỉ đổi script/test/docs, không đổi code sản xuất → **giữ v1.0-rc14, không tag mới**.
 - Kết luận: hồ sơ Ngày 44 đã đồng bộ lên main bằng fixup (5 dòng ghi sai người kiểm, mốc ~11:33 giữ nguyên là của worker kiểm chứng, mốc ~11:55 là của Pi Em; bảng ánh xạ SHA Ngày 44 khớp — cả hai diff cặp chỉ khác ci.yml; hồ sơ sau đẩy Ngày 44 đầy đủ); chuyện cổng đã sửa gọn theo đặc tả (battery dùng cổng riêng 3443, chỉ kill PID đã khởi động và đã đối chiếu, kiểm cổng bận bằng socket đang nghe, red-first cổng bị chiếm mà không trả lời ĐỎ với code cũ / XANH với code mới, câu chữ thu hẹp theo phát hiện 3–4; kiểm log battery Ngày 44 không có dòng nào trúng PID SeeCar, nhưng log không ghi PID bị kill nên không đủ bằng chứng tuyệt đối — đã vá bằng cách log PID); test:security chạy lại TẤT CẢ ĐẠT; **2 battery liên tiếp EXIT=0 (760/760 + 304/304 + 164/164, 418=0, SERVER DIED 0)** — battery 2 lần đầu bị VM thay giết giữa e2e quality (PROCESS DEAD/SIGTERM, đã dựng lại VM và chạy lại từ đầu, không giấu); test:head ĐẠT trên cổng mới 3443; live 22/22 + 6/6 + 24/24; A và D vẫn CHƯA KIỂM (Henry), A là rủi ro nghiêm trọng qua 11 vòng làm việc liên tiếp (không phải 11 ngày lịch). Sau mục 3 thì DỪNG đào thêm phần cache marker theo đặc tả — công cụ test chạy trên DB local, production chưa có bản sao lưu mới là rủi ro thật.
+
+## §10. Kiểm độc lập của Pi Em (03/12 ~13:19–13:36 giờ VN)
+
+### 10.1. Đọc code — ĐẠT
+
+- Pi Em đọc toàn bộ diff 7 file script/test so với remote main `3d7b447` (không chỉ tin báo cáo): `scripts/start-standalone.sh` (+92/−14), `scripts/verify.sh` (+42/−16), `scripts/test-security.mjs` (+169/−41), `scripts/check-no-internal-settings.ts` (+107/−35), `e2e/lib/server.mjs` (+29/−13), `scripts/head-snapshot.ts` (+3/−3), `scripts/security-live-check.ts` (+1/−1). Không đổi code sản xuất (`src/` diff = 0).
+- Cổng battery 3443 mặc định ở mọi chỗ (start-standalone, verify, test-security, check script, head-snapshot, security-live-check); server riêng của phép kiểm vẫn 3442; live-check nhận base URL tham số (không đổi). `export PORT` + `export SITE_URL="http://localhost:${PORT}"` có trong start-standalone.sh (sửa e1/e2).
+- Đối chiếu PID 2 lớp trước khi kill ở cả 3 chỗ (start-standalone, verify, test-security): PID trên cổng (từ `ss`) khớp file `.next/standalone-server.pid` + cwd là `<repo>/.next/standalone` + tên tiến trình bắt đầu `next-server`. Cổng do người khác giữ → DỪNG + báo + exit 1, không tự tắt. `e2e/lib/server.mjs`: khởi động từ chối thay vì kill khi cổng bận; `stopServer()` chỉ kill `proc.pid`, trả boolean (người gọi tính là FAIL nếu dừng không được).
+- Kiểm cổng bận bằng `ss -ltn` ở cả 2 chỗ (`isBatteryPortBusy()` trong check script, `portListening()` trong test-security), fail-closed khi không chạy được `ss`. `serverUp()` vẫn kiểm sẵn sàng bằng HTTP 200 — khác với kiểm cổng bận, đã ghi rõ phân biệt trong comment.
+- Kiểm LẠI cổng battery: trước `seed()` (ném lỗi để finally vẫn chạy restore + xóa cache) và sau restore + xóa cache ở cả 3 đường (thường / `restore` / `main().catch`).
+- Câu chữ: "không có nguy cơ kill nhầm server người khác" còn 0 kết quả trong `scripts/` + `e2e/` (Pi Em grep lại); "khép hẳn" còn 1 lần, trong comment ghi chú thu hẹp câu của Ngày 44.
+- Ghi chú nhỏ (không chặn, không sửa trong Ngày 45): 2 comment đầu file còn ghi "cmdline chứa `.next/standalone/server.js`" trong khi code thực tế đối chiếu cwd + tên tiến trình bắt đầu `next-server` (start-standalone.sh bước 1; verify.sh đầu file) — comment cũ từ bản sửa đầu tiên dùng cmdline, đã sai sau khi đổi sang cwd/tên. Comment trong `stopOwnServer()` cũng ghi "(b) cmdline của PID đó" trong khi code gọi `isOwnStandaloneServer()` (cwd + tên). Code đúng, chỉ comment lệch — sửa ở ngày sau nếu tiện.
+
+### 10.2. Kiểm log của team — ĐẠT (Pi Em tự grep lại từng log)
+
+- Fixup `2e5a121`: diff đúng 5 dòng trong `docs/reports/ngay-44.md` (14, 23, 28, 83, 89) — mốc ~11:33 giữ nguyên, người kiểm sửa thành worker kiểm chứng của coordinator; §10 giữ nguyên (của Pi Em thật). Grep lại: ngoài §10 (dòng 110 trở đi), "Pi Em" chỉ còn ở dòng 19, 92, 106 — đều đúng. Không sửa lịch sử đã đẩy (commit mới trên main, không amend/force-push).
+- SHA map Ngày 44: c326bb2→86e0c0a, f4f1c4b→3d7b447 — cả 2 diff cặp chỉ khác `.github/workflows/ci.yml`, 1 file, 256 deletions, giống hệt nhau từng byte (log `sha-map45.log`). Remote main không có ci.yml (chỉ còn `dependabot.yml`).
+- Kiểm log battery Ngày 44 xem có dòng dừng server nào trúng SeeCar không: KHÔNG có dòng nào ghi kill trúng PID 48939/50765/53297 (3 PID chỉ xuất hiện trong `point3-44.log` dưới dạng ghi chú điều tra). Hạn chế đã ghi đúng trong báo cáo: ở 2 điểm `stopServer3000()` có kill nhưng log không ghi PID bị kill nên không đủ bằng chứng tuyệt đối — bằng chứng gián tiếp (PID battery giữ cổng liên tục + kiểm động PASS ngay trước) chỉ về PID của battery. Code mới đã vá bằng cách log PID.
+- Red-first cổng (phát hiện 2): `red-port45.log` — logic cũ trả FALSE (coi là trống), exit 1, 3,19s (đúng timeout 3s), cổng 3459 đang LISTEN; `green-port45.log` — logic mới trả BẬN, exit 0; từ chối khi 3443 bận: exit 1, thông báo rõ, file gốc không tồn tại trước và sau (không ghi DB).
+- Từ chối khi cổng bị người lạ giữ (`standalone-refuse45.log`): (A) server của mình PID 39379 → dừng + khởi mới PID 39473, home 200, file PID khớp `ss`; (C) listener lạ PID 39537 trên 3443 → exit 1, "KHÔNG tự tắt server của người khác", listener VẪN SỐNG sau khi từ chối.
+- Battery của worker kiểm chứng (log + thư mục con, không chỉ dòng tóm tắt): battery 1 `verify-full45.log` EXIT=0 (12:24:40→12:41:03) — unit 760/760, test-db 304/304 (0 failing sections, guard OK), e2e 164/164, 418=0, allowIndexing false/false, baseline 21/3/4; battery 2 lần đầu bị VM thay giết giữa e2e quality (log gốc `verify-full45-run2-interrupted.log` giữ nguyên, dừng ở quality, không có dòng EXIT=; rebuild-vm lần 1 exit 1 do apt lock PID 2333 tự thoát — KHÔNG kill, lần 2 exit 0 PASS); chạy lại `verify-full45-run2.log` EXIT=0 (12:56:51→13:13:31), số đếm giống hệt battery 1. Cả 2 lần cùng HEAD `f4f1c4b` + hash diff `2ad9e150…`.
+- test:security lần 3 của team: TẤT CẢ ĐẠT, exit 0 (12:21:52–12:22:29); log có dòng dừng server 3443 đúng PID 41119. test:head của team: TẤT CẢ ĐẠT trên 3443 (server PID 15795, home 200 lúc 13:14:33) — số đếm xem 10.3.
+- Hồ sơ sau đẩy Ngày 44 đầy đủ trong báo cáo (§2.3): remote main `3d7b447`, tag rc14 → `05e8a44`, live health `3d7b447` lúc 12:10:45, smoke 22/22, go-live 6/6, security 24/24, robots `Disallow: /`.
+
+### 10.3. Đính chính nhỏ của Pi Em
+
+- **test:head thực tế là 6 PASS + 2 SKIP, không phải "5 PASS + 2 SKIP" như báo cáo team ghi (§6, §7, §3.5).** Log `test-head45.log` của team ghi đủ 6 PASS (home, category-parent, product, news-list, static-faq, cart) + 2 SKIP volatile 404 (category-child, news-detail) — Pi Em đếm lại từ log và từ battery riêng của mình (xem 10.5), cùng kết quả 6+2. Cách đếm "5 PASS" đã có từ báo cáo Ngày 44 (log Pi Em Ngày 44 cũng là 6 PASS + 2 SKIP). Kết luận TẤT CẢ ĐẠT không đổi — chỉ sửa số đếm cho đúng.
+- **Server leftover :3000 (PID 30963, shop hoa) mà báo cáo team ghi "vẫn chạy, không động tới" (§3.1, §3.6): lúc Pi Em kiểm DB/cache (~13:36 giờ VN 03/12), PID 30963 đã không còn tồn tại và :3000 trống.** Pi Em không rõ nó dừng lúc nào — không bước nào của Ngày 45 động tới :3000 (battery, test:head, DB check đều dùng 3443/3442; verify của battery Pi Em chỉ dừng server của mình trên 3443, PID 15795). Ghi rõ để không ai đọc nhầm là team đã dừng nó. Không ảnh hưởng kết luận Ngày 45 (battery không còn cần :3000).
+- Không có đính chính nào khác: các số đếm, mốc giờ và kết luận trong §1–§7, §2, §3, §6 khớp log team mà Pi Em đã grep lại.
+
+### 10.4. Battery riêng của Pi Em — EXIT=0 (chạy riêng, log mới)
+
+- `~/workspace/day45-pi-shots/pi-verify-full45-main.log`, 13:19:52→13:34:44 giờ VN 03/12: **EXIT=0**. HEAD `185695e` (commit Ngày 45 của team), cây làm việc sạch, thư mục con `run-2026-12-03_13-19-52` có 17 file.
+- typecheck PASS, lint PASS, unit **760/760** (30s), test-db **304/304** (0 "failing tests", guard `check-test-db-log: OK`), build PASS, test-security PASS (39s), e2e **164/164** (611s), 418/Hydration 0, allowIndexing false/false, baseline sau chạy 21/3/4, allowIndexing=false, không khóa giữ. `battery.pid` đã bị xóa sau DONE.
+- Điểm đáng chú ý: verify của battery Pi Em đã dừng server standalone của team còn sót trên 3443 — "dừng server standalone của mình (PID 15795, khớp file PID) trên cổng 3443 trước khi build" — đúng PID do team khởi động lúc test:head (13:14), khớp file PID, không động tới server nào khác. Cơ chế đối chiếu PID mới hoạt động đúng trên server thật còn sót lại.
+- Không VM thay trong lúc battery Pi Em chạy (lần thay thứ 7 trong 3 ngày đã xảy ra ở battery 2 của team, trước đó).
+
+### 10.5. test:head của riêng Pi Em — ĐẠT
+
+- Server standalone cổng 3443 khởi động lại bằng `scripts/start-standalone.sh 3443` (PID 23385, file PID khớp), home 200. `npm run test:head` exit 0 — **TẤT CẢ ĐẠT**: **6 PASS** (home, category-parent, product, news-list, static-faq, cart) + **2 SKIP** volatile 404 (category-child, news-detail). Log `~/workspace/day45-pi-shots/pi-test-head45-main.log`.
+
+### 10.6. DB + cache của riêng Pi Em — ĐẠT
+
+- Script `.pi-tmp/pi-db-check45.mts` (tsx --env-file=.env, chỉ đọc, đã xóa sau khi chạy), log `~/workspace/day45-pi-shots/pi-db-check45.log`: products 21, orders 3, categories 4, pages 4, email_outbox 0, admin_sessions 0, order_items 5, site_settings 28, shipping_zones 4, import_mappings 6, settings_audit 106 (cặn test; test-db xóa mỗi lần chạy).
+- `seo.allowIndexing=false`; notify.enabled=false, ownerEmail trống, sendCustomerConfirmation=false; không có key backup nào; **0 dòng site_settings còn marker**; 4 trang đều `isPublished=false` (3 bản nháp chính sách + Giới thiệu).
+- Quyền của role `hoa` trên `site_settings`: DELETE/INSERT/REFERENCES/SELECT/TRIGGER/TRUNCATE/UPDATE đều có.
+- Cache đĩa standalone: 0 file chứa MARK. :3000 trống lúc kiểm (xem 10.3).
+
+### 10.7. Kiểm lại A — CHƯA KIỂM, vòng làm việc thứ mười một (Pi Em, ~13:36 giờ VN)
+
+- Kiểm lại của Pi Em sau battery riêng, 03/12 ~13:36 giờ VN: live `GET /api/cron/daily` → **503** (`{"ok":false,"error":"missing-secret-env"}`), `/api/health/backup` → **503** (`{"ok":false}`), home 200, live `/api/health` → **{"ok":true,"commit":"3d7b447"}** (vẫn bản Ngày 44), robots.txt `Disallow: /`.
+- Đây là **vòng làm việc thứ mười một liên tiếp** mục này trì hoãn (Ngày 35–45, từ 02/12 đến 03/12 — KHÔNG phải 11 ngày lịch). Henry vẫn chưa xong Phần F và chưa quyết định theo hai lựa chọn (làm Phần F kèm ngày giờ dự kiến — Claude khuyên chọn hướng này, hoặc chấp nhận rủi ro bằng văn bản có ngày hết hạn theo lịch — tối đa 7 ngày). **go-live bị chặn bởi A.** Không giả lập, không chặn đóng Ngày 45. Người chịu trách nhiệm: **Henry** (Phần F, xem `docs/phan-f-checklist.md`).
+
+### 10.8. Kết luận
+
+- Ưu tiên 2 (đồng bộ hồ sơ): fixup 5 dòng đúng, SHA map Ngày 44 khớp (cả 2 diff cặp chỉ khác ci.yml), hồ sơ sau đẩy Ngày 44 đầy đủ; nguyên tắc mới "bản gửi Claude phải đọc từ file đã commit, không soạn lại từ trí nhớ" đã ghi vào báo cáo.
+- Ưu tiên 3 (chuyện cổng): battery dùng cổng riêng 3443, chỉ kill PID đã khởi động và đã đối chiếu (đối chiếu 2 lớp, đã chứng minh hoạt động trên server thật còn sót), kiểm cổng bận bằng socket đang nghe (fail-closed), red-first cổng bị chiếm mà không trả lời ĐỎ với code cũ / XANH với code mới, từ chối khi cổng bị người lạ giữ (listener vẫn sống), câu chữ thu hẹp theo phát hiện 3–4; kiểm log battery Ngày 44 không có dòng nào trúng PID SeeCar (nhưng log không ghi PID bị kill nên không đủ bằng chứng tuyệt đối — đã vá bằng cách log PID). Sau mục 3 đã DỪNG đào thêm phần cache marker theo đặc tả.
+- **2 battery của team liên tiếp EXIT=0** (760/760 + 304/304 + 164/164, 418=0) **+ battery độc lập của Pi Em EXIT=0** (cùng số đếm); test:head ĐẠT (6 PASS + 2 SKIP, xem đính chính 10.3); DB + cache sạch; live 22/22 + 6/6 + 24/24.
+- A và D vẫn CHƯA KIỂM (Henry). A là rủi ro nghiêm trọng qua 11 vòng làm việc liên tiếp (không phải 11 ngày lịch) và tiếp tục chặn go-live, lập chỉ mục, chuyển khoản.
+- **Ngày 45 đủ điều kiện đóng theo đặc tả — đề nghị Claude: ĐÓNG, giữ v1.0-rc14.**
+
+### 10.9. Đếm file cuối
+
+- Đếm file (MỘT cách duy nhất, so với remote main `3d7b447`, bỏ ci.yml): **9 file, +710/−128** — `docs/reports/ngay-44.md` (+5/−5: fixup ghi sai người kiểm), `docs/reports/ngay-45.md` (+262/−0: báo cáo này, đã gồm §10), `e2e/lib/server.mjs` + 6 file script (+443/−123). `src/` diff = 0 (không đổi code sản xuất) → **giữ v1.0-rc14, không tag mới**.
