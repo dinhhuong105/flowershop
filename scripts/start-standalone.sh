@@ -73,8 +73,9 @@ fail() {
 #      (a) PID đang giữ cổng (từ `ss`) phải khớp PID đã ghi trong
 #          $PID_FILE lúc khởi động trước đó;
 #      (b) tiến trình đó phải là server standalone của repo này
-#          (cmdline chứa ".next/standalone/server.js" — chống PID bị
-#          hệ điều hành tái sử dụng cho tiến trình khác).
+#          (cwd là $ROOT/.next/standalone + tên tiến trình bắt đầu bằng
+#          "next-server" — chống PID bị hệ điều hành tái sử dụng cho
+#          tiến trình khác).
 #    Nếu cổng do tiến trình khác giữ (hoặc không có file PID để đối
 #    chiếu) thì DỪNG LẠI và báo, KHÔNG tự tắt. File PID cũ (stale) mà
 #    cổng đã trống thì xóa rồi chạy tiếp.

@@ -37,6 +37,10 @@ không bật sớm hơn.
 ## 4. Chạy hai script kiểm — agent
 - `bash scripts/smoke-live.sh https://<tên-miền-chính>`
 - `bash scripts/go-live-check.sh https://<tên-miền-chính>`
+- `bash scripts/go-live-check.sh https://<tên-miền-chính> --image-host <host-ảnh>`
+  (chỉ thêm `--image-host` khi host ảnh đã xác nhận; host Blob của dự
+  án chưa được Henry xác nhận nên chạy live lúc này vẫn FAIL ở mục
+  `home-og-image` nếu og:image trỏ sang Blob)
 - Kiểm: tất cả PASS (thoát 0). Mục nào FAIL thì sửa rồi chạy lại.
 
 ## 5. Dữ liệu thật đã nhập — Henry (+ agent kiểm)

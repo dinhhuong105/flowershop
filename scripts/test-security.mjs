@@ -121,8 +121,9 @@ function readRecordedPid() {
 // Ngày 45 Ưu tiên 3, phát hiện 3: chỉ dừng server do CHÍNH MÌNH khởi
 // động. Đối chiếu 2 lớp trước khi kill: (a) PID đang giữ cổng phải
 // khớp expectedPid (PID do start-standalone.sh ghi vào file PID sau
-// khi server lên); (b) cmdline của PID đó phải là server standalone
-// của repo này. Nếu cổng trống thì trả true ngay (không có gì để dừng).
+// khi server lên); (b) cwd của PID đó phải là <repo>/.next/standalone
+// và tên tiến trình phải bắt đầu bằng "next-server". Nếu cổng trống thì
+// trả true ngay (không có gì để dừng).
 // Nếu cổng do tiến trình khác giữ thì KHÔNG kill, in rõ lý do và trả
 // false — người gọi phải DỪNG LẠI và báo, không tự tắt.
 async function stopOwnServer(port, expectedPid) {
@@ -211,8 +212,9 @@ runStep("đặt lại indexing TẮT", npxBin, ["tsx", "scripts/reset-allow-inde
 // Quản lý server local CHỈ khi BASE là localhost; BASE remote (vd live)
 // thì bỏ qua mọi bước khởi động/dừng local.
 // Nếu cổng battery đang bận: chỉ dùng lại khi PID giữ cổng khớp file PID
-// + cmdline là server standalone của repo (server do battery lần trước
-// để lại); nếu do tiến trình khác giữ thì DỪNG LẠI, báo rõ, FAIL —
+// + cwd là <repo>/.next/standalone và tên tiến trình bắt đầu bằng
+// "next-server" (server do battery lần trước để lại); nếu do tiến trình
+// khác giữ thì DỪNG LẠI, báo rõ, FAIL —
 // KHÔNG tự tắt, KHÔNG chạy kiểm động lên server của người khác.
 const baseUrl = (() => {
   try {

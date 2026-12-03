@@ -11,7 +11,8 @@
 #   nên script dừng server trên cổng battery (3443, Ngày 45) trước
 #   bước build — CHỈ khi đó là server do chính battery khởi động
 #   (đối chiếu PID trên cổng với file .next/standalone-server.pid +
-#   cmdline chứa ".next/standalone/server.js"). Nếu cổng do tiến
+#   cwd là .next/standalone của repo + tên tiến trình bắt đầu bằng
+#   "next-server"). Nếu cổng do tiến
 #   trình khác giữ thì DỪNG LẠI và báo, KHÔNG tự tắt. Sau verify,
 #   khởi động lại bằng bash scripts/start-standalone.sh 3443.
 # - test:security dừng server đang chạy khi xong; test-db không còn để

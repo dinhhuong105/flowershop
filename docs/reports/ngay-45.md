@@ -57,7 +57,7 @@
 - Remote main `3d7b447`, tag `v1.0-rc14` trỏ commit `05e8a44` (kiểm local + `git ls-remote origin refs/tags/v1.0-rc14` → tag object `7cdbaa79df01f67bb6347e2b3a0fc85f9f51976d` trỏ `05e8a44`) — **không tag mới**, vì Ngày 44 chỉ đổi script/test/docs.
 - Live `/api/health` trả `{"ok":true,"commit":"3d7b447"}` khớp remote main (kiểm trực tiếp bằng curl 03/12 12:10:45 giờ VN, Ai Đìa/Đì Zai, log `~/workspace/day45-shots/a-check45.log`).
 - Live-check sau đẩy (chạy lại trực tiếp Ngày 45, base `https://flowershop-steel.vercel.app` — Ngày 45 không đổi code sản xuất nên live vẫn là bản Ngày 44): home 200, **smoke 22/22, go-live 6/6, security 24/24**, `robots.txt` trả `Disallow: /` (lập chỉ mục vẫn TẮT — kiểm trực tiếp 03/12 12:10:45 giờ VN: `User-Agent: *`, `Disallow: /`, kèm dòng `Sitemap: https://flowershop-steel.vercel.app/sitemap.xml`). Log: `~/workspace/day45-shots/smoke-live45.log` (12:11:05–12:11:22 giờ VN, PASS 22 FAIL 0, EXIT=0), `golive-live45.log` (12:11:25–12:11:28 giờ VN, PASS 6 FAIL 0, EXIT=0), `security-live45.log` (12:11:28–12:11:43 giờ VN, 24 PASS 0 FAIL, EXIT=0). Kết quả khớp hồ sơ sau đẩy Ngày 44 đã ghi — không thay đổi.
-- A vẫn CHƯA KIỂM ở vòng làm việc thứ mười một lúc đẩy Ngày 44 (cron 503, health/backup `{"ok":false}`); sang Ngày 45 vẫn là vòng thứ mười một (xem mục Trạng thái A).
+- A vẫn CHƯA KIỂM ở vòng làm việc thứ mười lúc đẩy Ngày 44 (cron 503, health/backup `{"ok":false}`); sang Ngày 45 vẫn là vòng thứ mười một (xem mục Trạng thái A).
 
 ### 6. Battery — 2 lần liên tiếp EXIT=0 — ĐÃ KIỂM
 

@@ -6,6 +6,15 @@
 #   ./scripts/go-live-check.sh https://<ten-mien-chinh>
 #   ./scripts/go-live-check.sh https://example.com --alt-host www.example.com
 #   ./scripts/go-live-check.sh https://example.com --expect-redirect /about=/gioi-thieu
+#   ./scripts/go-live-check.sh https://example.com --image-host <host-anh>
+#
+# Quy tắc og:image (Ngày 46): PASS khi ảnh cùng $BASE, hoặc khi
+# --image-host <host> được truyền và URL đúng cả ba: https, host
+# bằng chính xác <host>, path bắt đầu /uploads/. Không chấp nhận
+# wildcard, không hard-code host trong script — host luôn truyền
+# qua --image-host. URL hợp lệ còn phải GET được: HTTP 200 và
+# Content-Type là image/jpeg, image/png hoặc image/webp.
+# Không có og:image thì chỉ in INFO.
 #
 # Kiểm: <loc> sitemap đúng domain; robots.txt có dòng Sitemap đúng
 # domain; trang chủ canonical + og:image đúng domain, JSON-LD không
@@ -18,19 +27,25 @@ set -u
 
 BASE="${1:-}"
 if [ -z "$BASE" ]; then
-  echo "Cách dùng: $0 <base-url> [--alt-host <host>] [--expect-redirect <cu>=<moi>] ..." >&2
+  echo "Cách dùng: $0 <base-url> [--alt-host <host>] [--expect-redirect <cu>=<moi>] ... [--image-host <host>]" >&2
   exit 2
 fi
 shift
 BASE="${BASE%/}"
 
 ALT_HOST=""
+IMAGE_HOST=""
 EXPECT_REDIRECTS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --alt-host)
       ALT_HOST="${2:-}"
       if [ -z "$ALT_HOST" ]; then echo "--alt-host cần một host." >&2; exit 2; fi
+      shift 2
+      ;;
+    --image-host)
+      IMAGE_HOST="${2:-}"
+      if [ -z "$IMAGE_HOST" ]; then echo "--image-host cần một host." >&2; exit 2; fi
       shift 2
       ;;
     --expect-redirect)
@@ -61,6 +76,23 @@ fetch() {
   local out
   out="$(curl -s -D "$hdr" -o "$body" -w "%{http_code}" --max-time 20 "$url" 2>/dev/null || true)"
   CODE="${out:-000}"
+}
+
+# Kiểm một URL og:image đã qua cửa domain: GET phải trả 200 và
+# Content-Type phải là ảnh (image/jpeg, image/png, image/webp).
+check_og_image() {
+  local url="$1"
+  fetch "$url" "$TMP/ogimage.bin" "$TMP/ogimage.hdr"
+  if [ "$CODE" != "200" ]; then
+    bad "home-og-image" "og:image không tải được (HTTP $CODE): $url"
+    return
+  fi
+  local ctype
+  ctype="$(grep -i '^content-type:' "$TMP/ogimage.hdr" | head -1 | tr -d '\r' | sed -e 's/^[Cc]ontent-[Tt]ype:[[:space:]]*//' -e 's/;.*//' | tr 'A-Z' 'a-z' | tr -d '[:space:]' || true)"
+  case "$ctype" in
+    image/jpeg|image/png|image/webp) ok "home-og-image" "$url ($ctype)" ;;
+    *) bad "home-og-image" "og:image không phải ảnh (Content-Type: ${ctype:-"(không có)"}): $url" ;;
+  esac
 }
 
 # Host của base-url (không scheme, không path).
@@ -132,7 +164,9 @@ else
   if [ -z "$OGIMAGE" ]; then
     info "home-og-image" "không có og:image (chưa đặt ảnh OG)"
   elif [[ "$OGIMAGE" == "$BASE"/* ]]; then
-    ok "home-og-image" "$OGIMAGE"
+    check_og_image "$OGIMAGE"
+  elif [ -n "$IMAGE_HOST" ] && [[ "$OGIMAGE" == "https://$IMAGE_HOST/uploads/"* ]]; then
+    check_og_image "$OGIMAGE"
   else
     bad "home-og-image" "og:image sai domain: $OGIMAGE"
   fi
