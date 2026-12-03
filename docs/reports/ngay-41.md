@@ -98,3 +98,75 @@
 - Đếm file (MỘT cách duy nhất, so với remote main `13c47cf`, bỏ ci.yml): **10 file, +323/−16** — `docs/reports/ngay-41.md` (mới, +100/−0: báo cáo này, 100 dòng, chưa kể §10 của Pi Em — §10 sẽ làm số đếm tăng thêm khi Pi Em kiểm độc lập xong), `src/lib/settings.ts` (+44/−0: PublicSettings + toPublicSettings), `src/lib/settings.test.ts` (+111/−0: 5 test mới), `src/app/layout.tsx` (+7/−1: truyền PublicSettings vào Header), `src/components/layout/Header.tsx` (+4/−2: kiểu props PublicSettings), `src/components/layout/MobileMenu.tsx` (+3/−2: kiểu props PublicSettings), `src/app/api/health/route.ts` (+11/−4: trường commit + cập nhật comment), `scripts/run-battery.sh` (+32/−2: DB precheck + EXIT=3), `scripts/battery-status.sh` (+5/−3: ghi nguồn PID 3 trạng thái), `scripts/security-live-check.ts` (+6/−2: assert health JSON thay vì so chuỗi nguyên văn).
 - Đổi code sản xuất → **tag v1.0-rc14** (theo đặc tả; Pi Em tag khi đẩy).
 - Kết luận: 10 trường nội bộ đã chặn khỏi RSC payload (red-first unit 5/5 + HTTP 10/10); PublicSettings allowlist chỉ 6 trường client thật sự dùng; /api/health thêm trường commit ("unknown" khi thiếu biến); battery fail sớm khi DB sập (EXIT=3 sau 2,7s, red-first); câu "bằng chứng sống" đã RÚT theo đính chính bắt buộc của Claude (code cũ cũng báo PROCESS DEAD); ghi nguồn PID ở cả 3 trạng thái; 2 battery liên tiếp EXIT=0 (760/760 + 304/304 + 164/164) sau 1 lần EXIT=1 do assert health body cũ (đã sửa, test:security chạy lại TẤT CẢ ĐẠT); test:head ĐẠT; live 22/22 + 6/6 + 24/24; deployment sau đẩy CHƯA KIỂM (Pi Em kiểm sau đẩy); A và D vẫn CHƯA KIỂM (Henry), A là rủi ro nghiêm trọng ngày thứ bảy; VM thay lần 4 trong 2 ngày, đã dựng lại (apt replay kẹt lock, chỉ kill process update 811, dựng lại lần 2 PASS 9/9).
+
+## §10. Kiểm độc lập của Pi Em (03/12 ~06:55–07:13 giờ VN)
+
+### 10.1. Đọc code — ĐẠT
+
+- `src/lib/settings.ts`: `PublicSettings` = `Pick<ShopSettings, "siteName" | "logo" | "hotline" | "zalo" | "openHours" | "topBarNote">` + `PUBLIC_SETTINGS_FIELDS` + `toPublicSettings(settings)` pick tường minh từng trường — allowlist thật, trường mới thêm vào `ShopSettings` sau này không tự lọt ra client (trừ khi ai đó sửa tay hàm pick). Comment giải thích từng nhóm bị bỏ: slogan/email/address/social chỉ Footer (RSC) render; favicon/titleTemplate/description/ogImage/metaKeywords/allowIndexing chỉ phía server; `bankConfigured` không thêm vì CheckoutForm đã nhận riêng từ trang checkout; 10 trường nội bộ liệt kê rõ, không bao giờ ra client qua layout (trừ STK hiển thị có chủ đích trên trang đơn hàng — đường riêng, không qua PublicSettings).
+- `src/app/layout.tsx:149`: `settings={settings}` → `settings={toPublicSettings(settings)}` vào `Header`. `Header.tsx` + `MobileMenu.tsx`: kiểu props `ShopSettings` → `PublicSettings` — TypeScript sẽ bắt nếu component nào đọc thêm trường ngoài allowlist (typecheck PASS, xem 10.4). Footer là RSC nên giữ nguyên object đầy đủ phía server; `generateMetadata()`/JSON-LD giữ nguyên object đầy đủ (server-side) — đúng.
+- `src/app/api/health/route.ts`: body thành công thành `{"ok":true,"commit":"<7 ký tự>"}` từ `VERCEL_GIT_COMMIT_SHA` (cắt 7 ký tự, thiếu biến → `"unknown"`); body lỗi giữ nguyên `{"ok":false}` 503. Comment đầu route cập nhật đúng (trước đây "KHÔNG lộ phiên bản" — nay chỉ lộ SHA rút gọn). Hằng `HEALTH_COMMIT` tính lúc import module — đúng, vì biến môi trường Vercel đặt lúc build.
+- `scripts/run-battery.sh`: DB precheck ngay đầu, trước `verify:full`. Probe dùng đúng `PrismaClient` của `src/lib/db.ts` + `SELECT 1` qua `$queryRawUnsafe` — chứng minh được cả đăng nhập đúng + DB tồn tại (hơn `pg_isready` chỉ chứng minh cổng TCP mở, như comment đã ghi). Timeout 10s (mã 124 → lý do "hết timeout 10s"); không kết nối được thì ghi lý do + `EXIT=3`, không chạy tiếp; `battery.pid` được xóa như đường chạy thường. Không nuốt output: toàn bộ stderr của probe (trừ dòng marker) vẫn ghi vào log. Một lưu ý nhỏ: probe chạy `tsx --env-file=.env -e` — biến môi trường vẫn thắng `.env` nên red-test bằng override cổng vẫn có tác dụng (đúng như báo cáo ghi).
+- `scripts/battery-status.sh`: thêm `, nguồn: $PID_SOURCE` vào cả 2 dòng còn thiếu (RUNNING khi log đứng >5 phút + PID sống; PROCESS DEAD); HUNG đã có từ trước. Mã thoát không đổi. Nhánh RUNNING tươi (<5 phút) không tra PID nên không có nguồn để ghi — đúng như báo cáo ghi.
+- `scripts/security-live-check.ts`: assert health đổi từ so chuỗi nguyên văn `'{"ok":true}'` sang kiểm JSON (`body.ok === true` và `typeof body.commit === "string"`) — đúng, vì Ưu tiên 2 đổi body. Đây chính là hồi quy battery 1 đã bắt được (xem 10.2).
+
+### 10.2. Kiểm log của team — ĐẠT
+
+- Đếm file tự chạy: 10 file, +323/−16 (báo cáo +100/−0, settings.ts +44/−0, settings.test.ts +111/−0, layout.tsx +7/−1, Header +4/−2, MobileMenu +3/−2, health route +11/−4, run-battery.sh +32/−2, battery-status.sh +5/−3, security-live-check.ts +6/−2) — khớp §7.
+- Red-first unit: `red-unit-settings41.log` — 5/5 subtests mới fail, exit 1; `green-unit-all41.log` — `# pass 760, # fail 0`. Thêm đúng 5 test mới (unit 755 → 760).
+- Red-first HTTP: `red-http41.log` — `check-home-no-internal41: FAIL` (cả 10 trường nội bộ lộ trên build cũ); `green-http41.log` — `PASS — không lộ trường nội bộ, trường công khai vẫn hiện`; `/api/health` local sau sửa trả `{"ok":true,"commit":"unknown"}` (đúng fallback khi thiếu biến Vercel).
+- DB precheck: `db-precheck-red.log` — code cũ chạy tiếp qua typecheck/lint/unit rồi vào tới test-db mới đứng, không có dòng `EXIT=` (đúng là chạy tiếp); `db-precheck-green.log` — `== DB không kết nối được: Can't reach database server at 'localhost:5999' ==` + `EXIT=3` sau 2,7s. `db-precheck-green-ok.log` — precheck qua, dừng ở typecheck FAIL do `settings.test.ts` đang sửa dở (3 lỗi y hệt khi stash chỉ 2 file script — chứng minh đối chứng đúng, không phải lỗi script).
+- "Bằng chứng sống" — RÚT, đã kiểm chứng: `living-proof-old.log` — code cũ `dcd1373` trên ca tái dựng (log battery #1 Ngày 40, PID 48544 đã chết, battery.pid nguyên) báo **PROCESS DEAD**, exit 1; `living-proof-new.log` — code mới báo **PROCESS DEAD y hệt**, exit 1. Claude nói đúng — Pi Em + team đều sai ở Ngày 40. Câu ở §2 dòng 98 + dòng 151 báo cáo Ngày 40 rút theo; báo cáo Ngày 40 không sửa (chỉ đính chính ở đây) — đúng cách làm.
+- Ghi nguồn PID: `pid-source.log` — PROCESS DEAD → `nguồn: dòng đầu log`; RUNNING (log đứng 6 phút + PID sống) → `nguồn: dòng đầu log`; HUNG → `nguồn: dòng đầu log`. Hồi quy 8 ca (`status-regression41.log`): kiểm từng verdict — fresh RUNNING, DONE EXIT=0 (exit 0), DONE EXIT=3 (exit 1), STALLED, fallback PID sống → RUNNING + nguồn `battery.pid (fallback — log không có dòng PID)`, fallback PID chết → PROCESS DEAD + nguồn, biên 899s RUNNING, biên 900s HUNG, NO LOG exit 2 — tất cả đúng kỳ vọng.
+- Battery 2 của team (`verify-full41-run2.log`, 06:14:51→06:29:40, 5 poll): EXIT=0 — unit 760/760, test-db 304/304 (0 failing sections, `check-test-db-log: OK`), build PASS, test-security PASS, e2e 164/164 (31+16+50+13+54), 418/Hydration 0, SERVER DIED 0, allowIndexing false/false, thư mục con có đúng 1 file e2e + 5 health log, battery.pid đã xóa sau DONE, đầu log HEAD 673988b + cây có thay đổi chưa commit (liệt kê đủ 9 file sửa), baseline ĐÚNG.
+- Battery 3 của team (`verify-full41-run3.log`, 06:33:05→06:47:54, 5 poll): EXIT=0 — cùng số đếm (760/760 + 304/304 + 164/164, 418=0, SERVER DIED 0, allowIndexing false/false). Kiểm lại từ thư mục con `run-2026-12-03_06-33-05`: unit `ℹ pass 760, fail 0`; test-db `ℹ pass 304, fail 0`.
+- Battery 1 EXIT=1 (test-security FAIL vì assert health body cũ): đúng là hồi quy do chính thay đổi Ngày 41 gây ra — đã sửa assert + comment route, chạy lại `test:security` exit 0, TẤT CẢ ĐẠT (health PASS, security-live-check 74/74, security-scan 94 ok, security-scan-live 23/23). Battery 2 + 3 sau đó test-security PASS cả 2 lần.
+- VM thay lần 4 trong 2 ngày (~06:30): `pi-rebuild-vm41.log` exit 1 (chỉ bước apt thất bại vì lock bị process 811 `apt-get update` của runtime replay giữ); `pi-rebuild-vm41b.log` exit 0, PASS 9/9 (baseline 21/3/4, allowIndexing=false, Chrome 158.0.8127.107). Đúng bẫy đã ghi trong AGENTS.md — chỉ kill 811, không kill shell replay cha.
+- test:head của team (`test-head41b.log`): TẤT CẢ ĐẠT (5 PASS + 2 SKIP volatile). Live-check của team (code Ngày 40, rc13): smoke 22/22, go-live 6/6, security 24/24; lập chỉ mục TẮT; chuyển khoản TẮT.
+- Baseline live trước đẩy (`live-baseline41.md`): trang chủ `/` 200, 121.292 byte, 28/28 tên trường trong HTML (27/28 trong chunk RSC flight); `/api/health` 200, body `{"ok":true}`. Chỉ ghi TÊN trường, không chép giá trị thật — đúng quy tắc đặc tả.
+
+### 10.3. Kiểm độc lập trên server local của Pi Em — ĐẠT
+
+- Server standalone khởi động lại bằng `scripts/start-standalone.sh 3000` (trang chủ 200). Fetch `/`: cả 10 tên trường nội bộ đều **0 lần xuất hiện** (`bankCode`, `accountNumber`, `accountName`, `transferNoteTemplate`, `bankEnabled`, `telegramChatId`, `telegramEnabled`, `notifyEnabled`, `notifyOwnerEmail`, `notifySendCustomerConfirmation`); 3 trường công khai mẫu (`siteName`, `hotline`, `topBarNote`) vẫn hiện. `/api/health` local trả `{"ok":true,"commit":"unknown"}` (đúng fallback).
+- Trang sản phẩm `/hoa-tuoi/bo-hong-do-tinh-yeu`: 0 lần xuất hiện của 3 trường nội bộ mẫu (`bankCode`, `notifyOwnerEmail`, `telegramChatId`).
+- Trang đơn hàng: không kiểm độc lập (cần đơn thật; STK hiển thị có chủ đích theo thiết kế — đường riêng, không qua PublicSettings; e2e của team đã đặt COD tới `/order/FD07AZY0VV` và dọn).
+
+### 10.4. Battery riêng của Pi Em — EXIT=0 đầy đủ
+
+- `pi-verify-full41.log` (06:55:00→07:09:46 giờ VN), poll bằng battery-status.sh trong cùng lượt làm việc, 4 lần: #1 07:00:13 RUNNING (e2e shop, log đứng 0s), #2 07:05:15 RUNNING (e2e quality, log đứng 15s), #3 07:08:16 RUNNING (e2e quality, log đứng 8s), #4 07:11:19 DONE EXIT=0 (kết thúc thật 07:09:46).
+- Đầu log ghi đúng HEAD: `d2d1e1f…`, cây làm việc: sạch (chạy trên cây đã commit) — truy vết Ngày 40-5 hoạt động đúng.
+- Typecheck PASS, lint PASS, unit **760/760**, test-db **304/304** (0 failing sections), build PASS, test-security PASS; e2e **164/164** (shop 31, checkout 16, admin 50, totp 13, quality 54); đếm 418/Hydration = 0; SERVER DIED 0; guard "check-test-db-log: OK" chạy 1 lần; allowIndexing trước/sau test-db: false/false; thư mục con `run-2026-12-03_06-55-00` có đúng 1 file e2e + log server từng suite + 5 health log; battery.pid đã bị xóa sau DONE; baseline sau chạy 21/3/4, allowIndexing=false, không khóa giữ.
+
+### 10.5. test:head của riêng Pi Em — ĐẠT
+
+- Server standalone khởi động lại bằng `scripts/start-standalone.sh 3000` (trang chủ 200); `npm run test:head` → **TẤT CẢ ĐẠT** (log `~/workspace/day41-pi-shots/pi-test-head41.log`, 5 PASS + 2 SKIP volatile category-child + news-detail 404 — giống team).
+
+### 10.6. A kiểm lại — vẫn CHƯA KIỂM (ngày thứ bảy), "chưa quyết định"
+
+- Kiểm lại sau battery (~07:13 giờ VN 03/12): live `GET /api/cron/daily` → **503**, `/api/health/backup` → `{"ok":false}`, home 200. Henry vẫn chưa xong Phần F và chưa trả lời hai lựa chọn (làm Phần F kèm ngày giờ dự kiến, hoặc chấp nhận rủi ro bằng văn bản có ngày hết hạn) — ghi rõ **"chưa quyết định"**, không coi im lặng là chấp nhận rủi ro (dòng đầu báo cáo vẫn đúng). `restore-drill.sh` với bản live đầu tiên không chạy được (chưa có bản live nào). **go-live vẫn bị chặn bởi A.**
+
+### 10.7. Chưa kiểm / chưa xác minh
+
+- Deployment production sau đẩy — **CHƯA KIỂM** (tiêu chí §2: SHA trong `/api/health` live phải khớp remote main sau khi đẩy + các trường nội bộ phải biến mất khỏi HTML live). Pi Em kiểm ngay sau khi đẩy (xem 10.9).
+- npm audit --omit=dev (của Henry, VM vẫn bị proxy chặn 403).
+
+### 10.8. Kết luận kiểm độc lập
+
+- Code Ngày 41 đúng đặc tả (PublicSettings allowlist 6 trường + 10 trường nội bộ chặn khỏi RSC payload, red-first unit 5/5 + HTTP 10/10, /api/health thêm commit, DB precheck EXIT=3 sau 2,7s, nguồn PID 3 trạng thái, câu "bằng chứng sống" RÚT có bằng chứng); log team đúng; battery của Pi Em EXIT=0 đầy đủ (760/760 + 304/304 + 164/164); test:head ĐẠT; deployment sau đẩy CHƯA KIỂM (kiểm sau đẩy).
+- A vẫn CHƯA KIỂM ngày thứ bảy, "chưa quyết định"; go-live bị chặn bởi A (dòng đầu báo cáo vẫn đúng).
+- Đếm file cuối (so với remote main 13c47cf, bỏ ci.yml): **10 file, +395/−16** — báo cáo này 172 dòng (trong đó §10 thêm 72 dòng so với 100 dòng lúc viết §7); đổi code sản xuất → **tag v1.0-rc14**.
+
+### 10.9. Đếm file cuối (sau §10)
+
+- Đếm file (MỘT cách duy nhất, so với remote main 13c47cf, bỏ
+  ci.yml): **10 file, +395/−16** — `docs/reports/ngay-41.md`
+  (+172/−0: báo cáo này, 172 dòng, §10 thêm 72 dòng so với 100
+  dòng lúc viết §7), `src/lib/settings.ts` (+44/−0),
+  `src/lib/settings.test.ts` (+111/−0), `src/app/layout.tsx`
+  (+7/−1), `src/components/layout/Header.tsx` (+4/−2),
+  `src/components/layout/MobileMenu.tsx` (+3/−2),
+  `src/app/api/health/route.ts` (+11/−4),
+  `scripts/run-battery.sh` (+32/−2),
+  `scripts/battery-status.sh` (+5/−3),
+  `scripts/security-live-check.ts` (+6/−2).
+- Đổi code sản xuất → **tag v1.0-rc14**.
