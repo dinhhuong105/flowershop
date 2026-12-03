@@ -8,9 +8,12 @@
 # Lưu ý (bài học Ngày 23/24):
 # - Build khi server standalone đang chạy sẽ xóa
 #   .next/standalone-server.log → test:security báo S4 FAIL giả,
-#   nên script dừng server trên cổng 3000 trước bước build (lấy PID
-#   chính xác từ ss). Sau verify, khởi động lại bằng
-#   bash scripts/start-standalone.sh 3000.
+#   nên script dừng server trên cổng battery (3443, Ngày 45) trước
+#   bước build — CHỈ khi đó là server do chính battery khởi động
+#   (đối chiếu PID trên cổng với file .next/standalone-server.pid +
+#   cmdline chứa ".next/standalone/server.js"). Nếu cổng do tiến
+#   trình khác giữ thì DỪNG LẠI và báo, KHÔNG tự tắt. Sau verify,
+#   khởi động lại bằng bash scripts/start-standalone.sh 3443.
 # - test:security dừng server đang chạy khi xong; test-db không còn để
 #   lại seo.allowIndexing=true (Ngày 38-1: settings.db.test.ts trả DB
 #   về trạng thái đầu vào trong after(), e2e-db.db.test.ts tự đặt
@@ -20,7 +23,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-PORT="${PORT:-3000}"
+PORT="${PORT:-3443}"
+PID_FILE="$ROOT/.next/standalone-server.pid"
 declare -a RESULTS=()
 
 # Đọc seo.allowIndexing hiện tại qua CLI baseline (chẩn đoán Ngày
@@ -70,21 +74,43 @@ run_step() {
   fi
 }
 
+# Dừng server standalone cũ trên cổng battery — CHỈ khi đó là server
+# do chính battery khởi động (Ngày 45 Ưu tiên 3, phát hiện 3). Đối
+# chiếu 2 lớp trước khi kill: (a) PID trên cổng (từ `ss`) khớp PID đã
+# ghi trong $PID_FILE; (b) tiến trình đó là server standalone của repo
+# này (cwd là .next/standalone của repo + tên tiến trình "next-server" —
+# chống PID bị hệ điều hành tái sử dụng; Next tự đổi tên tiến trình nên
+# cmdline không còn chứa đường dẫn server.js, đã kiểm thực tế Ngày 45).
+# Nếu cổng do tiến trình khác giữ (hoặc không có file PID để đối chiếu)
+# thì DỪNG LẠI, báo rõ, exit 1 — KHÔNG tự tắt server của người khác.
+# Cổng trống thì xóa file PID cũ (stale).
 stop_server_on_port() {
-  local pid
+  local pid recorded_pid
   pid="$(ss -ltnp 2>/dev/null | grep ":${PORT} " | grep -oP 'pid=\K[0-9]+' | head -1 || true)"
-  if [ -n "$pid" ]; then
-    echo "verify: dừng server standalone cũ (PID $pid) trên cổng $PORT trước khi build..."
-    kill "$pid" 2>/dev/null || true
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-      ss -ltn 2>/dev/null | grep -q ":${PORT} " || break
-      sleep 1
-    done
-    if ss -ltn 2>/dev/null | grep -q ":${PORT} "; then
-      echo "verify: FAIL — cổng $PORT vẫn bận sau khi dừng PID $pid."
-      exit 1
-    fi
+  if [ -z "$pid" ]; then
+    rm -f "$PID_FILE"
+    return 0
   fi
+  recorded_pid="$(cat "$PID_FILE" 2>/dev/null | tr -d '[:space:]' || true)"
+  if [ "$pid" != "$recorded_pid" ]; then
+    echo "verify: FAIL — cổng $PORT đang bị tiến trình khác giữ (PID $pid, file PID ghi: ${recorded_pid:-"(không có)"}) — KHÔNG tự tắt server của người khác. Dừng tay tiến trình đó rồi chạy lại."
+    exit 1
+  fi
+  if [ "$(readlink "/proc/$pid/cwd" 2>/dev/null || true)" != "$ROOT/.next/standalone" ] || ! tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "^next-server"; then
+    echo "verify: FAIL — PID $pid trên cổng $PORT khớp file PID nhưng cwd/tên tiến trình không phải server standalone của repo này (có thể PID đã bị tái sử dụng) — KHÔNG tự tắt. Kiểm tra tay rồi chạy lại."
+    exit 1
+  fi
+  echo "verify: dừng server standalone của mình (PID $pid, khớp file PID) trên cổng $PORT trước khi build..."
+  kill "$pid" 2>/dev/null || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    ss -ltn 2>/dev/null | grep -q ":${PORT} " || break
+    sleep 1
+  done
+  if ss -ltn 2>/dev/null | grep -q ":${PORT} "; then
+    echo "verify: FAIL — cổng $PORT vẫn bận sau khi dừng PID $pid."
+    exit 1
+  fi
+  rm -f "$PID_FILE"
 }
 
 run_step "typecheck" npm run typecheck

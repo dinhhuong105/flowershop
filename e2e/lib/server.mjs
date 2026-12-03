@@ -131,16 +131,15 @@ export async function startStandalone(repoRoot, port, envFile, log) {
   const nodeBin = fs.existsSync(`${process.env.HOME}/tools/node22/bin/node`)
     ? `${process.env.HOME}/tools/node22/bin/node`
     : "node";
+  // Ngày 45 Ưu tiên 3, phát hiện 3: cổng vừa được freePort() xác nhận
+  // trống nên bình thường không có ai giữ. Nếu có PID giữ cổng thì đó
+  // là tiến trình lạ chen vào giữa chừng — TỪ CHỐI khởi động, KHÔNG
+  // tự tắt server của người khác.
   const oldPid = pidOnPort(port);
   if (oldPid) {
-    log(`e2e: dừng server cũ (PID ${oldPid}) trên cổng ${port}...`);
-    try {
-      process.kill(Number(oldPid));
-    } catch {}
-    for (let i = 0; i < 20; i++) {
-      if (!pidOnPort(port)) break;
-      await sleep(500);
-    }
+    throw new Error(
+      `e2e: TỪ CHỐI khởi động — cổng ${port} đang bị tiến trình khác giữ (PID ${oldPid}); KHÔNG tự tắt server của người khác. Dừng tay tiến trình đó rồi chạy lại.`,
+    );
   }
   // Xóa cache đĩa của standalone để đọc cài đặt mới từ DB (bài học
   // Ngày 15: sửa site_settings bằng SQL không làm mất hiệu lực cache).
@@ -183,20 +182,37 @@ export async function startStandalone(repoRoot, port, envFile, log) {
   return { server, base, uploadsDir: path.join(repoRoot, ".next/standalone/public/uploads"), logFile };
 }
 
+// Dừng server riêng của phép kiểm / e2e. Chỉ kill tiến trình do chính
+// mình khởi động (proc.pid). Trả true khi cổng đã trống, false khi cổng
+// vẫn bị giữ (kể cả khi tiến trình giữ cổng không phải của mình — khi
+// đó KHÔNG kill, chỉ log rõ để người gọi tính là FAIL).
+// Ngày 45 Ưu tiên 3, phát hiện 3: code cũ kill bất kỳ PID nào giữ cổng
+// ở bước fallback — nếu server của mình chết và tiến trình khác chiếm
+// cổng thì tiến trình khác sẽ bị tắt oan.
 export async function stopServer(proc, port) {
   try {
     proc.kill();
   } catch {}
   for (let i = 0; i < 10; i++) {
-    if (!pidOnPort(port)) return;
+    if (!pidOnPort(port)) return true;
     await sleep(500);
   }
   const pid = pidOnPort(port);
-  if (pid) {
-    try {
-      process.kill(Number(pid));
-    } catch {}
+  if (!pid) return true;
+  if (Number(pid) !== proc.pid) {
+    console.log(
+      `e2e: KHÔNG DỪNG — cổng ${port} đang bị giữ bởi PID ${pid}, không phải server của mình (PID ${proc.pid}); KHÔNG tự tắt server của người khác.`,
+    );
+    return false;
   }
+  try {
+    process.kill(Number(pid));
+  } catch {}
+  for (let i = 0; i < 10; i++) {
+    if (!pidOnPort(port)) return true;
+    await sleep(500);
+  }
+  return !pidOnPort(port);
 }
 
 export function freePort(start = 3321) {

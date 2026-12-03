@@ -1,7 +1,7 @@
 // Đường chuẩn <head> (Ngày 24 v2-A4): lưu bản <head> của 8 trang vào
 // docs/baselines/head/ để phát hiện thay đổi ngoài ý muốn.
 //
-//   npx tsx scripts/head-snapshot.ts [BASE]            — so sánh với đường chuẩn (mặc định BASE=http://localhost:3000)
+//   npx tsx scripts/head-snapshot.ts [BASE]            — so sánh với đường chuẩn (mặc định BASE=http://localhost:3443, cổng battery riêng Ngày 45)
 //   npx tsx scripts/head-snapshot.ts [BASE] --update   — ghi lại đường chuẩn từ server đang chạy
 //                                                        (CHỈ khi thay đổi có chủ ý; ghi vào báo cáo)
 //   npm run test:head                                 — so sánh (dùng trong test:security)
@@ -18,7 +18,7 @@
 //   - /_next/static/css/<hash>.css     → .../HASH.css
 //   - /_next/static/chunks/<file>.js   → .../CHUNK.js (giữ số lượng + thứ tự thẻ script)
 //   - /icon.svg?<hash>      → /icon.svg?HASH
-//   - origin của BASE (vd http://localhost:3000) → __BASE__ (để
+//   - origin của BASE (vd http://localhost:3443) → __BASE__ (để
 //     cùng một đường chuẩn dùng được cho cả local lẫn production;
 //     canonical trỏ sai domain vẫn bị phát hiện vì không khớp origin)
 // Đường chuẩn là của LOCAL (canonical localhost); so với production
@@ -136,7 +136,7 @@ const ABSENT_MARKER = "<!-- ABSENT: không có trang thật lúc tạo đường
 async function main(): Promise<number> {
   const args = process.argv.slice(2);
   const update = args.includes("--update");
-  const base = (args.find((a) => !a.startsWith("--")) ?? "http://localhost:3000").replace(/\/$/, "");
+  const base = (args.find((a) => !a.startsWith("--")) ?? "http://localhost:3443").replace(/\/$/, "");
   const baseOrigin = (() => {
     try {
       return new URL(base).origin;

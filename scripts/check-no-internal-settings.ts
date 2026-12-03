@@ -12,15 +12,15 @@
 // KHÔNG có tên trường nội bộ trong HTML/RSC trả về, đồng thời các
 // trường công khai PHẢI vẫn hiện. Sau đó trả marker về giá trị gốc.
 //
-// Vì sao KHÔNG dùng lại server :3000 của battery: getSettings() đọc
+// Vì sao KHÔNG dùng lại server cổng battery của battery: getSettings() đọc
 // qua unstable_cache (tag "site-settings", không TTL) nên seed marker
 // sau khi server đã chạy sẽ KHÔNG làm mất hiệu lực cache — kiểm trên
-// :3000 sẽ xanh giả. Server riêng khởi động với cache đĩa đã xóa nên
+// cổng battery sẽ xanh giả. Server riêng khởi động với cache đĩa đã xóa nên
 // đọc đúng marker vừa seed (giống check-home-no-internal41.mjs
 // Ngày 41). Vì bước này xóa cache đĩa của standalone khi khởi server
 // riêng, nó chạy CUỐI trong nhóm kiểm động của test:security, và
-// test:security DỪNG server :3000 trước bước này (khi do battery
-// khởi động); script từ chối chạy nếu :3000 còn sống (Ngày 44).
+// test:security DỪNG server cổng battery trước bước này (khi do battery
+// khởi động); script từ chối chạy nếu cổng battery còn sống (Ngày 44).
 //
 // KHÔNG thay thế unit test toPublicSettings (src/lib/settings.test.ts,
 // 5 test Ngày 41 vẫn giữ nguyên): unit test kiểm hàm lọc, phép kiểm
@@ -43,21 +43,22 @@
 //   (chỉ in số trường khớp, KHÔNG in giá trị thật ra log). File gốc
 //   CHỈ xóa khi khớp hết và không lỗi ghi (Ngày 43 Ưu tiên 2); còn
 //   chưa khớp/lỗi thì GIỮ file + in hướng dẫn chạy lại `restore`.
-// - Cache đĩa standalone dùng chung với server :3000 (Ngày 43 Ưu
+// - Cache đĩa standalone dùng chung với server cổng battery (Ngày 43 Ưu
 //   tiên 3). Ngày 44 Ưu tiên 2: xóa cache SAU restore(), trong
 //   finally — áp cho cả chế độ `restore` thủ công và nhánh catch
 //   (mọi đường thoát khỏi script đều xóa cache sau khi DB đã khôi
 //   phục). Thứ tự cũ (xóa TRƯỚC restore) để lại cửa sổ: request tới
-//   :3000 giữa hai bước ghi marker lại vào cache đĩa, sau restore
+//   cổng battery giữa hai bước ghi marker lại vào cache đĩa, sau restore
 //   không còn lần xóa nào — đã tái hiện ĐỎ Ngày 44 (red-cache44.log)
-//   khi bộ nhớ :3000 lạnh trong cửa sổ.
-// - Script TỪ CHỐI chạy nếu :3000 còn sống (exit 1, không tự tắt):
-//   test:security dừng :3000 trước bước này khi do battery khởi
-//   động; nếu :3000 do người khác bật thì battery dừng lại và báo.
+//   khi bộ nhớ cổng battery lạnh trong cửa sổ.
+// - Script TỪ CHỐI chạy nếu cổng battery còn sống (exit 1, không tự tắt):
+//   test:security dừng cổng battery trước bước này khi do battery khởi
+//   động; nếu cổng battery do người khác bật thì battery dừng lại và báo.
 //   Từ chối là cần thiết vì điểm 2 (xem dưới): server đang chạy giữ
 //   marker trong BỘ NHỚ.
 // - Không chạm bảng nào khác ngoài site_settings; đếm products /
 //   orders / categories trước và sau để khẳng định baseline không đổi.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -279,7 +280,7 @@ async function checkPages(base: string): Promise<boolean> {
 }
 
 // Cache đĩa standalone (.next/standalone/.next/cache) DÙNG CHUNG giữa
-// server riêng của phép kiểm này và server :3000 (cùng repo, cùng
+// server riêng của phép kiểm này và server cổng battery (cùng repo, cùng
 // build standalone — đã kiểm thực tế Ngày 43: cả startStandalone
 // trong e2e/lib/server.mjs và scripts/start-standalone.sh đều trỏ
 // cùng thư mục này). Server riêng render với marker nên cache đĩa có
@@ -287,19 +288,22 @@ async function checkPages(base: string): Promise<boolean> {
 //
 // Ngày 44 Ưu tiên 2 — THỨ TỰ MỚI: xóa cache đĩa SAU restore(), trong
 // finally (xem main() + chế độ `restore` + nhánh catch). Thứ tự cũ
-// xóa TRƯỚC restore để lại cửa sổ: request tới :3000 giữa hai bước
+// xóa TRƯỚC restore để lại cửa sổ: request tới cổng battery giữa hai bước
 // ghi marker lại vào cache đĩa, sau restore không còn lần xóa nào —
-// tái hiện ĐỎ Ngày 44 (red-cache44.log) khi bộ nhớ :3000 lạnh trong
-// cửa sổ; khi bộ nhớ :3000 ấm với gốc thì không đỏ được (R1).
+// tái hiện ĐỎ Ngày 44 (red-cache44.log) khi bộ nhớ cổng battery lạnh trong
+// cửa sổ; khi bộ nhớ cổng battery ấm với gốc thì không đỏ được (R1).
 // GIỚI HẠN còn lại (Ngày 44 Ưu tiên 2, đã kiểm bằng THỰC NGHIỆM,
-// memcache44.log): xóa cache đĩa KHÔNG làm server :3000 đang chạy
+// memcache44.log): xóa cache đĩa KHÔNG làm server cổng battery đang chạy
 // render lại từ DB — server đó giữ marker trong BỘ NHỚ (Next
 // FileSystemCache: get() kiểm tra memoryCache trước, set() ghi cả
 // vào bộ nhớ; cacheMaxMemorySize mặc định 50 MB) và tiếp tục phục
 // vụ marker kể cả sau khi DB đã khôi phục + đĩa đã xóa, cho tới khi
-// tiến trình dừng. Vì vậy script TỪ CHỐI khi :3000 còn sống và
-// test:security dừng :3000 trước bước này — đó mới là cách khép hẳn,
-// không phải xóa cache đĩa. Thứ tự xóa-sau-restore chỉ khép cửa đĩa.
+// tiến trình dừng. Vì vậy script TỪ CHỐI khi cổng battery còn sống và
+// test:security dừng cổng battery trước bước này — đó là cách khép trên
+// đường chạy bình thường, khi không ai bật cổng battery trong lúc kiểm;
+// nếu tiến trình bị kill hoặc VM bị thay giữa chừng thì finally không
+// chạy, phải chạy restore bằng tay (Ngày 45 Ưu tiên 3, phát hiện 4 —
+// thu hẹp câu "khép hẳn" của Ngày 44). Thứ tự xóa-sau-restore chỉ khép cửa đĩa.
 const STANDALONE_CACHE = path.join(repoRoot, ".next/standalone/.next/cache");
 
 function clearStandaloneCache() {
@@ -313,28 +317,70 @@ function clearStandaloneCache() {
   }
 }
 
-async function server3000Up(): Promise<boolean> {
+// Cổng battery RIÊNG (Ngày 45 Ưu tiên 3): mọi bước battery dùng 3443,
+// không dùng :3000 (cổng của SeeCar / `next dev` mặc định). Server riêng
+// của phép kiểm này vẫn ở 3442 (freePort(3442) dưới đây), không đổi.
+//
+// Ngày 45 Ưu tiên 3, phát hiện 2: kiểm cổng battery BẬN bằng socket
+// đang nghe (`ss -ltn`), KHÔNG bằng phản hồi HTTP. Logic cũ (fetch với
+// timeout 3s, không trả lời thì coi là trống) cho qua nhầm với tiến
+// trình chiếm cổng mà không trả lời HTTP — đã tái hiện ĐỎ Ngày 45
+// (red-port45.log: cổng 3459 đang LISTEN nhưng hàm cũ trả false).
+// Không chạy được `ss` thì fail-closed: coi như BẬN.
+const BATTERY_PORT = 3443;
+
+function isBatteryPortBusy(): boolean {
   try {
-    const res = await fetch("http://localhost:3000/", { signal: AbortSignal.timeout(3000) });
-    return res.status > 0;
+    const out = execFileSync("ss", ["-ltn"], { encoding: "utf8" });
+    return out.split("\n").some((line) => line.includes(`:${BATTERY_PORT} `));
   } catch {
-    return false;
+    console.log(
+      `[check-no-internal-settings] CẢNH BÁO: không kiểm được cổng ${BATTERY_PORT} bằng \`ss\` — coi như cổng BẬN (fail-closed).`,
+    );
+    return true;
   }
 }
 
+// Ném lỗi nếu cổng battery đang bận. Dùng ở đầu main() (từ chối chạy)
+// và ngay trước seed() (kiểm LẠI — server có thể bật lên giữa chừng;
+// phát hiện 2: script cũ chỉ kiểm một lần lúc đầu nên server bật lên
+// giữa chừng sẽ không bị phát hiện).
+function assertBatteryPortFree(): void {
+  if (isBatteryPortBusy()) {
+    throw new Error(
+      `[check-no-internal-settings] TỪ CHỐI CHẠY: server cổng battery ${BATTERY_PORT} ĐANG CHẠY — dùng chung cache đĩa standalone (.next/standalone/.next/cache) với server riêng của phép kiểm này, ` +
+        "và server đang chạy giữ marker trong BỘ NHỚ (xóa cache đĩa không làm nó đọc lại DB — thực nghiệm Ngày 44, memcache44.log). " +
+        `Dừng server cổng battery ${BATTERY_PORT} rồi chạy lại. Nếu cổng battery do test:security khởi động thì battery tự dừng nó trước bước này; nếu do người khác bật thì KHÔNG tự tắt — dừng tay rồi chạy lại.`,
+    );
+  }
+}
+
+// Kiểm LẠI sau khi restore + xóa cache: server bật lên GIỮA LÚC KIỂM
+// vẫn có thể giữ marker trong bộ nhớ (xem GIỚI HẠN ở trên). Trả true
+// nếu phát hiện cổng bận sau kiểm (người gọi tính là FAIL + báo rõ);
+// false khi cổng vẫn trống.
+function warnIfBatteryPortBusyAfterCheck(): boolean {
+  if (isBatteryPortBusy()) {
+    console.log(
+      `[check-no-internal-settings] CẢNH BÁO: server cổng battery ${BATTERY_PORT} ĐANG CHẠY sau khi restore — có thể đã bật lên GIỮA LÚC KIỂM và giữ marker trong BỘ NHỚ (xóa cache đĩa không làm nó đọc lại DB). ` +
+        `Dừng server cổng battery ${BATTERY_PORT} rồi kiểm tra tay xem HTML còn marker không; phép kiểm này tính là FAIL.`,
+    );
+    return true;
+  }
+  return false;
+}
+
 async function main() {
-  // Ngày 44 Ưu tiên 2 — TỪ CHỐI CỨNG nếu :3000 còn sống, áp cho CẢ
+  // Ngày 44 Ưu tiên 2 — TỪ CHỐI CỨNG nếu cổng battery còn sống, áp cho CẢ
   // chế độ thường lẫn `restore` (kiểm trước mọi thao tác DB/cache).
   // Server đang chạy giữ marker trong BỘ NHỚ (điểm 2) nên xóa cache
-  // đĩa không đủ; test:security dừng :3000 trước bước này khi do
-  // battery khởi động. Nếu :3000 do người khác bật thì DỪNG LẠI và
-  // báo — KHÔNG tự tắt. Dừng :3000 rồi chạy lại script này.
-  if (await server3000Up()) {
-    console.log(
-      "[check-no-internal-settings] TỪ CHỐI CHẠY: server :3000 ĐANG CHẠY — dùng chung cache đĩa standalone (.next/standalone/.next/cache) với server riêng của phép kiểm này, " +
-        "và server đang chạy giữ marker trong BỘ NHỚ (xóa cache đĩa không làm nó đọc lại DB — thực nghiệm Ngày 44, memcache44.log). " +
-        "Dừng server :3000 rồi chạy lại. Nếu :3000 do test:security khởi động thì battery tự dừng nó trước bước này; nếu do người khác bật thì KHÔNG tự tắt — dừng tay rồi chạy lại.",
-    );
+  // đĩa không đủ; test:security dừng cổng battery trước bước này khi do
+  // battery khởi động. Nếu cổng battery do người khác bật thì DỪNG LẠI và
+  // báo — KHÔNG tự tắt. Dừng cổng battery rồi chạy lại script này.
+  try {
+    assertBatteryPortFree();
+  } catch (e) {
+    console.log(e instanceof Error ? e.message : String(e));
     await db.$disconnect();
     process.exit(1);
   }
@@ -348,6 +394,9 @@ async function main() {
       code = mismatched.length === 0 ? 0 : 1;
     } finally {
       clearStandaloneCache();
+      // Ngày 45: kiểm LẠI sau restore — server bật lên giữa chừng vẫn
+      // có thể giữ marker trong bộ nhớ.
+      if (warnIfBatteryPortBusyAfterCheck()) code = 1;
     }
     await db.$disconnect();
     process.exit(code);
@@ -374,6 +423,7 @@ async function main() {
 
   let failed = false;
   let restoreOk = true;
+  let portBusyAfterCheck = false;
   let server: { kill: () => void } | null = null;
   let port = 0;
   // Import động trong main(): file .ts này chạy dưới dạng CJS qua
@@ -381,6 +431,10 @@ async function main() {
   // được top-level await như file .mjs Ngày 41.
   const { freePort, startStandalone, stopServer } = await import("../e2e/lib/server.mjs");
   try {
+    // Ngày 45: kiểm LẠI cổng battery ngay trước khi ghi marker — server
+    // có thể đã bật lên giữa chừng sau lần kiểm ở đầu main() (phát hiện 2).
+    // Ném lỗi ở đây để khối finally vẫn chạy restore + xóa cache.
+    assertBatteryPortFree();
     await seed();
     port = await freePort(3442);
     const started = await startStandalone(repoRoot, port, path.join(repoRoot, ".env"), console.log);
@@ -389,11 +443,20 @@ async function main() {
     try {
       if (await checkPages(base)) failed = true;
     } finally {
-      await stopServer(server, port);
+      // Ngày 45: stopServer chỉ kill PID của chính server riêng này;
+      // nếu dừng không được thì tính là FAIL (server riêng còn sống sẽ
+      // giữ marker trong bộ nhớ sau restore).
+      const stopped = await stopServer(server, port);
       server = null;
+      if (!stopped) {
+        failed = true;
+        console.log(
+          `[check-no-internal-settings] FAIL — không dừng được server riêng trên cổng ${port}; server còn sống có thể giữ marker trong bộ nhớ sau restore.`,
+        );
+      }
       // Ngày 44 Ưu tiên 2: KHÔNG xóa cache ở đây nữa (thứ tự cũ).
       // Cache đĩa chỉ xóa SAU restore(), trong finally ngoài — xem
-      // dưới. Xóa trước restore để lại cửa sổ request :3000 ghi
+      // dưới. Xóa trước restore để lại cửa sổ request tới cổng battery ghi
       // marker lại vào cache đĩa.
     }
   } catch (e) {
@@ -416,6 +479,9 @@ async function main() {
       );
     } finally {
       clearStandaloneCache();
+      // Ngày 45: kiểm LẠI sau restore — server bật lên giữa chừng vẫn
+      // có thể giữ marker trong bộ nhớ (xem warnIfBatteryPortBusyAfterCheck).
+      if (warnIfBatteryPortBusyAfterCheck()) portBusyAfterCheck = true;
     }
   }
 
@@ -432,10 +498,14 @@ async function main() {
     failed = true;
     console.log("[check-no-internal-settings] FAIL — marker chưa khôi phục hết về giá trị gốc.");
   }
+  if (portBusyAfterCheck) {
+    failed = true;
+    console.log("[check-no-internal-settings] FAIL — cổng battery bận sau khi restore (xem cảnh báo trên).");
+  }
   await db.$disconnect();
 
   if (failed) {
-    console.log("check-no-internal-settings: FAIL — còn lộ trường nội bộ, mất trường công khai, hoặc marker chưa khôi phục.");
+    console.log("check-no-internal-settings: FAIL — còn lộ trường nội bộ, mất trường công khai, marker chưa khôi phục, hoặc cổng battery bận sau khi restore.");
     process.exit(1);
   }
   console.log("check-no-internal-settings: PASS — không lộ trường nội bộ trên /, trang sản phẩm, /cart; trường công khai vẫn hiện; marker đã khôi phục.");
@@ -452,6 +522,8 @@ main().catch(async (e) => {
     // restore, trong finally — kể cả khi restore() throw ở trên thì
     // cache vẫn được xóa.
     clearStandaloneCache();
+    // Ngày 45: kiểm LẠI sau restore (chỉ cảnh báo — tiến trình đã exit 1).
+    warnIfBatteryPortBusyAfterCheck();
   }
   try {
     await db.$disconnect();

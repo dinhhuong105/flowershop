@@ -16,7 +16,7 @@ import { encryptTotpSecret } from "../src/lib/admin/totp-crypto";
 import { generateRecoveryCodes, normalizeRecoveryCodeInput } from "../src/lib/admin/totp-store";
 import { hashAdminPassword } from "../src/lib/admin/password";
 
-const BASE = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
+const BASE = (process.argv[2] ?? "http://localhost:3443").replace(/\/$/, "");
 let pass = 0;
 let fail = 0;
 const failedNames: string[] = [];

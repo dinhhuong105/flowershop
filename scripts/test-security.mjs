@@ -2,25 +2,41 @@
 // standalone LOCAL, không đụng production:
 //   npm run test:security
 //
+// Cổng battery RIÊNG: 3443 (Ngày 45 Ưu tiên 3) — không trùng :3000
+// của SeeCar / `next dev` mặc định, không trùng 3442 của server riêng
+// trong phép kiểm không lộ settings.
+//
 // Thứ tự:
 //   1. Unit test bảo mật (tsx --test, không cần server).
 //   2. Quét tĩnh (scripts/security-scan.mjs): phân quyền, allowlist
 //      dangerouslySetInnerHTML, SQL thô, bí mật.
-//   3. Khởi động server standalone :3000 nếu chưa chạy (NODE_ENV
-//      =production để kiểm HSTS), rồi kiểm động
+//   3. Khởi động server standalone trên cổng battery nếu chưa chạy
+//      (NODE_ENV=production để kiểm HSTS), rồi kiểm động
 //      (scripts/security-live-check.ts) + quét live chỉ GET/HEAD
 //      (scripts/security-scan-live.sh) + so <head> với đường chuẩn
-//      (scripts/head-snapshot.ts, Ngày 24 A4), rồi DỪNG :3000 trước
-//      bước kiểm không lộ settings nội bộ (Ngày 44 Ưu tiên 2 —
-//      script kiểm TỪ CHỐI chạy nếu :3000 còn sống; chỉ dừng khi do
-//      battery khởi động, KHÔNG tự tắt server của người khác; không
-//      bước nào sau đó còn cần :3000 nên không khởi động lại).
+//      (scripts/head-snapshot.ts, Ngày 24 A4), rồi DỪNG cổng battery
+//      trước bước kiểm không lộ settings nội bộ (Ngày 44 Ưu tiên 2 —
+//      script kiểm TỪ CHỐI chạy nếu cổng battery còn sống).
 //   4. Dừng server nếu chính script này đã khởi động nó.
 // Thoát != 0 khi có bước nào FAIL. Server log: .next/standalone-server.log.
+//
+// CHỈ KILL PID DO CHÍNH MÌNH KHỞI ĐỘNG (Ngày 45 Ưu tiên 3, phát hiện 3):
+// PID server do start-standalone.sh ghi vào .next/standalone-server.pid
+// (lấy từ `ss` sau khi server lên). Trước khi kill, đối chiếu PID đang
+// giữ cổng với PID trong file + cwd/tên tiến trình là server standalone
+// của repo này (chống PID bị tái sử dụng; Next tự đổi tên tiến trình
+// thành "next-server (v...)" nên cmdline không còn chứa đường dẫn
+// server.js — đã kiểm thực tế Ngày 45). Nếu cổng do tiến trình khác giữ
+// thì DỪNG LẠI và báo, KHÔNG tự tắt server của người khác — battery FAIL ở bước đó.
 import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const BASE = process.env.SECURITY_BASE_URL ?? "http://localhost:3000";
+// Cổng battery riêng (Ngày 45): mọi bước local dùng cổng này, không dùng :3000.
+const BATTERY_PORT = 3443;
+const BASE = process.env.SECURITY_BASE_URL ?? `http://localhost:${BATTERY_PORT}`;
+const PID_FILE = path.join(ROOT, ".next/standalone-server.pid");
 let failures = 0;
 
 function runStep(name, cmd, args, opts = {}) {
@@ -35,6 +51,10 @@ function runStep(name, cmd, args, opts = {}) {
   return r.status === 0;
 }
 
+// serverUp() là kiểm SẴN SÀNG (server có trả HTTP 200 không) — khác với
+// kiểm cổng BẬN (xem portListening bên dưới). Một cổng bị chiếm mà không
+// trả lời HTTP vẫn tính là "server chưa sẵn sàng" ở đây, nhưng tính là
+// BẬN khi quyết định có được khởi động server mới hay không (phát hiện 2).
 async function serverUp() {
   try {
     const r = await fetch(`${BASE}/`, { signal: AbortSignal.timeout(3000) });
@@ -44,13 +64,27 @@ async function serverUp() {
   }
 }
 
-// Ngày 44 Ưu tiên 2: dừng server :3000 (lấy PID chính xác từ `ss`,
-// không pgrep theo pattern). Chỉ gọi khi server do battery khởi động
-// (startedByUs) — KHÔNG tự tắt server của người khác. Trả true khi
-// cổng 3000 đã trống, false khi vẫn còn server sau 5 giây.
-function pidOn3000() {
+// Ngày 45 Ưu tiên 3, phát hiện 2: kiểm cổng BẬN bằng socket đang nghe
+// (`ss -ltn`), KHÔNG bằng phản hồi HTTP. Một tiến trình chiếm cổng mà
+// không trả lời HTTP (treo, hoặc không phải HTTP) vẫn bị tính là BẬN —
+// logic cũ (fetch timeout 3s → coi là trống) cho qua nhầm, đã tái hiện
+// ĐỎ Ngày 45 (red-port45.log).
+function portListening(port) {
   try {
-    return execFileSync("bash", ["-c", "ss -ltnp 2>/dev/null | grep ':3000 ' | grep -oP 'pid=\\K[0-9]+' | head -1"], {
+    const out = execFileSync("ss", ["-ltn"], { cwd: ROOT, encoding: "utf8" });
+    return out.split("\n").some((line) => line.includes(`:${port} `));
+  } catch {
+    // Không chạy được `ss` thì không xác định được cổng trống hay bận —
+    // fail-closed: coi như BẬN để không khởi động chồng lên server khác.
+    console.log("!! không kiểm được cổng bằng `ss` — coi như cổng bận (fail-closed).");
+    return true;
+  }
+}
+
+// PID đang giữ một cổng (lấy chính xác từ `ss`, không pgrep theo pattern).
+function pidOnPort(port) {
+  try {
+    return execFileSync("bash", ["-c", `ss -ltnp 2>/dev/null | grep ':${port} ' | grep -oP 'pid=\\K[0-9]+' | head -1`], {
       cwd: ROOT,
       encoding: "utf8",
     }).trim() || null;
@@ -59,9 +93,51 @@ function pidOn3000() {
   }
 }
 
-async function stopServer3000() {
-  const pid = pidOn3000();
-  if (!pid) return true;
+// Tiến trình này có phải server standalone của repo này không —
+// cwd phải là <repo>/.next/standalone (server.js tự chdir vào đó khi
+// chạy) và tên tiến trình phải bắt đầu bằng "next-server". Next tự đổi
+// tên tiến trình nên /proc/<pid>/cmdline KHÔNG còn chứa đường dẫn
+// server.js (đã kiểm thực tế Ngày 45). Chống PID trong file bị hệ điều
+// hành tái sử dụng cho tiến trình khác.
+function isOwnStandaloneServer(pid) {
+  try {
+    const cwd = fs.readlinkSync(`/proc/${pid}/cwd`);
+    if (cwd !== path.join(ROOT, ".next/standalone")) return false;
+    const cmdline = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ");
+    return cmdline.startsWith("next-server");
+  } catch {
+    return false;
+  }
+}
+
+function readRecordedPid() {
+  try {
+    return fs.readFileSync(PID_FILE, "utf8").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+// Ngày 45 Ưu tiên 3, phát hiện 3: chỉ dừng server do CHÍNH MÌNH khởi
+// động. Đối chiếu 2 lớp trước khi kill: (a) PID đang giữ cổng phải
+// khớp expectedPid (PID do start-standalone.sh ghi vào file PID sau
+// khi server lên); (b) cmdline của PID đó phải là server standalone
+// của repo này. Nếu cổng trống thì trả true ngay (không có gì để dừng).
+// Nếu cổng do tiến trình khác giữ thì KHÔNG kill, in rõ lý do và trả
+// false — người gọi phải DỪNG LẠI và báo, không tự tắt.
+async function stopOwnServer(port, expectedPid) {
+  const pid = pidOnPort(port);
+  if (!pid) {
+    console.log(`stopOwnServer: cổng ${port} đã trống — không có gì để dừng.`);
+    return true;
+  }
+  console.log(`stopOwnServer: cổng ${port} đang bị giữ bởi PID ${pid}; PID do battery khởi động: ${expectedPid ?? "(không có)"}.`);
+  if (!expectedPid || pid !== String(expectedPid) || !isOwnStandaloneServer(pid)) {
+    console.log(
+      `!! KHÔNG DỪNG: PID ${pid} trên cổng ${port} KHÔNG phải server do battery khởi động — KHÔNG tự tắt server của người khác.`,
+    );
+    return false;
+  }
   try {
     execFileSync("kill", [pid]);
   } catch {
@@ -69,7 +145,13 @@ async function stopServer3000() {
   }
   for (let i = 0; i < 10; i++) {
     await new Promise((r) => setTimeout(r, 500));
-    if (!pidOn3000()) return true;
+    if (!pidOnPort(port)) {
+      console.log(`stopOwnServer: đã dừng server của mình (PID ${pid}) trên cổng ${port}.`);
+      try {
+        fs.rmSync(PID_FILE, { force: true });
+      } catch {}
+      return true;
+    }
   }
   return false;
 }
@@ -125,12 +207,56 @@ runStep("kiểm migrate diff", npxBin, ["tsx", "scripts/check-migrate-diff.ts"])
 // trên remote. Chạy TRƯỚC khi khởi động server (server cache cài đặt).
 runStep("đặt lại indexing TẮT", npxBin, ["tsx", "scripts/reset-allow-indexing-off.ts"]);
 
-// 3. Server standalone + kiểm động.
-const alreadyUp = await serverUp();
+// 3. Server standalone + kiểm động (cổng battery riêng, Ngày 45).
+// Quản lý server local CHỈ khi BASE là localhost; BASE remote (vd live)
+// thì bỏ qua mọi bước khởi động/dừng local.
+// Nếu cổng battery đang bận: chỉ dùng lại khi PID giữ cổng khớp file PID
+// + cmdline là server standalone của repo (server do battery lần trước
+// để lại); nếu do tiến trình khác giữ thì DỪNG LẠI, báo rõ, FAIL —
+// KHÔNG tự tắt, KHÔNG chạy kiểm động lên server của người khác.
+const baseUrl = (() => {
+  try {
+    return new URL(BASE);
+  } catch {
+    return null;
+  }
+})();
+const isLocalBase =
+  baseUrl &&
+  (baseUrl.hostname === "localhost" || baseUrl.hostname === "127.0.0.1" || baseUrl.hostname === "::1");
+const localPort = isLocalBase ? Number(baseUrl.port || BATTERY_PORT) : BATTERY_PORT;
+
 let startedByUs = false;
-if (!alreadyUp) {
-  console.log("\n== khởi động server standalone :3000 (NODE_ENV=production) ==");
-  const r = spawnSync("bash", ["scripts/start-standalone.sh", "3000"], {
+let startedPid = null;
+let serverAvailable = false;
+if (!isLocalBase) {
+  serverAvailable = await serverUp();
+  if (!serverAvailable) {
+    failures += 1;
+    console.log(`!! BASE remote (${BASE}) không trả 200 — không kiểm được.`);
+  }
+} else if (portListening(localPort)) {
+  // Cổng bận: có phải server của chính battery (lần chạy trước để lại)?
+  const holderPid = pidOnPort(localPort);
+  const recordedPid = readRecordedPid();
+  if (holderPid && recordedPid && holderPid === recordedPid && isOwnStandaloneServer(holderPid)) {
+    console.log(`\n== cổng battery ${localPort} đang chạy server của battery lần trước (PID ${holderPid}, khớp file PID) — dùng lại ==`);
+    startedByUs = true;
+    startedPid = holderPid;
+    serverAvailable = await serverUp();
+    if (!serverAvailable) {
+      failures += 1;
+      console.log(`!! server của mình trên cổng ${localPort} (PID ${holderPid}) không trả 200 — không dùng được.`);
+    }
+  } else {
+    failures += 1;
+    console.log(
+      `\n!! cổng battery ${localPort} đang bị tiến trình khác giữ (PID ${holderPid ?? "(không rõ)"}, file PID ghi: ${recordedPid ?? "(không có)"}) — KHÔNG tự tắt server của người khác, KHÔNG chạy kiểm động lên đó. Dừng tay tiến trình đó rồi chạy lại.`,
+    );
+  }
+} else {
+  console.log(`\n== khởi động server standalone cổng battery ${localPort} (NODE_ENV=production) ==`);
+  const r = spawnSync("bash", ["scripts/start-standalone.sh", String(localPort)], {
     cwd: ROOT,
     stdio: "inherit",
     env: { ...process.env, NODE_ENV: "production", PATH: `${process.env.HOME}/tools/node22/bin:${process.env.PATH}` },
@@ -140,12 +266,13 @@ if (!alreadyUp) {
     console.log("!! không khởi động được server standalone");
   } else {
     startedByUs = true;
+    startedPid = readRecordedPid();
+    serverAvailable = true;
+    console.log(`test-security: server do battery khởi động (PID ${startedPid ?? "(không rõ)"}) trên cổng ${localPort}.`);
   }
-} else {
-  console.log("\n== server :3000 đã chạy — dùng luôn (không dừng sau khi xong) ==");
 }
 
-if (failures === 0 || (await serverUp())) {
+if (serverAvailable) {
   runStep("kiểm động", npxBin, ["tsx", "scripts/security-live-check.ts", BASE]);
   runStep("quét live (GET/HEAD)", "bash", ["scripts/security-scan-live.sh", BASE]);
   // Ngày 24 A4: so <head> với đường chuẩn (cần server đang chạy).
@@ -153,33 +280,34 @@ if (failures === 0 || (await serverUp())) {
   // Ngày 42 Ưu tiên 2: kiểm HTTP chống hồi quy lộ settings nội bộ —
   // nếu layout.tsx bị sửa về settings={settings} thì vẫn compile
   // được (kiểu cấu trúc) nhưng bước này PHẢI đỏ. Script tự seed
-  // marker giả → khởi server standalone RIÊNG trên cổng trống →
+  // marker giả → khởi server standalone RIÊNG trên cổng trống (3442) →
   // kiểm /, trang SP, /cart → restore marker trong finally (kể cả
   // khi FAIL) rồi xóa cache đĩa SAU restore (Ngày 44). Không dùng lại
-  // server :3000: getSettings() đọc qua unstable_cache (tag
+  // server cổng battery: getSettings() đọc qua unstable_cache (tag
   // "site-settings", không TTL) nên seed sau khi server chạy không
-  // làm mất hiệu lực cache — kiểm trên :3000 sẽ xanh giả.
-  // Ngày 44 Ưu tiên 2: DỪNG :3000 trước bước này khi do battery khởi
-  // động (startedByUs) — script kiểm TỪ CHỐI chạy nếu :3000 còn sống
-  // (server đang chạy giữ marker trong BỘ NHỚ, xóa cache đĩa không
-  // đủ — thực nghiệm memcache44.log). Nếu :3000 do người khác bật thì
+  // làm mất hiệu lực cache — kiểm trên cổng battery sẽ xanh giả.
+  // Ngày 44 Ưu tiên 2: DỪNG cổng battery trước bước này khi do battery
+  // khởi động (startedByUs) — script kiểm TỪ CHỐI chạy nếu cổng battery
+  // còn sống (server đang chạy giữ marker trong BỘ NHỚ, xóa cache đĩa
+  // không đủ — thực nghiệm memcache44.log). Ngày 45: chỉ dừng PID đã
+  // đối chiếu (stopOwnServer); nếu cổng battery do người khác bật thì
   // KHÔNG tự tắt: bước kiểm sẽ từ chối, battery FAIL và báo. Không
-  // bước nào sau bước này còn cần :3000 nên KHÔNG khởi động lại.
+  // bước nào sau bước này còn cần cổng battery nên KHÔNG khởi động lại.
   if (startedByUs) {
-    console.log("\n== dừng server :3000 trước bước kiểm không lộ settings (Ngày 44) ==");
-    if (!(await stopServer3000())) {
-      console.log("!! không dừng được server :3000 — bước kiểm sẽ từ chối chạy, battery FAIL ở bước đó");
+    console.log(`\n== dừng server cổng battery ${localPort} (PID ${startedPid}) trước bước kiểm không lộ settings (Ngày 44/45) ==`);
+    if (!(await stopOwnServer(localPort, startedPid))) {
+      console.log(`!! không dừng được server cổng ${localPort} — bước kiểm sẽ từ chối chạy, battery FAIL ở bước đó`);
     }
-  } else if (await serverUp()) {
-    console.log("\n== server :3000 do người khác bật — KHÔNG tự tắt (Ngày 44); bước kiểm sẽ từ chối chạy, battery FAIL ==");
+  } else if (portListening(localPort)) {
+    console.log(`\n== server cổng ${localPort} do người khác bật — KHÔNG tự tắt; bước kiểm sẽ từ chối chạy, battery FAIL ==`);
   }
   runStep("kiểm không lộ settings nội bộ (HTTP)", npxBin, ["tsx", "scripts/check-no-internal-settings.ts"]);
 }
 
 if (startedByUs) {
   console.log("\n== dừng server standalone đã khởi động ==");
-  if (!(await stopServer3000())) {
-    console.log("(không dừng được server — kiểm tra tay cổng 3000)");
+  if (!(await stopOwnServer(localPort, startedPid))) {
+    console.log(`(không dừng được server — kiểm tra tay cổng ${localPort})`);
   }
 }
 
