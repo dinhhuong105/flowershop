@@ -106,3 +106,62 @@
 - Đếm file (MỘT cách duy nhất, so với remote main `05e8a44`, bỏ ci.yml): **3 file, +469/−0** — `docs/reports/ngay-42.md` (mới, +108/−0: báo cáo này, 108 dòng, chưa kể §10 của Pi Em — §10 sẽ làm số đếm tăng thêm khi Pi Em kiểm độc lập xong), `scripts/check-no-internal-settings.ts` (mới, +349/−0: phép kiểm HTTP chống hồi quy), `scripts/test-security.mjs` (+12/−0: thêm bước kiểm vào test:security). `src/app/layout.tsx` diff cuối = 0 (chỉ tạm đổi cho red-first rồi khôi phục).
 - Chỉ đổi test/script/docs, không đổi code sản xuất → **giữ v1.0-rc14, không tag mới**.
 - Kết luận: phép kiểm HTTP chống hồi quy đã vào repo + test:security (red-first: revert `settings={settings}` → 48 dòng FAIL; khôi phục `toPublicSettings` → 57 dòng PASS; marker khôi phục 16/16 cả khi test FAIL, hash SHA-256 `0479a807e1c4d51d` giống hệt 4 lần chụp, baseline 21/3/4); test:security chạy lại TẤT CẢ ĐẠT (8/8 bước, gồm bước mới); **2 battery liên tiếp EXIT=0 (760/760 + 304/304 + 164/164, 418=0, SERVER DIED 0)**; test:head ĐẠT; live 22/22 + 6/6 + 24/24; bảng ánh xạ SHA Ngày 41 khớp (cả hai diff chỉ khác ci.yml — remote xóa toàn bộ file, cần Henry dán lại); hồ sơ sau đẩy Ngày 41 đầy đủ (live health khớp rc14, 10/10 trường nội bộ 0 lần trên home live, smoke 22/22 + go-live 6/6 + security 24/24, robots Disallow: /); A và D vẫn CHƯA KIỂM (Henry), A là rủi ro nghiêm trọng ngày thứ tám.
+
+## §10. Kiểm độc lập của Pi Em (03/12 ~08:12–08:29 giờ VN)
+
+### 10.1. Đọc code — ĐẠT
+
+- `scripts/check-no-internal-settings.ts` (mới, 349 dòng): seed marker giả vào 10 trường nội bộ + 6 trường công khai; khởi server standalone RIÊNG trên cổng trống (từ 3442); tải `/`, `/hoa-tuoi/bo-hong-do-tinh-yeu` (slug thật — script kiểm slug trong DB trước để không xanh giả trên trang 404), `/cart`; assert KHÔNG có marker nội bộ (6 trường chuỗi) và KHÔNG có tên key nội bộ (cả 10 trường) trong HTML/RSC, đồng thời 3 trường công khai (`siteName`, `hotline`, `topBarNote`) PHẢI vẫn hiện. Khôi phục trong `try/finally` + `main().catch` (cố khôi phục lần cuối nếu crash trước khối finally) — marker được trả về gốc kể cả khi test FAIL; đối chiếu lại từng trường sau restore (chỉ in số trường khớp, KHÔNG in giá trị thật). An toàn: chỉ chạy khi `DATABASE_URL` là localhost (từ chối remote); file gốc đã tồn tại thì từ chối seed (chống ghi đè gốc); có chế độ `restore` thủ công; đếm baseline products/orders/categories trước và sau. Tích hợp: `scripts/test-security.mjs` (+12/−0) thêm bước cuối nhóm kiểm động — nếu ai đó sửa `layout.tsx` về lại `settings={settings}` thì battery PHẢI FAIL ở đây. Comment đầu file ghi rõ: KHÔNG thay thế unit test `toPublicSettings` (vẫn giữ); KHÔNG áp cho trang đơn chuyển khoản (STK hiển thị có chủ đích).
+- Lý do dùng server riêng thay vì :3000: `getSettings()` đọc qua `unstable_cache` (tag `site-settings`, không TTL) nên seed sau khi server chạy sẽ không làm mất hiệu lực cache — kiểm trên :3000 sẽ xanh giả. Server riêng khởi động với cache đĩa đã xóa nên đọc đúng marker vừa seed. Bước chạy CUỐI nhóm kiểm động vì nó xóa cache đĩa của standalone khi khởi server riêng — đúng.
+- Lưu ý nhỏ (không phải lỗi, ghi để ngày sau xem xét): đường dẫn file gốc `markers42-originals.json` ghi cứng vào `~/workspace/day42-shots/` — nếu ngày sau dùng lại script này thì file vẫn nằm ở thư mục ngày 42 (vô hại nhưng tên gây nhầm). Ngoài ra 4 trường boolean nội bộ seed giá trị chuỗi `"true"` — chỉ kiểm bằng tên key (đúng, vì `"true"` xuất hiện khắp HTML nên không kiểm marker được).
+- `src/app/layout.tsx` diff cuối = 0 (kiểm lại: `git diff 719bde5 -- src/app/layout.tsx` = rỗng) — chỉ tạm đổi cho red-first rồi khôi phục nguyên văn. Không đổi code sản xuất → giữ rc14.
+
+### 10.2. Kiểm log của team — ĐẠT
+
+- Đếm file tự chạy: 3 file, +469/−0 (báo cáo +108/−0, check-no-internal-settings.ts +349/−0, test-security.mjs +12/−0) — khớp §7.
+- Red-first: `red-regress42.log` — đếm lại: **48 dòng FAIL** (16/trang × 3 trang: 6 marker chuỗi + 10 tên key), kết thúc `check-no-internal-settings: FAIL`, baseline sau kiểm 21/3/4 không đổi. `green-regress42.log` — đếm lại: **57 dòng PASS** (19/trang × 3 trang), kết thúc `check-no-internal-settings: PASS`. Revert `settings={settings}` compile được — đúng lỗ hổng kiểu cấu trúc Claude chỉ ra (không phải lỗi build).
+- Marker khôi phục: hash SHA-256 `0479a807e1c4d51d` giống hệt ở cả 4 lần chụp (`snap-*.log`: trước-đỏ, sau-đỏ, sau-xanh, cuối-cùng) — gồm cả sau lần chạy đỏ (test FAIL). File `markers42-originals.json` không còn (đã xóa sau restore — kiểm lại: không còn file). Baseline sau cùng 21/3/4, allowIndexing=false.
+- `test-security42-run2.log`: **exit 0, TẤT CẢ ĐẠT — cả 8 bước OK**, gồm bước mới `kiểm không lộ settings nội bộ (HTTP) OK`; `restore: 16/16 trường khớp giá trị gốc`. Lần 1 FAIL giả ở S4 do server :3000 cũ (PID 21078, do ca Ngày 41 để lại) vẫn chạy khi build xóa `.next/standalone-server.log` — đúng bẫy đã ghi trong `verify.sh`; đã kill đúng PID 21078 rồi chạy lại — xử lý đúng, không giấu.
+- Battery 1 của team (`verify-full42-run1.log`, 07:35:50→07:52:02, 5 poll): EXIT=0 — unit 760/760, test-db 304/304 (0 failing sections, `check-test-db-log: OK`), build PASS, test-security PASS (gồm bước mới OK), e2e 164/164 (31+16+50+13+54), 418/Hydration 0, SERVER DIED 0, allowIndexing false/false, đầu log HEAD `8a603f3…` + cây làm việc: sạch, battery.pid đã xóa sau DONE, baseline ĐÚNG.
+- Battery 2 của team (`verify-full42-run2.log`, 07:54:07→08:08:49, 4 poll): EXIT=0 — cùng số đếm (760/760 + 304/304 + 164/164, 418=0, SERVER DIED 0, allowIndexing false/false). Kiểm lại từ thư mục con: unit `ℹ pass 760, fail 0`; test-db `ℹ pass 304, fail 0` (cả 2 lần).
+- test:head của team (`test-head42.log`): TẤT CẢ ĐẠT (5 PASS + 2 SKIP volatile). Live-check của team (rc14): smoke 22/22, go-live 6/6, security 24/24; lập chỉ mục TẮT; chuyển khoản TẮT.
+
+### 10.3. Bảng ánh xạ SHA Ngày 41 — Pi Em kiểm lại, ĐẠT
+
+- `git diff d2d1e1f 4f23908` (tự chạy lại): **1 file, 256 deletions** — chỉ `.github/workflows/ci.yml` (xóa toàn bộ). `git diff 719bde5 05e8a44`: y hệt — 1 file, 256 deletions, chỉ ci.yml.
+- `git ls-tree -r origin/main --name-only | grep ci.yml`: chỉ `docs/ci/ci.yml.txt` — **remote main hiện KHÔNG có `.github/workflows/ci.yml`** (đúng như báo cáo). Local HEAD có cả `.github/workflows/ci.yml` + `docs/ci/ci.yml.txt`. Nghĩa là CI không chạy trên remote — khớp mục "CI chưa xanh". Henry dán lại qua GitHub web sẽ thêm mới toàn bộ file (không phải cập nhật).
+- Bảng ánh xạ khớp: 2925386→9839c09 (chỉ file báo cáo — tiêu đề nhắc cả phần sửa code nhưng nội dung chỉ có file báo cáo, code nằm ở 4f23908), d2d1e1f→4f23908 (code 9 file), 719bde5→05e8a44 (§10). Tiêu đề 3 cặp commit giống nhau từng cặp.
+
+### 10.4. Hồ sơ sau đẩy Ngày 41 — Pi Em kiểm lại, ĐẠT
+
+- Remote main `05e8a44`, tag `v1.0-rc14` trỏ commit `05e8a44` (kiểm local + ls-remote: tag object `7cdbaa79…` trỏ `05e8a44`).
+- Live `/api/health` trả `{"ok":true,"commit":"05e8a44"}` khớp remote main (kiểm lại ~08:29 giờ VN 03/12 — vẫn rc14, xem 10.7).
+- 10/10 tên trường nội bộ = 0 lần trong HTML trang chủ live (kiểm độc lập lại ~07:27 giờ VN 03/12 bởi Ai Đìa/Đì Zai: home live 120.515 byte, cả 10 trường đều 0 lần; Pi Em kiểm lại ~08:29: live health vẫn `commit 05e8a44`, xem 10.7). Chỉ ghi TÊN trường, không chép giá trị thật.
+
+### 10.5. Battery riêng của Pi Em — EXIT=0 đầy đủ
+
+- `pi-verify-full42.log` (08:12:04→08:26:24 giờ VN), poll bằng battery-status.sh trong cùng lượt làm việc, 4 lần: #1 08:17:14 RUNNING (e2e shop, log đứng 0s), #2 08:22:16 RUNNING (e2e quality, log đứng 16s), #3 08:25:19 RUNNING (e2e quality, log đứng 2s), #4 08:28:21 DONE EXIT=0 (kết thúc thật 08:26:24).
+- Đầu log ghi đúng HEAD: `8572bdb…`, cây làm việc: sạch (chạy trên cây đã commit) — truy vết Ngày 40-5 hoạt động đúng.
+- Typecheck PASS, lint PASS, unit **760/760**, test-db **304/304** (0 failing sections), build PASS, test-security PASS (gồm bước mới `kiểm không lộ settings nội bộ (HTTP) OK` — phép kiểm Ngày 42 chạy trong battery của Pi Em và xanh); e2e **164/164** (shop 31, checkout 16, admin 50, totp 13, quality 54); đếm 418/Hydration = 0; SERVER DIED 0; guard "check-test-db-log: OK" chạy 1 lần; allowIndexing trước/sau test-db: false/false; thư mục con `run-2026-12-03_08-12-04` có đúng 1 file e2e + log server từng suite + 5 health log; battery.pid đã bị xóa sau DONE; baseline sau chạy 21/3/4, allowIndexing=false, không khóa giữ.
+
+### 10.6. test:head của riêng Pi Em — ĐẠT
+
+- Server standalone khởi động lại bằng `scripts/start-standalone.sh 3000` (trang chủ 200); `npm run test:head` → **TẤT CẢ ĐẠT** (log `~/workspace/day42-pi-shots/pi-test-head42.log`, 5 PASS + 2 SKIP volatile category-child + news-detail 404 — giống team).
+
+### 10.7. A kiểm lại — vẫn CHƯA KIỂM (ngày thứ tám), "chưa quyết định"
+
+- Kiểm lại sau battery (~08:29 giờ VN 03/12): live `GET /api/cron/daily` → **503**, `/api/health/backup` → `{"ok":false}`, home 200; live `/api/health` → `{"ok":true,"commit":"05e8a44"}` (vẫn rc14). Henry vẫn chưa xong Phần F và chưa trả lời hai lựa chọn (làm Phần F kèm ngày giờ dự kiến, hoặc chấp nhận rủi ro bằng văn bản có ngày hết hạn — tối đa 7 ngày theo lưu ý mới của Claude) — ghi rõ **"chưa quyết định"**, không coi im lặng là chấp nhận rủi ro (dòng đầu báo cáo vẫn đúng). `restore-drill.sh` với bản live đầu tiên không chạy được (chưa có bản live nào). **go-live vẫn bị chặn bởi A.**
+
+### 10.8. Chưa kiểm / chưa xác minh
+
+- npm audit --omit=dev (của Henry, VM vẫn bị proxy chặn 403).
+
+### 10.9. Kết luận kiểm độc lập
+
+- Code Ngày 42 đúng đặc tả (phép kiểm HTTP chống hồi quy vào repo + test:security, red-first 48 FAIL/57 PASS, marker khôi phục 16/16 cả khi FAIL, bảng ánh xạ SHA + diff chỉ khác ci.yml đã kiểm lại, hồ sơ sau đẩy Ngày 41 đầy đủ); log team đúng; battery của Pi Em EXIT=0 đầy đủ (760/760 + 304/304 + 164/164, bước mới chạy xanh trong battery); test:head ĐẠT.
+- A vẫn CHƯA KIỂM ngày thứ tám, "chưa quyết định"; go-live bị chặn bởi A (dòng đầu báo cáo vẫn đúng).
+- Đếm file cuối (so với remote main 05e8a44, bỏ ci.yml): 3 file, +469/−0 + §10 này — tính lại sau khi viết xong §10 (xem 10.10); chỉ đổi test/script/docs, không đổi code sản xuất → **giữ v1.0-rc14, không tag mới**.
+
+### 10.10. Đếm file cuối (sau §10)
+
+- Báo cáo này tăng 108 → 167 dòng (do §10), nên đếm file cuối so với remote main `05e8a44` (bỏ ci.yml) là: **3 file, +528/−0** — `docs/reports/ngay-42.md` +167/−0, `scripts/check-no-internal-settings.ts` +349/−0, `scripts/test-security.mjs` +12/−0. Chỉ đổi test/script/docs, không đổi code sản xuất → **giữ v1.0-rc14, không tag mới**.
