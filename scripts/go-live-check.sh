@@ -8,12 +8,16 @@
 #   ./scripts/go-live-check.sh https://example.com --expect-redirect /about=/gioi-thieu
 #   ./scripts/go-live-check.sh https://example.com --image-host <host-anh>
 #
-# Quy tắc og:image (Ngày 46): PASS khi ảnh cùng $BASE, hoặc khi
-# --image-host <host> được truyền và URL đúng cả ba: https, host
-# bằng chính xác <host>, path bắt đầu /uploads/. Không chấp nhận
+# Quy tắc og:image (Ngày 46, siết Ngày 47): PASS khi ảnh cùng $BASE,
+# hoặc khi --image-host <host> được truyền và URL đúng cả ba: https,
+# host bằng chính xác <host>, path bắt đầu /uploads/. Không chấp nhận
 # wildcard, không hard-code host trong script — host luôn truyền
 # qua --image-host. URL hợp lệ còn phải GET được: HTTP 200 và
 # Content-Type là image/jpeg, image/png hoặc image/webp.
+# Từ chối URL có đoạn . hoặc .. trong path, kể cả dạng mã hóa %2e
+# (Ngày 47): curl rút gọn /uploads/../other/ thành /other/ trước khi
+# tải nên kiểm sau fetch là quá muộn — check_og_image() từ chối
+# trước khi fetch, áp dụng cho cả hai nhánh og:image.
 # Không có og:image thì chỉ in INFO.
 #
 # Kiểm: <loc> sitemap đúng domain; robots.txt có dòng Sitemap đúng
@@ -80,8 +84,26 @@ fetch() {
 
 # Kiểm một URL og:image đã qua cửa domain: GET phải trả 200 và
 # Content-Type phải là ảnh (image/jpeg, image/png, image/webp).
+# Từ chối TRƯỚC KHI fetch URL có đoạn . hoặc .. trong path, kể cả
+# dạng mã hóa %2e (không phân biệt hoa/thường — Ngày 47, phát hiện 1
+# Ngày 46): curl rút gọn /uploads/../other/ thành /other/ rồi mới
+# tải, nên kiểm sau fetch là quá muộn. Chuẩn hóa %2e → . rồi kiểm
+# từng đoạn tách bằng / (đoạn "." là "/./" hoặc "/." cuối path,
+# đoạn ".." là "/../" hoặc "/.." cuối path). Áp dụng cho cả hai
+# nhánh og:image vì cả hai đều gọi hàm này.
 check_og_image() {
   local url="$1"
+  local rest="${url#*://}"
+  local path="/${rest#*/}"
+  local norm
+  norm="$(printf '%s' "$path" | tr 'A-Z' 'a-z')"
+  norm="${norm//%2e/.}"
+  case "$norm" in
+    */./*|*/.|*/../*|*/..)
+      bad "home-og-image" "og:image chứa đoạn . hoặc ..: $url"
+      return
+      ;;
+  esac
   fetch "$url" "$TMP/ogimage.bin" "$TMP/ogimage.hdr"
   if [ "$CODE" != "200" ]; then
     bad "home-og-image" "og:image không tải được (HTTP $CODE): $url"

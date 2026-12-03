@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cổng kiểm tra toàn bộ trước khi đẩy (Ngày 24 A6):
 #   npm run verify
-# Chạy tuần tự: typecheck → lint → unit → test:db → build →
+# Chạy tuần tự: typecheck → lint → unit → og-image → test:db → build →
 # test:security (kèm migrate diff). Bước nào rớt thì dừng ngay và
 # thoát khác 0; mỗi bước in PASS/FAIL + thời gian.
 #
@@ -117,6 +117,9 @@ stop_server_on_port() {
 run_step "typecheck" npm run typecheck
 run_step "lint" npm run lint
 run_step "unit" npm test
+# Test og-image của go-live-check.sh (Ngày 47, phát hiện 2 Ngày 46):
+# shell test nhanh, không cần server/DB/build nên chạy ngay sau unit.
+run_step "og-image" bash scripts/go-live-check-og-image.test.sh
 
 stop_server_on_port
 run_step "test-db" npm run test:db

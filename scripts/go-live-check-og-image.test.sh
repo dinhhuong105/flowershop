@@ -12,7 +12,9 @@
 #     Content-Type giả theo FAKE_IMG_CODE / FAKE_IMG_TYPE.
 #
 # Chạy:  bash scripts/go-live-check-og-image.test.sh
-# Thoát 0 khi cả 11 trường hợp đúng kỳ vọng, 1 khi có trường hợp sai.
+# Thoát 0 khi cả 13 trường hợp đúng kỳ vọng, 1 khi có trường hợp sai.
+# Trường hợp 12–13 thêm Ngày 47 (Ưu tiên 2): đoạn .. thường và
+# dạng mã hóa %2e trong path og:image phải FAIL.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -136,8 +138,10 @@ run_case 8  "https://$BLOB/uploads/x.jpg"                      "$BLOB" 404 text/
 run_case 9  "https://$BLOB/uploads/x.jpg"                      "$BLOB" 200 text/html  FAIL
 run_case 10 "__BASE__/uploads/x.jpg"                           ""      200 image/jpeg PASS
 run_case 11 ""                                                 ""      200 image/jpeg INFO
+run_case 12 "https://$BLOB/uploads/../other/x.jpg"             "$BLOB" 200 image/jpeg FAIL
+run_case 13 "https://$BLOB/uploads/%2e%2e/other/x.jpg"         "$BLOB" 200 image/jpeg FAIL
 
 echo
-echo "Đúng kỳ vọng: $PASS_N/11, sai: $FAIL_N/11"
+echo "Đúng kỳ vọng: $PASS_N/13, sai: $FAIL_N/13"
 if [ "$FAIL_N" -gt 0 ]; then exit 1; fi
 exit 0
