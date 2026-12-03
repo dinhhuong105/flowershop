@@ -165,4 +165,59 @@
 - Chỉ đổi script/test/docs, không đổi code sản xuất → **giữ v1.0-rc14, không tag mới**.
 - Kết luận: thay đổi trên production vẫn CHƯA XÁC ĐỊNH ai làm (Henry chưa trả lời; team không suy đoán); A vẫn CHƯA KIỂM vòng làm việc thứ mười hai (Henry chưa xong Phần F, chưa quyết định); home-og-image đã sửa theo đặc tả (quy tắc mới + `--image-host`, red-first 11/11 ĐỎ code cũ / XANH code mới, kiểm phụ bằng base URL thật PASS khi có `--image-host` với host Blob, FAIL khi không có — kết quả live chính thức vẫn FAIL cho tới khi Henry xác nhận host); hồ sơ đã đồng bộ (sửa dòng 60 ngay-45.md, bảng SHA Ngày 45 + hồ sơ sau đẩy nay nằm trong file đã commit, sửa 4 comment cmdline, checklist bước 4 thêm lệnh mẫu); **2 battery liên tiếp EXIT=0 (760/760 + 304/304 + 164/164)** — battery 2 đếm 418 = 1 là dương tính giả (PID 41802), không phải lỗi thật; test:head ĐẠT trên cổng mới 3443 (6 PASS + 2 SKIP); live trước đẩy smoke 22/22, go-live 6/7 (og-image FAIL như dự kiến), security 24/24; lập chỉ mục TẮT, chuyển khoản TẮT. Không mở thêm hướng kiểm cổng hay cache marker theo đặc tả.
 
-## §10. Kiểm độc lập của Pi Em (Pi Em viết sau khi kiểm độc lập bằng battery riêng + test:head riêng + DB/cache riêng)
+## §10. Kiểm độc lập của Pi Em
+
+### 10.1. Những gì Pi Em đọc và đối chiếu
+
+- Đọc nguyên văn đặc tả Ngày 46 (`~/workspace/ngay-46-dac-ta.md`) và verdict Ngày 45 trước khi kiểm.
+- Đọc toàn bộ báo cáo Ngày 46 (168 dòng trước §10) + diff 8 file vs remote main `3a0db31`: numstat `+363/−10`, khớp đúng báo cáo; `src/` và `prisma/` diff = 0.
+- Đọc `scripts/go-live-check-og-image.test.sh` (143 dòng): đủ đúng 11 trường hợp trong đặc tả, đúng thứ tự và kỳ vọng (1 PASS có `--image-host` + ảnh 200; 2 FAIL không `--image-host`; 3 store khác; 4 `<host>.evil.com`; 5 `evil.com/<host>/...`; 6 `http://`; 7 path ngoài `/uploads/`; 8 ảnh 404; 9 200 nhưng text/html; 10 ảnh cùng `$BASE`; 11 không có og:image → INFO). Curl giả chỉ giả URL ảnh ngoài, URL local chuyển cho curl thật — đúng thiết kế.
+- Đọc `red-ogimage46.log` (3/11: case 1 + 3–9 MISMATCH vì script cũ exit 2 không biết `--image-host`, không in dòng home-og-image; case 2/10/11 đã đúng trên code cũ) và `green-ogimage46.log` (11/11, exit 0; case 8 FAIL HTTP 404, case 9 FAIL Content-Type text/html — đúng kỳ vọng).
+- Kiểm log battery team: battery 1 + run2 đều EXIT=0; unit 760, test-db 304/304 (`check-test-db-log: OK`, 0 failing sections), e2e 164/164 (678s / 608s), 418 battery 1 = 0, battery 2 = 1. Dòng khớp duy nhất trong log e2e battery 2 là `e2e: server lên tại http://localhost:3321 (PID 41802)` — chuỗi "418" nằm trong PID, không có HTTP 418 hay lỗi Hydration thật → dương tính giả, đúng như báo cáo. (Ghi chú thêm: grep "418" thô còn khớp cả số mili-giây trong log test-db/unit, vd `7.141852ms`, `0.418618ms` — bộ đếm chỉ tính log e2e nên không ảnh hưởng kết quả.)
+- Kiểm log test:head team bằng grep: đúng 6 PASS + 2 SKIP (`category-child`, `news-detail` — volatile 404).
+- Kiểm log live team: `smoke-live46.log` 22/22 (14:06:31–14:06:48), `golive-live46.log` 6/7 (FAIL đúng 1 dòng home-og-image, og:image Blob), `security-live46.log` 24/24, `a-check46.log` cron 503 / health/backup `{"ok":false}` / home 200 / health `3a0db31`.
+- Kiểm sửa dòng 60 `ngay-45.md` (nay ghi "vòng làm việc thứ mười lúc đẩy Ngày 44") và 4 comment cmdline: diff cho thấy đúng 4 chỗ đã sửa (start-standalone.sh:76–77, verify.sh:14–15, test-security.mjs:123–124 và 214–215); grep lại còn 11 chỗ `cmdline` trong 3 file, tất cả đều đúng nghĩa khác (giải thích cmdline KHÔNG còn chứa đường dẫn server.js, hoặc code đọc `/proc/<pid>/cmdline` chỉ để kiểm tên tiến trình bắt đầu bằng `next-server`).
+- Kiểm `ngay-45.md` tại `3a0db31` có sha256 `976656debdfb8d4d603d31f4dbcdcec9c29687d6dfbf4cfce40a5f0b5a66c065` — khớp đúng hash Claude nêu trong verdict Ngày 45 (đã kiểm trước khi team xong).
+- Lưu ý minh bạch: lần chạy đầu `smoke-live.sh` không tham số trả EXIT=2 (script bắt buộc có `<base-url>`); team đã chạy lại đúng và ghi đè log bằng kết quả đúng — log hiện tại là lần chạy đúng (22/22). Pi Em ghi nhận, không tính là lỗi.
+
+### 10.2. Battery riêng của Pi Em — EXIT=0
+
+- Log `~/workspace/day46-pi-shots/pi-verify-full46-main.log`, 14:44:08→14:59:44 giờ VN (~16 phút), HEAD `a95ad43`, cây làm việc sạch, thư mục con `run-2026-12-03_14-44-08` (17 file). Typecheck PASS (8s), lint PASS (15s), unit 760/760 (33s), test-db 304/304 (142s, 0 failing sections, `check-test-db-log: OK`), build PASS, test-security PASS (39s), e2e 164/164 (shop 31 + checkout 16 + admin 50 + totp 13 + quality 54, 624s), 418/Hydration 0, SERVER DIED 0, allowIndexing false/false, baseline sau chạy 21/3/4.
+- **Sự cố VM thay lần thứ 8 trong 4 ngày:** battery xong 14:59:44 nhưng KHÔNG có handoff hoàn thành nào tới Pi Em. VM bị thay khoảng 15:05 giờ VN (uptime lúc Pi Em kiểm 15:56 chỉ 51 phút) — giết luôn việc giao handoff và PostgreSQL trên máy cũ. Pi Em chỉ biết battery xong khi Henry hỏi lúc 15:54 ("giờ bạn đang làm gì? có đang làm tiếp không?") và đọc log trực tiếp (`battery-status.sh`: DONE EXIT=0). Đây là lần mất handoff thứ 5 trong dự án (sau Ngày 33, 36 và 45) — quy tắc §8.1 (đọc log sau 5 phút, không chỉ chờ handoff) vẫn là cách phát hiện duy nhất khi handoff mất.
+- Sau VM thay: chạy `bash scripts/rebuild-vm.sh` → PASS, 9/9 tự kiểm, baseline 21/3/4, allowIndexing false, backupHold false, backupCountsConfirmedAt false (log `~/workspace/day46-pi-shots/pi-rebuild-vm46.log`). Không cần chạy lại battery: battery đã chạy xong trên đúng HEAD `a95ad43` trước khi VM thay; DB dựng lại từ migration + seed cho cùng baseline (xem 10.4).
+
+### 10.3. test:head riêng của Pi Em — TẤT CẢ ĐẠT (sau 1 lần FAIL do DB sập, không phải lỗi code)
+
+- Lần 1 (~15:56, ngay sau VM thay): FAIL 8 mục — `start-standalone.sh 3443` báo lỗi vì PostgreSQL chưa được cài lại trên máy mới (`PrismaClientInitializationError: Can't reach database server at localhost:5432`, server PID 6697 không trả 200 sau 30 giây; log `pi-start-standalone46.log`). Không phải lỗi code Ngày 46.
+- Lần 2 (sau rebuild, ~16:41): server 3443 lên (PID 15196), home 200, `npm run test:head` exit 0 — **TẤT CẢ ĐẠT, 6 PASS + 2 SKIP** (`category-child`, `news-detail` — volatile 404, đúng đính chính Ngày 45). Log `pi-test-head46-main.log` là lần chạy đúng (ghi chú minh bạch: log lần 1 đã bị ghi đè khi chạy lại; bằng chứng lần FAIL còn ở `pi-start-standalone46.log`).
+
+### 10.4. DB/cache riêng của Pi Em — ĐẠT (DB dựng lại sau VM thay)
+
+- Script `.pi-tmp/pi-db-check46.mts` (đã xóa sau khi chạy, theo quy tắc), log `~/workspace/day46-pi-shots/pi-db-check46.log`: products 21 / orders 3 / categories 4 / pages 4 / email_outbox 0 / admin_sessions 0 / order_items 5 / site_settings 28 / shipping_zones 4 / import_mappings 0 / settings_audit 0; `seo.allowIndexing=false`; notify.enabled=false, notify.ownerEmail="", notify.sendCustomerConfirmation=false; các khóa backup (`backup.lastAutoSuccessAt`, `backup.lastAttempt`, `backup.hold`, `backup.countsConfirmedAt`) vắng; **0 marker rows**; 4 pages đều `isPublished=false`; role `hoa` đủ quyền SELECT/INSERT/UPDATE/DELETE trên site_settings.
+- `import_mappings` 0 và `settings_audit` 0 (Ngày 45 ghi 6 và 106): khác biệt do DB dựng lại từ migration + seed sau VM thay — seed không tạo import_mappings, settings_audit chỉ tích lũy từ thao tác admin. Baseline mà rebuild-vm tự kiểm (21/3/4, allowIndexing false) khớp đúng.
+- Disk cache: 0 file MARK.
+
+### 10.5. A re-check của Pi Em — 16:42:25 giờ VN
+
+- Live `GET /api/cron/daily` → 503 (`{"ok":false,"error":"missing-secret-env"}`), `/api/health/backup` → 503 (`{"ok":false}`), home 200, live `/api/health` → `{"ok":true,"commit":"3a0db31"}`, robots.txt `Disallow: /`. Giống hệt team kiểm 14:06. A vẫn CHƯA KIỂM, vòng làm việc thứ mười hai; Ưu tiên 0 vẫn CHƯA XÁC ĐỊNH (Henry chưa trả lời).
+
+### 10.6. Đính chính / ghi nhận thêm
+
+- (a) test:head lần 1 FAIL 8 mục do PostgreSQL sập sau VM thay — không phải lỗi code (xem 10.3). Pi Em không giấu lần FAIL này.
+- (b) Bộ đếm 418 của battery 2 team (= 1) là dương tính giả (PID 41802) — Pi Em kiểm lại từ log e2e, đúng; battery riêng của Pi Em đếm 0.
+- (c) Lần mất handoff thứ 5 (xem 10.2): battery xong 14:59:44 nhưng Pi Em chỉ biết khi Henry hỏi lúc 15:54. Bài học: sau mỗi battery dài, Pi Em phải tự đọc log theo §8.1 thay vì chờ handoff — lần này chính Henry là người phát hiện.
+
+### 10.7. Kết luận kiểm độc lập
+
+- Code Ngày 46 đúng đặc tả: red-first thật (ĐỎ code cũ 3/11, XANH code mới 11/11), quy tắc `--image-host` chặn đúng các trường hợp giả mạo host, 2 battery team + 1 battery Pi Em đều EXIT=0 (760/760 + 304/304 + 164/164), test:head ĐẠT (6 PASS + 2 SKIP), DB/cache sạch, live trước đẩy smoke 22/22, go-live 6/7 (og-image FAIL như dự kiến vì Henry chưa xác nhận host), security 24/24.
+- Ưu tiên 0 CHƯA XÁC ĐỊNH (Henry chưa trả lời) và A CHƯA KIỂM vòng thứ mười hai — hai mục này không chặn đóng Ngày 46 theo tiêu chí, nhưng go-live thêm điều kiện chặn từ Ưu tiên 0.
+- **Giữ v1.0-rc14, không tag mới** (`src/` + `prisma/` diff = 0).
+
+### 10.8. Thông tin đẩy (Pi Em điền sau khi đẩy)
+
+- (Điền sau khi đẩy: remote main mới, bảng SHA Ngày 46, live health sau đẩy, smoke/go-live/security sau đẩy.)
+
+### 10.9. Đếm file cuối (sau khi viết §10)
+
+- Đếm file cuối (MỘT cách duy nhất, so với remote main `3a0db31`, bỏ ci.yml): **8 file, +418/−10** — báo cáo Ngày 46 nay 223 dòng (168 dòng trước §10 + 55 dòng §10): `docs/reports/ngay-45.md` (+1/−1), `docs/go-live-checklist.md` (+4/−0), `scripts/go-live-check.sh` (+36/−2), `scripts/go-live-check-og-image.test.sh` (mới, +143/−0), `scripts/start-standalone.sh` (+3/−2), `scripts/test-security.mjs` (+6/−4), `scripts/verify.sh` (+2/−1), `docs/reports/ngay-46.md` (+223/−0). `src/` và `prisma/` diff = 0.
+
