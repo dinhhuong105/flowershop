@@ -119,10 +119,58 @@
 - Chỉ đổi test/script/docs, không đổi code sản xuất → **giữ v1.0-rc14, không tag mới**.
 - Kết luận: lỗi restore() đã sửa đúng đặc tả (red-first: code cũ xóa mất file gốc khi ép lỗi ghi bằng REVOKE 42501 — restore 1/16, exit 1, file ĐÃ MẤT, DB còn 11 marker MARK43; code mới giữ file khi lỗi, chạy lại sau GRANT thì 16/16, file đã xóa, DB sạch; lỗi này không gây hại thực tế ở Ngày 42 vì cả 3 lần đều 16/16); rủi ro cache còn marker đã TÁI HIỆN ĐƯỢC (1 file fetch-cache chứa 11 marker MARK43 kể cả nội bộ; :3000 bật tay sau restore vẫn phục vụ marker công khai cũ trên cả 3 trang) và đã vá (xóa cache đĩa standalone sau khi dừng server riêng + khi chạy `restore` thủ công; cảnh báo rõ khi :3000 đang chạy, không từ chối chạy để khỏi phá test:security; sau phép kiểm xanh cache còn 0 file MARK42); test:security chạy lại TẤT CẢ ĐẠT (gồm bước mới); **2 battery liên tiếp EXIT=0 (760/760 + 304/304 + 164/164, 418=0, không có sự kiện server chết giữa suite)**; test:head ĐẠT; live 22/22 + 6/6 + 24/24; bảng ánh xạ SHA Ngày 42 khớp (cả hai diff cặp chỉ khác ci.yml — remote xóa toàn bộ file, cần Henry dán lại); diff `8a603f3..8572bdb` đúng dự kiến (+14/−2, chỉ báo cáo); đính chính §10.4 đã ghi đúng người kiểm; hồ sơ sau đẩy Ngày 42 đầy đủ (remote main `b1ffb07`, tag rc14 trỏ `05e8a44` không tag mới, live health khớp `b1ffb07`, live-check 22/22 + 6/6 + 24/24, robots `Disallow: /`); A và D vẫn CHƯA KIỂM (Henry), A là rủi ro nghiêm trọng ngày thứ chín.
 
-## §10. Kiểm độc lập của Pi Em
+## §10. Kiểm độc lập của Pi Em (03/12 ~09:33–09:50 giờ VN)
 
-- [Pi Em điền sau.]
+### 10.1. Đọc code — ĐẠT
 
----
+- `scripts/check-no-internal-settings.ts` (+80/−8 so với b1ffb07): `restore()` giờ chỉ `unlinkSync(ORIGINALS)` khi `mismatched.length === 0 && errors.length === 0`; còn chưa khớp/lỗi thì GIỮ file + in rõ hướng dẫn chạy lại `npx tsx scripts/check-no-internal-settings.ts restore` — đúng lỗi Claude nêu. `clearStandaloneCache()` xóa đệ quy `.next/standalone/.next/cache` (force, có cảnh báo nếu xóa lỗi nhưng không fail phép kiểm); gọi trong `finally` sau `stopServer` (trước khi restore DB) và trong chế độ `restore` thủ công. `server3000Up()` phát hiện :3000 đang chạy → cảnh báo rõ về cache dùng chung + rủi ro còn lại, KHÔNG từ chối chạy (đúng — test:security luôn có :3000 chạy ở bước này). Comment đầu file ghi rõ giới hạn còn lại (cửa sổ rủi ro trong lúc server riêng đang render; chỉ khép hẳn khi :3000 dừng trong lúc kiểm; script chỉ cảnh báo, không ép dừng để khỏi phá test:security).
+- Lưu ý nhỏ (không phải lỗi): trong chế độ `restore` thủ công, `clearStandaloneCache()` chạy cả khi restore chưa khớp — đúng, vì xóa cache không liên quan tới việc giữ file gốc; và `errors.length === 0` là thừa an toàn (lỗi ghi nào cũng làm trường đó mismatched), nhưng vô hại.
+- `git diff b1ffb07 -- src/` = rỗng (kiểm lại) — không đổi code sản xuất → giữ rc14.
 
-- Tag cuối dự kiến: **GIỮ v1.0-rc14, không tag mới** (Ngày 43 chỉ đổi test/script/docs, không đổi code sản xuất) — xác nhận bằng `git diff b1ffb07 -- src/` = rỗng (kiểm 08:47:15 giờ VN 03/12, log `~/workspace/day43-shots/file-count43.log`).
+### 10.2. Kiểm log của team — ĐẠT
+
+- Đếm file tự chạy: 2 file, +208/−8 (báo cáo +128/−0, script +80/−8) — khớp §7.
+- Red-first restore: `red-restore43.log` (code CŨ, 08:50) — restore **1/16 khớp** (chỉ `general.logo` do marker `""` trùng gốc), 15 trường CHƯA KHỚP, lỗi ghi 42501, exit 1, **file gốc ĐÃ MẤT**, DB còn 11 marker MARK43 — lỗi chứng minh xong. `green-restore43.log` (code MỚI, 08:51) — REVOKE vẫn bật → exit 1, 1/16 khớp, **file gốc CÒN**; GRANT lại rồi chạy lại → exit 0, **16/16 khớp, file đã xóa**, DB không còn MARK43. Gợi ý dùng DATABASE_URL cổng chết không tái hiện được lỗi này (findMany xác minh cũng throw nên restore thoát trước khi tới unlinkSync) — team ghi rõ lý do trong log, đúng.
+- Cache: `cache-repro43.log` (08:52) — server riêng render marker MARK43 → cache đĩa còn 1 file chứa 11 lần MARK43 kể cả marker nội bộ; HTML không lộ marker nội bộ (bộ lọc đúng); sau khi khôi phục DB bằng tay (DB sạch 0 marker, cache để nguyên), bật `:3000` bằng tay không xóa cache → cả 3 trang đều phục vụ marker công khai cũ — **rủi ro tái hiện được, không chỉ suy luận**. `green-regress43.log` (08:53) — phép kiểm HTTP xanh sau vá, cache đĩa còn **0 file MARK42**. Server riêng và :3000 dùng chung thư mục cache — đã kiểm thực tế (`e2e/lib/server.mjs:147` và `scripts/start-standalone.sh:62` cùng đường dẫn).
+- `rebuild-vm43.log`: dựng lại sau VM thay lúc 08:47 — **EXIT=0, tự kiểm PASS** (baseline 21/3/4, allowIndexing=false). Đây là lần thay VM thứ 5 trong 3 ngày.
+- `sha-map43.log`: diff `8a603f3..8572bdb` — kiểm lại: **1 file, +14/−2**, chỉ `docs/reports/ngay-42.md` — đúng dự kiến (thêm §6 Battery + §7 Kiểm sau cùng, đếm file 457→469). Bảng ánh xạ SHA Ngày 42 khớp (8572bdb→1f30124, 18e7b69→b1ffb07; cả hai diff cặp chỉ khác ci.yml — 256 deletions, remote không có file).
+- Battery 1 của team (`verify-full43-run1.log`, 08:54:57→09:11:33, 5 poll): EXIT=0 — unit 760/760, test-db 304/304 (0 failing sections, `check-test-db-log: OK`), build PASS, test-security PASS (gồm bước mới OK), e2e 164/164 (31+16+50+13+54), 418/Hydration 0, không có sự kiện server chết giữa suite, allowIndexing false/false, đầu log HEAD `18e7b69…` + cây làm việc: có thay đổi chưa commit + hash diff `2fbc969c…`, battery.pid đã xóa sau DONE, baseline ĐÚNG.
+- Battery 2 của team (`verify-full43-run2.log`, 09:12:15→09:28:32, 5 poll): EXIT=0 — cùng số đếm (760/760 + 304/304 + 164/164, 418=0, allowIndexing false/false). Kiểm lại từ thư mục con: unit `ℹ pass 760, fail 0`; test-db `ℹ pass 304, fail 0` (cả 2 lần).
+- test:head của team (`test-head43.log`): TẤT CẢ ĐẠT (5 PASS + 2 SKIP volatile). Live-check của team (b1ffb07): smoke 22/22, go-live 6/6, security 24/24; lập chỉ mục TẮT; chuyển khoản TẮT.
+
+### 10.3. DB + cache kiểm lại độc lập — ĐẠT
+
+- DB hiện tại (kiểm lại sau khi team xong): products 21, orders 3, categories 4; **0 dòng site_settings còn marker** (MARK4); quyền của role `hoa` trên `site_settings`: INSERT/UPDATE/DELETE/SELECT đều `true` — quyền REVOKE lúc red-first đã GRANT lại đầy đủ.
+- Cache đĩa standalone: **0 file chứa MARK** (grep `.next/standalone/.next/cache/`).
+
+### 10.4. Đính chính §10.4 báo cáo Ngày 42 (Pi Em nhận lỗi)
+
+- Tiêu đề §10.4 báo cáo Ngày 42 ghi "Pi Em kiểm lại" là **ghi sai người kiểm** đối với phép kiểm 10 trường nội bộ = 0 lần trên home live lúc ~07:27 giờ VN 03/12 — phép kiểm đó là của **Ai Đìa/Đì Zai**, không phải của Pi Em. Phần Pi Em kiểm lại lúc ~08:29 chỉ ghi live health `{"ok":true,"commit":"05e8a44"}` và mục A. Các phần còn lại của §10.4 (remote main `05e8a44`, tag `v1.0-rc14` trỏ `05e8a44`) là Pi Em kiểm lại, giữ nguyên. Đính chính này (đã ghi trong báo cáo Ngày 43 §4.3) là hồ sơ chính thức; các ngày sau trích theo bản đính chính.
+
+### 10.5. Battery riêng của Pi Em — EXIT=0 đầy đủ
+
+- `pi-verify-full43.log` (09:33:38→09:48:26 giờ VN), poll bằng battery-status.sh trong cùng lượt làm việc, 4 lần: #1 09:38:47 RUNNING (e2e shop, log đứng 2s), #2 09:43:50 RUNNING (e2e quality, log đứng 2s), #3 09:46:51 RUNNING (e2e quality, log đứng 74s — vẫn trong ngưỡng bước dài nhất ~6,3 phút), #4 09:49:55 DONE EXIT=0 (kết thúc thật 09:48:26).
+- Đầu log ghi đúng HEAD: `46a5edd…`, cây làm việc: sạch (chạy trên cây đã commit) — truy vết Ngày 40-5 hoạt động đúng.
+- Typecheck PASS, lint PASS, unit **760/760**, test-db **304/304** (0 failing sections), build PASS, test-security PASS (gồm bước mới `kiểm không lộ settings nội bộ (HTTP) OK` — phép kiểm Ngày 42 với code đã sửa Ngày 43 chạy trong battery của Pi Em và xanh); e2e **164/164** (shop 31, checkout 16, admin 50, totp 13, quality 54); đếm 418/Hydration = 0; SERVER DIED 0; guard "check-test-db-log: OK" chạy 1 lần; allowIndexing trước/sau test-db: false/false; thư mục con `run-2026-12-03_09-33-38` có đúng 1 file e2e + log server từng suite + 5 health log; battery.pid đã bị xóa sau DONE; baseline sau chạy 21/3/4, allowIndexing=false, không khóa giữ.
+
+### 10.6. test:head của riêng Pi Em — ĐẠT
+
+- Server standalone khởi động lại bằng `scripts/start-standalone.sh 3000` (trang chủ 200); `npm run test:head` → **TẤT CẢ ĐẠT** (log `~/workspace/day43-pi-shots/pi-test-head43.log`, 5 PASS + 2 SKIP volatile category-child + news-detail 404 — giống team).
+
+### 10.7. A kiểm lại — vẫn CHƯA KIỂM (ngày thứ chín), "chưa quyết định"
+
+- Kiểm lại sau battery (~09:50 giờ VN 03/12): live `GET /api/cron/daily` → **503**, `/api/health/backup` → `{"ok":false}`, home 200; live `/api/health` → `{"ok":true,"commit":"b1ffb07"}` (vẫn bản Ngày 42). Henry vẫn chưa xong Phần F và chưa trả lời hai lựa chọn (làm Phần F kèm ngày giờ dự kiến — Claude khuyên chọn hướng này, hoặc chấp nhận rủi ro bằng văn bản có ngày hết hạn — tối đa 7 ngày theo lưu ý của Claude) — ghi rõ **"chưa quyết định"**, không coi im lặng là chấp nhận rủi ro (dòng đầu báo cáo vẫn đúng). `restore-drill.sh` với bản live đầu tiên không chạy được (chưa có bản live nào). **go-live vẫn bị chặn bởi A.**
+
+### 10.8. Chưa kiểm / chưa xác minh
+
+- npm audit --omit=dev (của Henry, VM vẫn bị proxy chặn 403).
+
+### 10.9. Kết luận kiểm độc lập
+
+- Code Ngày 43 đúng đặc tả (sửa lỗi restore() chỉ xóa file gốc khi khớp hết + không lỗi ghi, red-first 1/16 mất file → giữ file → 16/16; rủi ro cache marker đã tái hiện được và đã vá bằng xóa cache đĩa sau khi dừng server riêng + cảnh báo :3000; bảng ánh xạ SHA Ngày 42 + diff 8a603f3..8572bdb đã kiểm lại; đính chính §10.4 đã ghi đúng người kiểm; hồ sơ sau đẩy Ngày 42 đầy đủ); log team đúng; battery của Pi Em EXIT=0 đầy đủ (760/760 + 304/304 + 164/164, bước mới chạy xanh trong battery); test:head ĐẠT; DB + cache kiểm lại sạch (0 marker, quyền đã GRANT lại đầy đủ).
+- A vẫn CHƯA KIỂM ngày thứ chín, "chưa quyết định"; go-live bị chặn bởi A (dòng đầu báo cáo vẫn đúng).
+- Đếm file cuối (so với remote main b1ffb07, bỏ ci.yml): 2 file, +208/−8 + §10 này — tính lại sau khi viết xong §10 (xem 10.10); chỉ đổi test/script/docs, không đổi code sản xuất → **giữ v1.0-rc14, không tag mới**.
+
+### 10.10. Đếm file cuối (sau §10)
+
+- Báo cáo này tăng 128 → 176 dòng (do §10), nên đếm file cuối so với remote main `b1ffb07` (bỏ ci.yml) là: **2 file, +256/−8** — `docs/reports/ngay-43.md` +176/−0, `scripts/check-no-internal-settings.ts` +80/−8. Chỉ đổi test/script/docs, không đổi code sản xuất → **giữ v1.0-rc14, không tag mới**.
