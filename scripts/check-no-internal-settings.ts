@@ -39,7 +39,13 @@
 //   khôi phục từ file đó trước.
 // - Khôi phục trong try/finally: kể cả khi test FAIL hay process
 //   throw, marker vẫn được trả về gốc và đối chiếu lại từng trường
-//   (chỉ in số trường khớp, KHÔNG in giá trị thật ra log).
+//   (chỉ in số trường khớp, KHÔNG in giá trị thật ra log). File gốc
+//   CHỈ xóa khi khớp hết và không lỗi ghi (Ngày 43 Ưu tiên 2); còn
+//   chưa khớp/lỗi thì GIỮ file + in hướng dẫn chạy lại `restore`.
+// - Cache đĩa standalone dùng chung với server :3000 (Ngày 43 Ưu
+//   tiên 3): xóa cache ngay sau khi dừng server riêng và khi chạy
+//   chế độ `restore`; nếu :3000 đang chạy thì cảnh báo rõ (không từ
+//   chối chạy — test:security luôn có :3000 chạy ở bước này).
 // - Không chạm bảng nào khác ngoài site_settings; đếm products /
 //   orders / categories trước và sau để khẳng định baseline không đổi.
 import fs from "node:fs";
@@ -167,7 +173,12 @@ async function seed() {
   );
 }
 
-// Trả marker về giá trị gốc, đối chiếu lại từng trường, xóa file gốc.
+// Trả marker về giá trị gốc, đối chiếu lại từng trường.
+// File gốc CHỈ xóa khi mọi trường đều khớp gốc VÀ không có lỗi ghi
+// (Ngày 43 Ưu tiên 2): code cũ unlink vô điều kiện nên một lệnh ghi
+// lỗi là mất giá trị gốc trong khi thông báo vẫn bảo chạy lại restore
+// — restore lại không còn file để đọc. Nếu còn chưa khớp/lỗi thì GIỮ
+// file và in rõ hướng dẫn chạy lại chế độ `restore`.
 // Trả { restored, mismatched }: mismatched là tên key chưa khớp gốc.
 async function restore(): Promise<{ restored: number; mismatched: string[] }> {
   if (!fs.existsSync(ORIGINALS)) {
@@ -202,13 +213,20 @@ async function restore(): Promise<{ restored: number; mismatched: string[] }> {
       mismatched.push(key);
     }
   }
-  fs.unlinkSync(ORIGINALS);
   const restored = Object.keys(originals).length - mismatched.length;
-  console.log(
-    `[check-no-internal-settings] restore: ${restored}/${Object.keys(originals).length} trường khớp giá trị gốc` +
-      (mismatched.length > 0 ? `; CHƯA KHỚP: ${mismatched.join(", ")}` : "") +
-      (errors.length > 0 ? `; lỗi ghi: ${errors.join("; ")}` : ""),
-  );
+  if (mismatched.length === 0 && errors.length === 0) {
+    fs.unlinkSync(ORIGINALS);
+    console.log(
+      `[check-no-internal-settings] restore: ${restored}/${Object.keys(originals).length} trường khớp giá trị gốc; file gốc đã xóa.`,
+    );
+  } else {
+    console.log(
+      `[check-no-internal-settings] restore: ${restored}/${Object.keys(originals).length} trường khớp giá trị gốc` +
+        (mismatched.length > 0 ? `; CHƯA KHỚP: ${mismatched.join(", ")}` : "") +
+        (errors.length > 0 ? `; lỗi ghi: ${errors.join("; ")}` : "") +
+        ` — GIỮ file gốc ${ORIGINALS}; sửa lỗi rồi chạy lại 'npx tsx scripts/check-no-internal-settings.ts restore'.`,
+    );
+  }
   return { restored, mismatched };
 }
 
@@ -250,15 +268,65 @@ async function checkPages(base: string): Promise<boolean> {
   return failed;
 }
 
+// Cache đĩa standalone (.next/standalone/.next/cache) DÙNG CHUNG giữa
+// server riêng của phép kiểm này và server :3000 (cùng repo, cùng
+// build standalone — đã kiểm thực tế Ngày 43: cả startStandalone
+// trong e2e/lib/server.mjs và scripts/start-standalone.sh đều trỏ
+// cùng thư mục này). Server riêng render với marker nên cache đĩa có
+// thể còn marker sau khi restore (Ngày 43 Ưu tiên 3): xóa cache đĩa
+// ngay sau khi dừng server riêng, và cả khi chạy chế độ `restore`
+// thủ công (lần chạy trước có thể chết giữa chừng sau khi render).
+// Xóa cache chung làm server :3000 đang chạy (nếu có) render lại từ
+// DB — chấp nhận được, vì DB lúc đó đã khôi phục giá trị gốc.
+// GIỚI HẠN còn lại: trong lúc server riêng đang render, một request
+// lần đầu tới :3000 (route chưa có trong cache bộ nhớ của nó) có thể
+// đọc fetch-cache đĩa/DB lúc DB đang mang marker — cửa sổ này chỉ
+// khép hẳn khi :3000 dừng trong lúc kiểm; script chỉ cảnh báo (không
+// từ chối chạy) vì test:security luôn có :3000 chạy ở bước này.
+const STANDALONE_CACHE = path.join(repoRoot, ".next/standalone/.next/cache");
+
+function clearStandaloneCache() {
+  try {
+    fs.rmSync(STANDALONE_CACHE, { recursive: true, force: true });
+    console.log("[check-no-internal-settings] đã xóa cache đĩa standalone (.next/standalone/.next/cache).");
+  } catch (e) {
+    console.log(
+      `[check-no-internal-settings] CẢNH BÁO: không xóa được cache đĩa standalone: ${e instanceof Error ? e.message : String(e)} — kiểm tra tay thư mục ${STANDALONE_CACHE}.`,
+    );
+  }
+}
+
+async function server3000Up(): Promise<boolean> {
+  try {
+    const res = await fetch("http://localhost:3000/", { signal: AbortSignal.timeout(3000) });
+    return res.status > 0;
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
   const mode = process.argv[2];
   if (mode === "restore") {
     const { mismatched } = await restore();
+    clearStandaloneCache();
     await db.$disconnect();
     process.exit(mismatched.length === 0 ? 0 : 1);
   }
   if (mode !== undefined) {
     throw new Error("dùng: npx tsx scripts/check-no-internal-settings.ts [restore]");
+  }
+
+  // CẢNH BÁO nếu :3000 đang chạy: dùng chung cache đĩa standalone với
+  // server riêng sắp khởi động (xem ghi chú ở clearStandaloneCache).
+  // Không từ chối chạy — test:security luôn có :3000 chạy ở bước này,
+  // và server :3000 được dừng ngay sau đó khi do battery khởi động.
+  if (await server3000Up()) {
+    console.log(
+      "[check-no-internal-settings] CẢNH BÁO: server :3000 ĐANG CHẠY — dùng chung cache đĩa standalone (.next/standalone/.next/cache) với server riêng của phép kiểm này. " +
+        "Trong lúc kiểm, DB mang marker giả; sau khi dừng server riêng script sẽ xóa cache đĩa để :3000 không đọc phải marker cũ. " +
+        "Rủi ro còn lại trong lúc kiểm: request lần đầu tới :3000 có thể đọc marker từ cache đĩa/DB — không phục vụ traffic thật trong lúc chạy phép kiểm này.",
+    );
   }
 
   // Trang sản phẩm phải là slug thật trong DB — 404 cũng render
@@ -296,6 +364,10 @@ async function main() {
     } finally {
       await stopServer(server, port);
       server = null;
+      // Ngày 43 Ưu tiên 3: server riêng vừa render với marker — xóa
+      // cache đĩa chung ngay sau khi dừng, trước khi restore, để
+      // marker không sót lại cho server :3000 hay lần chạy sau.
+      clearStandaloneCache();
     }
   } catch (e) {
     failed = true;
