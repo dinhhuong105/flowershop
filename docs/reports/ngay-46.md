@@ -213,11 +213,22 @@
 - Ưu tiên 0 CHƯA XÁC ĐỊNH (Henry chưa trả lời) và A CHƯA KIỂM vòng thứ mười hai — hai mục này không chặn đóng Ngày 46 theo tiêu chí, nhưng go-live thêm điều kiện chặn từ Ưu tiên 0.
 - **Giữ v1.0-rc14, không tag mới** (`src/` + `prisma/` diff = 0).
 
-### 10.8. Thông tin đẩy (Pi Em điền sau khi đẩy)
+### 10.10. Addendum sau đẩy (Pi Em)
 
-- (Điền sau khi đẩy: remote main mới, bảng SHA Ngày 46, live health sau đẩy, smoke/go-live/security sau đẩy.)
+- Đẩy lần 1: remote main `3a0db31` → `6064432` (cherry-pick 3 commit, askpass #207, diff local main vs branch chỉ có ci.yml 256 dòng xóa). Tag v1.0-rc14 vẫn trỏ `05e8a44`.
+- Bảng SHA Ngày 46 (local → remote):
 
-### 10.9. Đếm file cuối (sau khi viết §10)
+| Local | Remote | Nội dung |
+|---|---|---|
+| `432e89f` | `da573a7` | Ngày 46: sửa home-og-image + đồng bộ hồ sơ |
+| `a95ad43` | `37734f7` | Ngày 46: báo cáo |
+| `8d54bfa` | `6064432` | Ngày 46: §10 kiểm độc lập của Pi Em |
 
-- Đếm file cuối (MỘT cách duy nhất, so với remote main `3a0db31`, bỏ ci.yml): **8 file, +418/−10** — báo cáo Ngày 46 nay 223 dòng (168 dòng trước §10 + 55 dòng §10): `docs/reports/ngay-45.md` (+1/−1), `docs/go-live-checklist.md` (+4/−0), `scripts/go-live-check.sh` (+36/−2), `scripts/go-live-check-og-image.test.sh` (mới, +143/−0), `scripts/start-standalone.sh` (+3/−2), `scripts/test-security.mjs` (+6/−4), `scripts/verify.sh` (+2/−1), `docs/reports/ngay-46.md` (+223/−0). `src/` và `prisma/` diff = 0.
+- Live sau đẩy (kiểm 16:47:16 giờ VN, ~3,5 phút sau đẩy): `/api/health` → `{"ok":true,"commit":"6064432"}`; smoke 22/22 (exit 0); go-live 6/7 (exit 1 — FAIL đúng 1 dòng home-og-image, og:image Blob, Henry chưa xác nhận host nên không dùng `--image-host`); security 24/24 (exit 0); robots.txt `Disallow: /`.
+- Lưu ý minh bạch: lần chạy live-check đầu sau đẩy bị lỗi exit 127 vì chạy sai thư mục làm việc (thiếu `cd` vào repo, script không tìm thấy file) — đã chạy lại đúng ngay sau đó, log hiện tại là lần chạy đúng. Health check và robots ở lần chạy đầu vẫn đúng (curl dùng URL tuyệt đối).
+- Đếm file cuối sau §10.10: **8 file, +429/−10** — báo cáo Ngày 46 nay 234 dòng (223 dòng sau §10 + 15 dòng §10.10 − 4 dòng placeholder §10.8 đã xóa).
+
+### 10.9. Đếm file cuối (sau khi viết §10 — trước §10.10)
+
+- Đếm file (MỘT cách duy nhất, so với remote main `3a0db31`, bỏ ci.yml): **8 file, +418/−10** — báo cáo Ngày 46 lúc đó 223 dòng (168 dòng trước §10 + 55 dòng §10): `docs/reports/ngay-45.md` (+1/−1), `docs/go-live-checklist.md` (+4/−0), `scripts/go-live-check.sh` (+36/−2), `scripts/go-live-check-og-image.test.sh` (mới, +143/−0), `scripts/start-standalone.sh` (+3/−2), `scripts/test-security.mjs` (+6/−4), `scripts/verify.sh` (+2/−1), `docs/reports/ngay-46.md` (+223/−0). `src/` và `prisma/` diff = 0. Số đếm cuối cùng sau §10.10 xem §10.10.
 
