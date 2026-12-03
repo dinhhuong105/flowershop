@@ -116,6 +116,18 @@ if (failures === 0 || (await serverUp())) {
   runStep("quét live (GET/HEAD)", "bash", ["scripts/security-scan-live.sh", BASE]);
   // Ngày 24 A4: so <head> với đường chuẩn (cần server đang chạy).
   runStep("so <head> với đường chuẩn", npxBin, ["tsx", "scripts/head-snapshot.ts", BASE]);
+  // Ngày 42 Ưu tiên 2: kiểm HTTP chống hồi quy lộ settings nội bộ —
+  // nếu layout.tsx bị sửa về settings={settings} thì vẫn compile
+  // được (kiểu cấu trúc) nhưng bước này PHẢI đỏ. Script tự seed
+  // marker giả → khởi server standalone RIÊNG trên cổng trống →
+  // kiểm /, trang SP, /cart → restore marker trong finally (kể cả
+  // khi FAIL). Không dùng lại server :3000: getSettings() đọc qua
+  // unstable_cache (tag "site-settings", không TTL) nên seed sau khi
+  // server chạy không làm mất hiệu lực cache — kiểm trên :3000 sẽ
+  // xanh giả. Chạy CUỐI nhóm kiểm động: bước này xóa cache đĩa của
+  // standalone khi khởi server riêng, và server :3000 được dừng ngay
+  // sau đó khi do battery khởi động.
+  runStep("kiểm không lộ settings nội bộ (HTTP)", npxBin, ["tsx", "scripts/check-no-internal-settings.ts"]);
 }
 
 if (startedByUs) {
