@@ -10,7 +10,11 @@
 //      =production để kiểm HSTS), rồi kiểm động
 //      (scripts/security-live-check.ts) + quét live chỉ GET/HEAD
 //      (scripts/security-scan-live.sh) + so <head> với đường chuẩn
-//      (scripts/head-snapshot.ts, Ngày 24 A4).
+//      (scripts/head-snapshot.ts, Ngày 24 A4), rồi DỪNG :3000 trước
+//      bước kiểm không lộ settings nội bộ (Ngày 44 Ưu tiên 2 —
+//      script kiểm TỪ CHỐI chạy nếu :3000 còn sống; chỉ dừng khi do
+//      battery khởi động, KHÔNG tự tắt server của người khác; không
+//      bước nào sau đó còn cần :3000 nên không khởi động lại).
 //   4. Dừng server nếu chính script này đã khởi động nó.
 // Thoát != 0 khi có bước nào FAIL. Server log: .next/standalone-server.log.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -38,6 +42,36 @@ async function serverUp() {
   } catch {
     return false;
   }
+}
+
+// Ngày 44 Ưu tiên 2: dừng server :3000 (lấy PID chính xác từ `ss`,
+// không pgrep theo pattern). Chỉ gọi khi server do battery khởi động
+// (startedByUs) — KHÔNG tự tắt server của người khác. Trả true khi
+// cổng 3000 đã trống, false khi vẫn còn server sau 5 giây.
+function pidOn3000() {
+  try {
+    return execFileSync("bash", ["-c", "ss -ltnp 2>/dev/null | grep ':3000 ' | grep -oP 'pid=\\K[0-9]+' | head -1"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+async function stopServer3000() {
+  const pid = pidOn3000();
+  if (!pid) return true;
+  try {
+    execFileSync("kill", [pid]);
+  } catch {
+    return false;
+  }
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    if (!pidOn3000()) return true;
+  }
+  return false;
 }
 
 const nodeBin = process.execPath;
@@ -121,24 +155,30 @@ if (failures === 0 || (await serverUp())) {
   // được (kiểu cấu trúc) nhưng bước này PHẢI đỏ. Script tự seed
   // marker giả → khởi server standalone RIÊNG trên cổng trống →
   // kiểm /, trang SP, /cart → restore marker trong finally (kể cả
-  // khi FAIL). Không dùng lại server :3000: getSettings() đọc qua
-  // unstable_cache (tag "site-settings", không TTL) nên seed sau khi
-  // server chạy không làm mất hiệu lực cache — kiểm trên :3000 sẽ
-  // xanh giả. Chạy CUỐI nhóm kiểm động: bước này xóa cache đĩa của
-  // standalone khi khởi server riêng, và server :3000 được dừng ngay
-  // sau đó khi do battery khởi động.
+  // khi FAIL) rồi xóa cache đĩa SAU restore (Ngày 44). Không dùng lại
+  // server :3000: getSettings() đọc qua unstable_cache (tag
+  // "site-settings", không TTL) nên seed sau khi server chạy không
+  // làm mất hiệu lực cache — kiểm trên :3000 sẽ xanh giả.
+  // Ngày 44 Ưu tiên 2: DỪNG :3000 trước bước này khi do battery khởi
+  // động (startedByUs) — script kiểm TỪ CHỐI chạy nếu :3000 còn sống
+  // (server đang chạy giữ marker trong BỘ NHỚ, xóa cache đĩa không
+  // đủ — thực nghiệm memcache44.log). Nếu :3000 do người khác bật thì
+  // KHÔNG tự tắt: bước kiểm sẽ từ chối, battery FAIL và báo. Không
+  // bước nào sau bước này còn cần :3000 nên KHÔNG khởi động lại.
+  if (startedByUs) {
+    console.log("\n== dừng server :3000 trước bước kiểm không lộ settings (Ngày 44) ==");
+    if (!(await stopServer3000())) {
+      console.log("!! không dừng được server :3000 — bước kiểm sẽ từ chối chạy, battery FAIL ở bước đó");
+    }
+  } else if (await serverUp()) {
+    console.log("\n== server :3000 do người khác bật — KHÔNG tự tắt (Ngày 44); bước kiểm sẽ từ chối chạy, battery FAIL ==");
+  }
   runStep("kiểm không lộ settings nội bộ (HTTP)", npxBin, ["tsx", "scripts/check-no-internal-settings.ts"]);
 }
 
 if (startedByUs) {
   console.log("\n== dừng server standalone đã khởi động ==");
-  try {
-    const pid = execFileSync("bash", ["-c", "ss -ltnp 2>/dev/null | grep ':3000 ' | grep -oP 'pid=\\K[0-9]+' | head -1"], {
-      cwd: ROOT,
-      encoding: "utf8",
-    }).trim();
-    if (pid) execFileSync("kill", [pid]);
-  } catch {
+  if (!(await stopServer3000())) {
     console.log("(không dừng được server — kiểm tra tay cổng 3000)");
   }
 }

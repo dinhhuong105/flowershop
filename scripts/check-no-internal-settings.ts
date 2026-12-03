@@ -19,7 +19,8 @@
 // đọc đúng marker vừa seed (giống check-home-no-internal41.mjs
 // Ngày 41). Vì bước này xóa cache đĩa của standalone khi khởi server
 // riêng, nó chạy CUỐI trong nhóm kiểm động của test:security, và
-// server :3000 được dừng ngay sau đó khi do battery khởi động.
+// test:security DỪNG server :3000 trước bước này (khi do battery
+// khởi động); script từ chối chạy nếu :3000 còn sống (Ngày 44).
 //
 // KHÔNG thay thế unit test toPublicSettings (src/lib/settings.test.ts,
 // 5 test Ngày 41 vẫn giữ nguyên): unit test kiểm hàm lọc, phép kiểm
@@ -43,9 +44,18 @@
 //   CHỈ xóa khi khớp hết và không lỗi ghi (Ngày 43 Ưu tiên 2); còn
 //   chưa khớp/lỗi thì GIỮ file + in hướng dẫn chạy lại `restore`.
 // - Cache đĩa standalone dùng chung với server :3000 (Ngày 43 Ưu
-//   tiên 3): xóa cache ngay sau khi dừng server riêng và khi chạy
-//   chế độ `restore`; nếu :3000 đang chạy thì cảnh báo rõ (không từ
-//   chối chạy — test:security luôn có :3000 chạy ở bước này).
+//   tiên 3). Ngày 44 Ưu tiên 2: xóa cache SAU restore(), trong
+//   finally — áp cho cả chế độ `restore` thủ công và nhánh catch
+//   (mọi đường thoát khỏi script đều xóa cache sau khi DB đã khôi
+//   phục). Thứ tự cũ (xóa TRƯỚC restore) để lại cửa sổ: request tới
+//   :3000 giữa hai bước ghi marker lại vào cache đĩa, sau restore
+//   không còn lần xóa nào — đã tái hiện ĐỎ Ngày 44 (red-cache44.log)
+//   khi bộ nhớ :3000 lạnh trong cửa sổ.
+// - Script TỪ CHỐI chạy nếu :3000 còn sống (exit 1, không tự tắt):
+//   test:security dừng :3000 trước bước này khi do battery khởi
+//   động; nếu :3000 do người khác bật thì battery dừng lại và báo.
+//   Từ chối là cần thiết vì điểm 2 (xem dưới): server đang chạy giữ
+//   marker trong BỘ NHỚ.
 // - Không chạm bảng nào khác ngoài site_settings; đếm products /
 //   orders / categories trước và sau để khẳng định baseline không đổi.
 import fs from "node:fs";
@@ -273,16 +283,23 @@ async function checkPages(base: string): Promise<boolean> {
 // build standalone — đã kiểm thực tế Ngày 43: cả startStandalone
 // trong e2e/lib/server.mjs và scripts/start-standalone.sh đều trỏ
 // cùng thư mục này). Server riêng render với marker nên cache đĩa có
-// thể còn marker sau khi restore (Ngày 43 Ưu tiên 3): xóa cache đĩa
-// ngay sau khi dừng server riêng, và cả khi chạy chế độ `restore`
-// thủ công (lần chạy trước có thể chết giữa chừng sau khi render).
-// Xóa cache chung làm server :3000 đang chạy (nếu có) render lại từ
-// DB — chấp nhận được, vì DB lúc đó đã khôi phục giá trị gốc.
-// GIỚI HẠN còn lại: trong lúc server riêng đang render, một request
-// lần đầu tới :3000 (route chưa có trong cache bộ nhớ của nó) có thể
-// đọc fetch-cache đĩa/DB lúc DB đang mang marker — cửa sổ này chỉ
-// khép hẳn khi :3000 dừng trong lúc kiểm; script chỉ cảnh báo (không
-// từ chối chạy) vì test:security luôn có :3000 chạy ở bước này.
+// thể còn marker sau khi restore (Ngày 43 Ưu tiên 3).
+//
+// Ngày 44 Ưu tiên 2 — THỨ TỰ MỚI: xóa cache đĩa SAU restore(), trong
+// finally (xem main() + chế độ `restore` + nhánh catch). Thứ tự cũ
+// xóa TRƯỚC restore để lại cửa sổ: request tới :3000 giữa hai bước
+// ghi marker lại vào cache đĩa, sau restore không còn lần xóa nào —
+// tái hiện ĐỎ Ngày 44 (red-cache44.log) khi bộ nhớ :3000 lạnh trong
+// cửa sổ; khi bộ nhớ :3000 ấm với gốc thì không đỏ được (R1).
+// GIỚI HẠN còn lại (Ngày 44 Ưu tiên 2, đã kiểm bằng THỰC NGHIỆM,
+// memcache44.log): xóa cache đĩa KHÔNG làm server :3000 đang chạy
+// render lại từ DB — server đó giữ marker trong BỘ NHỚ (Next
+// FileSystemCache: get() kiểm tra memoryCache trước, set() ghi cả
+// vào bộ nhớ; cacheMaxMemorySize mặc định 50 MB) và tiếp tục phục
+// vụ marker kể cả sau khi DB đã khôi phục + đĩa đã xóa, cho tới khi
+// tiến trình dừng. Vì vậy script TỪ CHỐI khi :3000 còn sống và
+// test:security dừng :3000 trước bước này — đó mới là cách khép hẳn,
+// không phải xóa cache đĩa. Thứ tự xóa-sau-restore chỉ khép cửa đĩa.
 const STANDALONE_CACHE = path.join(repoRoot, ".next/standalone/.next/cache");
 
 function clearStandaloneCache() {
@@ -306,27 +323,37 @@ async function server3000Up(): Promise<boolean> {
 }
 
 async function main() {
+  // Ngày 44 Ưu tiên 2 — TỪ CHỐI CỨNG nếu :3000 còn sống, áp cho CẢ
+  // chế độ thường lẫn `restore` (kiểm trước mọi thao tác DB/cache).
+  // Server đang chạy giữ marker trong BỘ NHỚ (điểm 2) nên xóa cache
+  // đĩa không đủ; test:security dừng :3000 trước bước này khi do
+  // battery khởi động. Nếu :3000 do người khác bật thì DỪNG LẠI và
+  // báo — KHÔNG tự tắt. Dừng :3000 rồi chạy lại script này.
+  if (await server3000Up()) {
+    console.log(
+      "[check-no-internal-settings] TỪ CHỐI CHẠY: server :3000 ĐANG CHẠY — dùng chung cache đĩa standalone (.next/standalone/.next/cache) với server riêng của phép kiểm này, " +
+        "và server đang chạy giữ marker trong BỘ NHỚ (xóa cache đĩa không làm nó đọc lại DB — thực nghiệm Ngày 44, memcache44.log). " +
+        "Dừng server :3000 rồi chạy lại. Nếu :3000 do test:security khởi động thì battery tự dừng nó trước bước này; nếu do người khác bật thì KHÔNG tự tắt — dừng tay rồi chạy lại.",
+    );
+    await db.$disconnect();
+    process.exit(1);
+  }
   const mode = process.argv[2];
   if (mode === "restore") {
-    const { mismatched } = await restore();
-    clearStandaloneCache();
+    // Ngày 44 Ưu tiên 2 (điểm 3): xóa cache SAU restore, trong
+    // finally — kể cả khi restore() throw thì cache vẫn được xóa.
+    let code = 0;
+    try {
+      const { mismatched } = await restore();
+      code = mismatched.length === 0 ? 0 : 1;
+    } finally {
+      clearStandaloneCache();
+    }
     await db.$disconnect();
-    process.exit(mismatched.length === 0 ? 0 : 1);
+    process.exit(code);
   }
   if (mode !== undefined) {
     throw new Error("dùng: npx tsx scripts/check-no-internal-settings.ts [restore]");
-  }
-
-  // CẢNH BÁO nếu :3000 đang chạy: dùng chung cache đĩa standalone với
-  // server riêng sắp khởi động (xem ghi chú ở clearStandaloneCache).
-  // Không từ chối chạy — test:security luôn có :3000 chạy ở bước này,
-  // và server :3000 được dừng ngay sau đó khi do battery khởi động.
-  if (await server3000Up()) {
-    console.log(
-      "[check-no-internal-settings] CẢNH BÁO: server :3000 ĐANG CHẠY — dùng chung cache đĩa standalone (.next/standalone/.next/cache) với server riêng của phép kiểm này. " +
-        "Trong lúc kiểm, DB mang marker giả; sau khi dừng server riêng script sẽ xóa cache đĩa để :3000 không đọc phải marker cũ. " +
-        "Rủi ro còn lại trong lúc kiểm: request lần đầu tới :3000 có thể đọc marker từ cache đĩa/DB — không phục vụ traffic thật trong lúc chạy phép kiểm này.",
-    );
   }
 
   // Trang sản phẩm phải là slug thật trong DB — 404 cũng render
@@ -364,10 +391,10 @@ async function main() {
     } finally {
       await stopServer(server, port);
       server = null;
-      // Ngày 43 Ưu tiên 3: server riêng vừa render với marker — xóa
-      // cache đĩa chung ngay sau khi dừng, trước khi restore, để
-      // marker không sót lại cho server :3000 hay lần chạy sau.
-      clearStandaloneCache();
+      // Ngày 44 Ưu tiên 2: KHÔNG xóa cache ở đây nữa (thứ tự cũ).
+      // Cache đĩa chỉ xóa SAU restore(), trong finally ngoài — xem
+      // dưới. Xóa trước restore để lại cửa sổ request :3000 ghi
+      // marker lại vào cache đĩa.
     }
   } catch (e) {
     failed = true;
@@ -376,6 +403,9 @@ async function main() {
     );
   } finally {
     // Khôi phục marker CẢ KHI test fail hay throw (bắt buộc).
+    // Ngày 44 Ưu tiên 2: xóa cache đĩa SAU restore, trong finally
+    // lồng — kể cả khi restore() throw thì cache vẫn được xóa (mọi
+    // đường thoát khỏi script đều xóa cache sau khi DB đã khôi phục).
     try {
       const { mismatched } = await restore();
       if (mismatched.length > 0) restoreOk = false;
@@ -384,6 +414,8 @@ async function main() {
       console.log(
         `[check-no-internal-settings] RESTORE LỖI: ${e instanceof Error ? e.message : String(e)} — chạy lại với đối số 'restore'.`,
       );
+    } finally {
+      clearStandaloneCache();
     }
   }
 
@@ -415,6 +447,13 @@ main().catch(async (e) => {
     // Cố khôi phục lần cuối nếu file gốc còn (vd seed xong rồi crash
     // trước khối finally) — không để marker giả sót trong DB.
     if (fs.existsSync(ORIGINALS)) await restore();
+  } catch { /* bỏ qua */ } finally {
+    // Ngày 44 Ưu tiên 2 (điểm 3): nhánh catch cũng xóa cache SAU
+    // restore, trong finally — kể cả khi restore() throw ở trên thì
+    // cache vẫn được xóa.
+    clearStandaloneCache();
+  }
+  try {
     await db.$disconnect();
   } catch { /* bỏ qua */ }
   process.exit(1);
