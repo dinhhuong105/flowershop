@@ -12,9 +12,12 @@
 #     Content-Type giả theo FAKE_IMG_CODE / FAKE_IMG_TYPE.
 #
 # Chạy:  bash scripts/go-live-check-og-image.test.sh
-# Thoát 0 khi cả 13 trường hợp đúng kỳ vọng, 1 khi có trường hợp sai.
+# Thoát 0 khi cả 18 trường hợp đúng kỳ vọng, 1 khi có trường hợp sai.
 # Trường hợp 12–13 thêm Ngày 47 (Ưu tiên 2): đoạn .. thường và
 # dạng mã hóa %2e trong path og:image phải FAIL.
+# Trường hợp 14–18 thêm Ngày 48 (Ưu tiên 2): cắt query/fragment
+# khỏi path trước khi xét (14–16), bổ sung bao phủ đoạn . và %2E
+# hoa (17–18).
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -140,8 +143,13 @@ run_case 10 "__BASE__/uploads/x.jpg"                           ""      200 image
 run_case 11 ""                                                 ""      200 image/jpeg INFO
 run_case 12 "https://$BLOB/uploads/../other/x.jpg"             "$BLOB" 200 image/jpeg FAIL
 run_case 13 "https://$BLOB/uploads/%2e%2e/other/x.jpg"         "$BLOB" 200 image/jpeg FAIL
+run_case 14 "https://$BLOB/uploads/..?v=1"                     "$BLOB" 200 image/jpeg FAIL
+run_case 15 "https://$BLOB/uploads/..#a"                       "$BLOB" 200 image/jpeg FAIL
+run_case 16 "https://$BLOB/uploads/x.jpg?v=/.."                "$BLOB" 200 image/jpeg PASS
+run_case 17 "https://$BLOB/uploads/./x.jpg"                    "$BLOB" 200 image/jpeg FAIL
+run_case 18 "https://$BLOB/uploads/%2E%2E/other/x.jpg"         "$BLOB" 200 image/jpeg FAIL
 
 echo
-echo "Đúng kỳ vọng: $PASS_N/13, sai: $FAIL_N/13"
+echo "Đúng kỳ vọng: $PASS_N/18, sai: $FAIL_N/18"
 if [ "$FAIL_N" -gt 0 ]; then exit 1; fi
 exit 0

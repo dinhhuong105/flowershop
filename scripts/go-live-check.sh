@@ -87,7 +87,8 @@ fetch() {
 # Từ chối TRƯỚC KHI fetch URL có đoạn . hoặc .. trong path, kể cả
 # dạng mã hóa %2e (không phân biệt hoa/thường — Ngày 47, phát hiện 1
 # Ngày 46): curl rút gọn /uploads/../other/ thành /other/ rồi mới
-# tải, nên kiểm sau fetch là quá muộn. Chuẩn hóa %2e → . rồi kiểm
+# tải, nên kiểm sau fetch là quá muộn. Cắt query/fragment khỏi path
+# trước (Ngày 48, phát hiện 1–2 Ngày 47). Chuẩn hóa %2e → . rồi kiểm
 # từng đoạn tách bằng / (đoạn "." là "/./" hoặc "/." cuối path,
 # đoạn ".." là "/../" hoặc "/.." cuối path). Áp dụng cho cả hai
 # nhánh og:image vì cả hai đều gọi hàm này.
@@ -95,6 +96,10 @@ check_og_image() {
   local url="$1"
   local rest="${url#*://}"
   local path="/${rest#*/}"
+  # Cắt query và fragment khỏi path TRƯỚC KHI xét (Ngày 48, phát hiện
+  # 1–2 Ngày 47): /uploads/..?v=1 và /uploads/..#a phải FAIL, còn
+  # /uploads/x.jpg?v=/.. có path hợp lệ thì PASS.
+  path="${path%%[?#]*}"
   local norm
   norm="$(printf '%s' "$path" | tr 'A-Z' 'a-z')"
   norm="${norm//%2e/.}"
