@@ -11,6 +11,7 @@ import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { spawn, type ChildProcess } from "node:child_process";
+import { createServer } from "node:net";
 import { randomBytes, createHash } from "node:crypto";
 
 process.loadEnvFile(".env");
@@ -201,31 +202,128 @@ if (!HAS_BUILD) {
   );
 }
 
+// Cổng động cho server standalone: xin cổng trống từ hệ điều hành
+// (listen 0) thay vì hằng số cố định — tránh đụng cổng với server
+// khác hay lần chạy trước chưa giải phóng. Ép cổng khi thử nghiệm:
+// NEW_ORDERS_TEST_PORT=3197.
+async function pickFreePort(): Promise<number> {
+  const forcedRaw = (process.env.NEW_ORDERS_TEST_PORT ?? "").trim();
+  if (forcedRaw !== "") {
+    const forced = Number(forcedRaw);
+    if (!Number.isInteger(forced) || forced <= 0 || forced >= 65536) {
+      throw new Error(
+        `[new-orders.db.test] NEW_ORDERS_TEST_PORT không hợp lệ: ${forcedRaw}`,
+      );
+    }
+    return forced;
+  }
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const port = (probe.address() as { port: number }).port;
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
 describeHttp("GET /api/admin/orders/new-count (HTTP, standalone)", () => {
-  const PORT = 3197;
-  const BASE = `http://127.0.0.1:${PORT}`;
+  let PORT = 0;
+  let BASE = "";
   let server: ChildProcess | null = null;
   let sessionToken: string | null = null;
+  // stderr của tiến trình con (giữ tối đa ~8KB cuối) + trạng thái thoát,
+  // để before() báo lỗi NGAY khi server chết thay vì chờ hết 30 giây
+  // rồi mới báo chung chung (Ngày 49: cổng bị giữ → EADDRINUSE lộ rõ).
+  let childStderr = "";
+  let childExit: { code: number | null; signal: NodeJS.Signals | null } | null =
+    null;
 
   before(async () => {
+    PORT = await pickFreePort();
+    BASE = `http://127.0.0.1:${PORT}`;
+    const failIfExited = (): void => {
+      if (!childExit) return;
+      const tail = childStderr.trim();
+      throw new Error(
+        `server standalone thoát sớm trên cổng ${PORT} ` +
+          `(code=${childExit.code}, signal=${childExit.signal})` +
+          (tail ? ` — stderr: ${tail}` : " — không có stderr"),
+      );
+    };
     server = spawn(
       process.execPath,
       ["--env-file=.env", ".next/standalone/server.js"],
       {
         cwd: process.cwd(),
         env: { ...process.env, PORT: String(PORT), HOSTNAME: "127.0.0.1" },
-        stdio: "ignore",
+        stdio: ["ignore", "ignore", "pipe"],
       },
     );
-    // Chờ trang chủ trả 200 (tối đa 30 giây).
+    server.stderr?.on("data", (chunk: Buffer) => {
+      childStderr += chunk.toString();
+      if (childStderr.length > 8192) childStderr = childStderr.slice(-8192);
+    });
+    server.once("exit", (code, signal) => {
+      childExit = { code, signal };
+    });
+    server.once("error", (err) => {
+      childStderr += `spawn error: ${err.message}\n`;
+      if (childStderr.length > 8192) childStderr = childStderr.slice(-8192);
+      childExit ??= { code: null, signal: null };
+    });
+    // Chờ trang chủ trả 200 (tối đa 30 giây); báo lỗi NGAY nếu tiến
+    // trình con đã thoát (kiểm tra TRƯỚC mỗi lần fetch).
+    // Chỉ chấp nhận trang chủ HTML của chính server này — một server
+    // lạ trả 200 (vd. JSON `{}`) không được tính là "đã lên": kiểm
+    // tra thoát-trước-fetch một mình không thắng được cuộc đua (server
+    // giả trả 200 ngay, còn tiến trình con cần vài trăm ms mới chết
+    // vì EADDRINUSE), nên before() cũ đi qua vòng chờ nhầm rồi các
+    // subtest rớt với lỗi gây hiểu lầm (Ngày 49).
+    // Grace ~2s sau lần fetch readiness đầu tiên thành công: tiến
+    // trình con chết vì EADDRINUSE cần vài trăm ms, server lạ có thể
+    // trả 200 ngay — grace này để không nhầm server lạ với server
+    // của mình. Chỉ sau khi qua hết grace mà tiến trình con vẫn sống
+    // + fetch vẫn ok mới coi là "đã lên".
     const deadline = Date.now() + 30_000;
     for (;;) {
+      failIfExited();
+      let ready = false;
       try {
         const res = await fetch(`${BASE}/`);
-        if (res.ok) break;
+        if (
+          res.ok &&
+          (res.headers.get("content-type") ?? "").includes("text/html")
+        )
+          ready = true;
       } catch {
         // Chưa lên — thử lại.
       }
+      if (ready) {
+        const graceEnd = Date.now() + 2_000;
+        let stillUp = true;
+        while (Date.now() < graceEnd) {
+          await new Promise((r) => setTimeout(r, 100));
+          failIfExited();
+          try {
+            const res = await fetch(`${BASE}/`);
+            if (
+              !res.ok ||
+              !(res.headers.get("content-type") ?? "").includes("text/html")
+            ) {
+              stillUp = false;
+              break;
+            }
+          } catch {
+            stillUp = false;
+            break;
+          }
+        }
+        if (stillUp) break;
+        // Trong grace server không còn trả ok (vd. chập chờn lúc khởi
+        // động) → quay lại vòng chờ chính thay vì kết luận vội.
+      }
+      failIfExited();
       if (Date.now() > deadline) throw new Error("server standalone không lên");
       await new Promise((r) => setTimeout(r, 500));
     }
