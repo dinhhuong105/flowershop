@@ -124,3 +124,58 @@
 - Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười lăm (Henry chưa xong Phần F, chưa quyết định); hồ sơ đã đính chính (mốc giờ live sau đẩy §10.9 Ngày 48 + tên log Pi Em đọc lúc 09:58); test new-orders đã làm chắc (cổng động, before() báo lỗi ngay kèm stderr, grace 2s chống server lạ trả 200; red-first: ĐỎ code cũ đi qua vòng chờ nhầm 4 pass/3 fail, XANH code mới fail nhanh với EADDRINUSE rõ ràng cả với server giả JSON lẫn text/html, không server giả 7/7 PASS); test:head ĐẠT trên cổng 3443 (6 PASS + 2 SKIP, xem §7); live trước đẩy smoke 22/22, go-live 6/7 (og-image FAIL như dự kiến — Henry chưa xác nhận host), security 24/24; lập chỉ mục TẮT, chuyển khoản TẮT. **2 battery liên tiếp EXIT=0 (run1 + run2, xem §6) — tiêu chí đóng về battery nay ĐÃ ĐẠT (chờ Pi Em kiểm độc lập).** **Số đếm §8 sẽ được Pi Em cập nhật lại ở §10 sau khi §10 viết xong (bài học Ngày 47/48 — §10 thêm dòng sẽ đổi số đếm).** Không mở thêm hướng công cụ mới theo đặc tả.
 
 ## §10. Kiểm độc lập của Pi Em
+
+### §10.1. Battery riêng của Pi Em — EXIT=0
+
+- Chạy `bash scripts/run-battery.sh ~/workspace/day49-pi-shots/pi-verify-full49-main.log` (truyền đường dẫn làm `$1`, không redirect stdout): **EXIT=0**, 11:38:24→11:54:18 giờ VN ngày 04/12 (~16 phút), HEAD `f33b624` (đã gồm commit code + báo cáo), cây làm việc chỉ có `?? .github/workflows/` untracked (ci.yml local-only).
+- Unit **760/760** (33s); bước `og-image` **PASS (4s, 18/18)**; test-db **304/304** (118s, 0 dòng "failing tests", `check-test-db-log: OK`, allowIndexing trước/sau đều false — suite `new-orders` chạy trên cổng động đã PASS, chứng tỏ đổi cổng động không làm hỏng chạy thường); test-security **PASS (40s, TẤT CẢ ĐẠT)**; e2e **164/164** (656s); 418/Hydration **0** (dòng duy nhất chứa "418" trong log e2e là chính dòng bộ đếm); baseline sau chạy **21/3/4 ĐÚNG** (allowIndexing=false). Thư mục từng bước `run-2026-12-04_11-38-24` có 18 file.
+- Log: `~/workspace/day49-pi-shots/pi-verify-full49-main.log`.
+
+### §10.2. Handoff battery bị mất lần thứ 7 + VM thay 3 lần trong ngày — khai báo đầy đủ
+
+- Battery trên xong 11:54:18 nhưng **không có handoff hoàn thành nào tới** (lần thứ 7). Pi Em chỉ biết kết quả lúc Henry hỏi "xong chưa?" lúc 16:19 — tức ngồi im hơn 4 tiếng. Đây là lỗi quy trình của Pi Em: đã không đọc log đúng hẹn 5 phút theo quy tắc §8.1 (`docs/van-hanh.md`). Henry đã nhắc đúng ("sao ngày nào cũng bắt tôi đi hỏi vậy") và đặt quy tắc đứng mới (ghi vào `~/AGENTS.md` 04/12 ~17:56): mỗi khi bắt đầu lại công việc, kiểm tra NGAY `uptime` + `pg_lsclusters` — nếu máy mới hoặc Postgres down thì chạy NGAY `scripts/rebuild-vm.sh` rồi làm tiếp, không chờ handoff hay chờ Henry hỏi.
+- VM thay trong ngày 04/12: **#13 ~09:23, #14 ~14:33, #15 ~16:53, #16 ~19:03** (tổng 16 lần trong 4 ngày). Nguyên nhân: nền tảng tự triển khai cập nhật, thường mỗi vài giờ — Pi Em không điều khiển được.
+- Rebuild sau VM #15: Pi Em chạy `scripts/rebuild-vm.sh` lúc ~17:56, **PASS** lúc 17:59:42 (log `pi-rebuild-vm49.log`, baseline 21/3/4 đúng). VM #16 thay lúc ~19:03; khi Pi Em kiểm lúc 20:03, Postgres đã online và DB hoa có đúng baseline 21/3/4 (kiểm bằng probe trực tiếp) — Pi Em KHÔNG tự dựng lại trên VM #16 (không rõ bên nào đã dựng — có thể phía dự án khác dùng chung máy hoặc nền tảng), chỉ ghi nhận trạng thái đã đúng khi kiểm. Test:head + DB check + A-check của Pi Em chạy trên VM #16 sau khi xác nhận DB đúng.
+
+### §10.3. Kiểm battery của team — 2 battery EXIT=0 đứng vững
+
+- Pi Em đọc trực tiếp log chính run1 (`verify-full49-run1.log`, 11:05:18→11:20:26) và run2 (`verify-full49-run2.log`, 11:20:28→11:35:23): cả hai **EXIT=0**, HEAD `f572b4f`; unit 760/760, og-image 18/18 (5s), test-db 304/304 (`check-test-db-log: OK`, allowIndexing false/false), test-security PASS (40s/38s), e2e 164/164 (612s/608s), 418=0, baseline 21/3/4 ĐÚNG. Log từng bước run1/run2 (18 file mỗi lần) đối chiếu đúng số liệu. Cả hai lần đều truyền log bằng tham số `$1`, log chính nằm đúng `day49-shots/`.
+- Ghi chú về cây làm việc: log battery ghi "cây làm việc: có thay đổi chưa commit" — nhưng `git status --porcelain` trong log chỉ có `?? .github/workflows/` (untracked, ci.yml local-only), không có file tracked nào sửa. Cách ghi của §6 ("cây sạch ngoại trừ ?? .github/workflows/") là đúng mức; dòng "có thay đổi chưa commit" là cách script diễn đạt khi porcelain không rỗng.
+
+### §10.4. Red-first — Pi Em đọc trực tiếp cả 5 log
+
+- **ĐỎ code cũ** (`red-neworders.log`, 11:00:36): server giả 200 mọi path trên cổng 3197 — before() đi qua vòng chờ nhầm, tổng run 1610 ms, **4 pass / 3 fail** với đúng các lỗi gây hiểu lầm trong báo cáo (`200 !== 401`; input không khớp `/no-store/`; "gọi 35 lần vẫn không bị giới hạn"), exit=1.
+- **XANH code mới, server giả application/json** (`green-neworders.log`, 11:02:06): fail sau ~2,6 s với `server standalone thoát sớm trên cổng 3197 (code=1, signal=null) — stderr: … listen EADDRINUSE …`, 4 pass / 0 fail / 3 cancelled, exit=1.
+- **XANH code mới, server giả text/html** (`green-neworders-html.log`, 11:04:09): cùng lỗi EADDRINUSE, suite HTTP fail sau 1168 ms, 4 pass / 0 fail / 3 cancelled, exit=1.
+- **KHÔNG server giả** (`green-neworders-noFake.log` 11:02:18, `green-neworders-noFake2.log` 11:04:27): **7/7 PASS, exit=0** cả hai lần (5208 ms / 6843 ms) — grace thêm ~2 s như thiết kế, không làm hỏng chạy thường.
+- **Khai báo vi phạm kỷ luật log (§2.2):** log của lần thử xanh đầu tiên (chỉ kiểm tra thoát-trước-fetch, vẫn tái hiện lỗi đỏ) đã bị ghi đè bằng lần chạy xanh thành công cùng tên file `green-neworders.log` — bằng chứng cho lần thử đó nay chỉ còn là chữ trong §2.2 + comment code, không còn log riêng. Đây là vi phạm quy tắc "mỗi lần chạy dùng tên log riêng, không ghi đè" (phát hiện 4 Ngày 46). Không chặn đóng (bằng chứng đỏ/xanh quyết định vẫn còn đủ trên đĩa), nhưng Pi Em ghi rõ để Claude phán xét.
+
+### §10.5. Vượt ngoài chữ đặc tả (text/html + grace) — Pi Em đồng ý là cần thiết
+
+- Đặc tả chỉ yêu cầu: cổng động + before() báo lỗi ngay khi tiến trình con thoát (kèm stderr) + red-first với server giả. Team đã thêm điều kiện readiness `text/html` + grace ~2 giây — vượt ngoài chữ đặc tả, nhưng có lý do đo được: kiểm tra thoát-trước-fetch một mình KHÔNG thắng được cuộc đua (server giả trả 200 ngay, tiến trình con cần vài trăm ms mới chết vì `EADDRINUSE`), nên lần thử xanh đầu tiên vẫn tái hiện y hệt lỗi đỏ. Không có text/html + grace thì tiêu chí xanh của chính đặc tả ("code mới phải fail với lý do rõ ràng") không đạt được. Điểm này được ghi rõ trong §2.2 + comment code, không giấu. Pi Em đồng ý đây là điều kiện cần, không phải mở rộng phạm vi — Claude phán xét cuối.
+- Hạn chế còn lại (§2.4) Pi Em ghi nhận: kẻ chiếm cổng phải thắng cuộc đua mili-giây + trả đúng `text/html` + tiến trình con chết chậm hơn 2 giây — chưa quan sát trường hợp này.
+
+### §10.6. test:head riêng của Pi Em — TẤT CẢ ĐẠT (trên VM #16 đã dựng xong)
+
+- Server standalone cổng 3443 khởi động bằng `scripts/start-standalone.sh 3443`, PID 12672, trang chủ 200. `npm run test:head` exit 0 — **TẤT CẢ ĐẠT, 6 PASS + 2 SKIP** (volatile 404: category-child, news-detail). Log: `~/workspace/day49-pi-shots/pi-test-head49.log`, `pi-start-standalone49.log`. Chạy SAU KHI battery riêng EXIT=0 và sau khi xác nhận DB trên VM #16 đúng baseline.
+
+### §10.7. DB/cache riêng của Pi Em — đúng baseline (trạng thái dựng lại mới)
+
+- Kiểm trực tiếp bằng script `.pi-tmp/pi-db-check49.mts` (đã xóa sau khi dùng; log `pi-db-check49.log`): products **21** / orders **3** / categories **4** / pages **4** / email_outbox **0** / admin_sessions **0** / order_items **5** / site_settings **28** / shipping_zones **4** / import_mappings **0** / settings_audit **0**; `seo.allowIndexing=false`; **0 marker rows**; 4 trang policy đều `isPublished=false`; disk cache **0 file MARK**.
+- import_mappings 0 / settings_audit 0 là trạng thái **DB vừa dựng lại từ migrations+seed sau khi VM thay** (khác với 6/106 ở trạng thái sau battery — xem §10.5 Ngày 48). Nói đúng mức theo đính chính §3.2 Ngày 47: đây là trạng thái DB/cache tại thời điểm kiểm sau khi dựng lại máy, không phải bằng chứng độc lập về trạng thái sau battery — bằng chứng cho trạng thái sau battery chỉ là dòng baseline trong log battery của Pi Em (21/3/4 ĐÚNG, allowIndexing=false).
+
+### §10.8. A kiểm lại (Pi Em) — vẫn CHƯA KIỂM
+
+- Kiểm lại 20:04:32 giờ VN ngày 04/12 (log `~/workspace/day49-pi-shots/pi-a-check49.log`): live `GET /api/cron/daily` → **503** (`{"ok":false,"error":"missing-secret-env"}`), `/api/health/backup` → **503** (`{"ok":false}`), home **200**, live `/api/health` → **`{"ok":true,"commit":"0a1b32a"}`**, robots.txt `Disallow: /`. A vẫn CHƯA KIỂM, vòng làm việc thứ mười lăm liên tiếp; Henry vẫn chưa quyết định Phần F. go-live vẫn bị chặn bởi A.
+
+### §10.9. Kiểm live trước đẩy (team) — ĐÃ KIỂM (Pi Em đọc log)
+
+- Live cuối ~11:36:27–11:36:44 giờ VN (log `smoke-live49b.log`, `golive-live49b.log`, `security-live49b.log`): smoke **22/22** (exit 0), go-live **6/7** (exit 1 — FAIL đúng 1 dòng `home-og-image`, og:image Blob, Henry chưa xác nhận host nên không dùng `--image-host`, đúng kỳ vọng), security **24/24** (exit 0). Live `/api/health` → `{"ok":true,"commit":"0a1b32a"}`. Lập chỉ mục TẮT, chuyển khoản TẮT.
+
+### §10.10. Đếm cuối + kết luận
+
+- Đếm cuối (MỘT cách duy nhất, so với remote main `0a1b32a`, bỏ ci.yml): **2 file, +284/−5** — báo cáo này **181 dòng** (+181/−0), `src/lib/admin/new-orders.db.test.ts` (+103/−5, chỉ file test). `prisma/` diff = 0; **code sản xuất diff = 0**; chỉ 1 file `.test.ts` đổi, đã liệt kê từng dòng ở §8 (tiêu chí tag mới của Claude).
+- **Phán xét tag của Pi Em: GIỮ v1.0-rc14.** Code sản xuất và `prisma/` diff = 0; thay đổi duy nhất là file test, đã liệt kê từng dòng; 2 battery team + 1 battery Pi Em đều EXIT=0. Đủ tiêu chí giữ rc14 theo tiêu chí tag mới của Claude.
+- Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười lăm (Henry chưa quyết định Phần F); hồ sơ đã đính chính (mốc giờ live sau đẩy §10.9 Ngày 48 + tên log Pi Em đọc lúc 09:58); test new-orders đã làm chắc (cổng động, before() báo lỗi ngay kèm stderr, grace 2s; red-first: ĐỎ code cũ đi qua vòng chờ nhầm 4 pass/3 fail, XANH code mới fail nhanh với EADDRINUSE rõ ràng cả với server giả JSON lẫn text/html, không server giả 7/7 PASS); test:head ĐẠT (team 6+2, Pi Em 6+2); live trước đẩy smoke 22/22, go-live 6/7, security 24/24. **Ngày 49: ĐÓNG (theo phán xét của Pi Em), giữ v1.0-rc14 — chờ Claude quyết cuối về tag.** Có 1 vi phạm kỷ luật log (§10.4: log lần thử xanh đầu tiên bị ghi đè) + 1 lần handoff battery bị mất (§10.2) — đều khai báo đầy đủ, không giấu.
+
+### §10.11. Đẩy + live sau đẩy (Pi Em điền sau khi đẩy)
