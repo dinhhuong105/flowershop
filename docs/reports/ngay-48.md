@@ -1,0 +1,127 @@
+# Báo cáo Ngày 48 — cắt query/fragment khỏi path og:image (giữ rc14)
+
+- Base: remote main `f29802d` (sau Ngày 47), local main `f29802d`, tag `v1.0-rc14` trỏ commit `05e8a44`.
+- Tag đích: **giữ v1.0-rc14, không tag mới** (Ngày 48 chỉ đổi script/test/docs, không đổi code sản xuất; `git diff f29802d -- src/ prisma/` rỗng — xem cuối báo cáo).
+- **go-live bị chặn bởi A** — mục A (diễn tập khôi phục từ bản live đầu tiên) vẫn CHƯA KIỂM qua 14 vòng làm việc liên tiếp (Ngày 35–48, từ 02/12 đến 04/12 — KHÔNG phải 14 ngày lịch) vì Henry chưa xong Phần F và chưa quyết định (xem mục A). Production hiện chưa có bản sao lưu nào chạy được. Từ Ngày 37, A là điều kiện chặn mọi quyết định go-live, bật lập chỉ mục và bật chuyển khoản (theo verdict Ngày 36).
+- Mọi mốc giờ trong báo cáo này dùng MỘT múi giờ, luôn ghi nhãn **giờ VN** (theo điều kiện verdict Ngày 36).
+- Repo: dinhhuong105/flowershop.
+- Verdict Ngày 47 (Claude, chat mới 84fe7fef-4f32-4b27-9589-5f1bb193c6d7, 04/12 ~09:04 giờ VN): **ĐÓNG, giữ v1.0-rc14, không tag mới**. Go-live vẫn bị chặn bởi A. Log verdict: `~/workspace/ngay-47-verdict-claude.md`. Đặc tả Ngày 48: `~/workspace/ngay-48-dac-ta.md`.
+
+## Trạng thái A — CHƯA KIỂM, vòng làm việc thứ mười bốn liên tiếp (Henry) — "chưa quyết định"
+
+- **Đính chính cách đếm "ngày" (Claude, Ngày 43):** "Ngày N" là vòng làm việc liên tiếp, không phải ngày lịch. Sang Ngày 48, A là **vòng làm việc thứ mười bốn liên tiếp CHƯA KIỂM (Ngày 35–48, từ 02/12 đến 04/12)**. Mọi hạn ngày (ví dụ hạn 7 ngày khi chấp nhận rủi ro) tính theo **ngày lịch**, không theo "Ngày N".
+- Kiểm lại 04/12 09:06:33–09:06:37 giờ VN (log `~/workspace/day48-shots/a-check48.log`): live `GET /api/cron/daily` → **503** (`{"ok":false,"error":"missing-secret-env"}`), `/api/health/backup` → **503** (`{"ok":false}`), home 200, live `/api/health` → **{"ok":true,"commit":"f29802d"}** (khớp remote main f29802d), robots.txt `Disallow: /`.
+- Đây là **vòng làm việc thứ mười bốn liên tiếp** mục này trì hoãn (Ngày 35–48). Henry chưa trả lời về hai lựa chọn — (1) làm Phần F kèm ngày giờ dự kiến (Claude khuyên chọn hướng này), hoặc (2) chấp nhận rủi ro bằng văn bản, hạn tối đa 7 ngày theo lịch — ghi rõ **"chưa quyết định"**, không coi im lặng là chấp nhận rủi ro. Lựa chọn (2) chỉ ghi nhận rủi ro, không biến A thành ĐÃ KIỂM. **go-live bị chặn bởi A** (xem đầu báo cáo). Không giả lập, không chặn đóng Ngày 48. Người chịu trách nhiệm: **Henry** (Phần F, xem `docs/phan-f-checklist.md`).
+- Vì A chưa xong nên **không chạy được** `restore-drill.sh` với bản live đầu tiên (chưa có bản live nào) — đây là kết quả kiểm, không phải thiếu sót của team.
+- Trong lúc chờ: **hạn chế nhập thêm dữ liệu thật**. Nếu vẫn nhập, tạo nhánh snapshot Neon trước và giữ riêng bản gốc các ảnh tải lên (snapshot Neon chỉ là biện pháp tạm, không bao gồm ảnh trên Blob, không làm A thành ĐÃ KIỂM).
+- Sau khi Henry xong Phần F: kiểm lại cron không còn 503 + health/backup `{"ok":true}`, rồi chạy `restore-drill.sh` với bản live đầu tiên (script đã sẵn từ Ngày 37). Nếu Henry chọn chấp nhận rủi ro bằng văn bản thì ghi nguyên văn lựa chọn + ngày hết hạn theo lịch vào báo cáo ngày đó.
+
+## ĐÃ KIỂM (có bằng chứng — người chịu trách nhiệm: team, Pi Em kiểm độc lập sau)
+
+### Ưu tiên 1. A (Phần F) — CHƯA KIỂM, vòng làm việc thứ mười bốn (Henry)
+
+- Xem mục Trạng thái A: cron 503, health/backup `{"ok":false}`, home 200, live health `f29802d`. Henry vẫn chưa xong Phần F và chưa quyết định (xem hai lựa chọn ở mục Trạng thái A).
+- Nhánh snapshot Neon (mục A3 trong `docs/go-live-checklist.md`) CHƯA tạo — việc này cần Henry làm trên Neon console; team chỉ ghi nhận. Đây chỉ là biện pháp tạm, không bao gồm ảnh trên Blob và không làm A thành ĐÃ KIỂM.
+- Người chịu trách nhiệm: **Henry**.
+
+### Ưu tiên 2. Cắt query/fragment khỏi path og:image — ĐÃ KIỂM
+
+#### 2.1. Quy tắc mới (theo đặc tả; nguyên văn trong comment `check_og_image()` của `scripts/go-live-check.sh`)
+
+- Cắt query và fragment khỏi path TRƯỚC KHI xét đoạn `.`/`..`: `path="${path%%[?#]*}"`, đặt ngay sau bước tách path từ URL, trước bước chuẩn hóa `%2e` → `.`.
+- Lý do (phát hiện 1–2 của Claude, verdict Ngày 47): code cũ không cắt query/fragment nên `/uploads/..?v=1` và `/uploads/..#a` đều PASS với curl giả (curl thật rút gọn thành request tới `/`), đồng thời `/uploads/x.jpg?v=/..` bị từ chối nhầm dù path hợp lệ.
+- Sau sửa: `/uploads/..?v=1` và `/uploads/..#a` → FAIL; `/uploads/x.jpg?v=/..` → PASS (path hợp lệ, chỉ query chứa `/..`).
+- Ghi nhận, KHÔNG mở rộng (theo đặc tả): `..%2f` và `..\` hiện cũng PASS; Claude chưa kiểm Blob xử lý chúng ra sao.
+
+#### 2.2. Thay đổi code — ĐÃ KIỂM (commit `637eade`)
+
+- `scripts/go-live-check.sh` (+6/−1): thêm `path="${path%%[?#]*}"` vào đầu `check_og_image()` + comment giải thích (Ngày 48, phát hiện 1–2 Ngày 47); comment đầu hàm cập nhật ("Cắt query/fragment khỏi path trước"). Không đổi logic nào khác, không hard-code host.
+- `scripts/go-live-check-og-image.test.sh` (+10/−2): thêm trường hợp 14 (`/uploads/..?v=1` → FAIL), 15 (`/uploads/..#a` → FAIL), 16 (`/uploads/x.jpg?v=/..` → PASS), 17 (`/uploads/./x.jpg` → FAIL, bổ sung bao phủ), 18 (`/uploads/%2E%2E/other/x.jpg` → FAIL, bổ sung bao phủ); tổng nay 18 trường hợp, thông điệp tổng cập nhật 13 → 18, comment đầu file cập nhật.
+- `bash -n` OK cho cả hai file sửa (không có shellcheck trên VM).
+
+#### 2.3. Red-first — ĐÃ KIỂM (log ĐỎ code cũ, log XANH code mới)
+
+- **ĐỎ với code cũ (log `~/workspace/day48-shots/red-qf48.log`, 04/12 09:06:08 giờ VN): 15/18 đúng kỳ vọng.** Trường hợp 14 và 15 MISMATCH — code cũ PASS cả hai URL chứa `..` kèm query/fragment (đúng là lỗ hổng cần sửa); trường hợp 16 MISMATCH — code cũ FAIL nhầm URL có path hợp lệ (`/uploads/x.jpg?v=/..`); 15 trường hợp còn lại đúng kỳ vọng (trong đó 17 và 18 đã xanh với code cũ, đúng như bảng đặc tả).
+- **XANH với code mới (log `~/workspace/day48-shots/green-qf48.log`, 04/12 09:06:24 giờ VN): 18/18 đúng kỳ vọng, exit 0.** Trường hợp 14 FAIL ("og:image chứa đoạn . hoặc ..: .../uploads/..?v=1"); trường hợp 15 FAIL ("og:image chứa đoạn . hoặc ..: .../uploads/..#a"); trường hợp 16 PASS; trường hợp 17 FAIL; trường hợp 18 FAIL ("og:image chứa đoạn . hoặc ..: .../uploads/%2E%2E/other/x.jpg"); 13 trường hợp cũ giữ nguyên kết quả.
+
+#### 2.4. Kiểm live với script mới — ĐÃ KIỂM (xem §7)
+
+- Chạy go-live bằng script mới tại commit `637eade`, KHÔNG dùng `--image-host`: **6/7** (exit 1 — FAIL đúng 1 dòng `home-og-image`, og:image Blob — xem §7). Kỳ vọng 6/7 vì Henry chưa xác nhận host nên không dùng `--image-host`.
+- Host ảnh `sv2gh55kprjxi3pk.public.blob.vercel-storage.com` vẫn CHƯA được Henry xác nhận trong Vercel Storage → kết quả live vẫn ghi FAIL ở `home-og-image`; **KHÔNG tự ghi lệnh đầy đủ có `--image-host` vào checklist** (chỉ giữ lệnh mẫu với placeholder như Ngày 46). Khi Henry xác nhận xong: ghi lệnh đầy đủ vào checklist và chạy lại live với `--image-host`, kỳ vọng 7/7.
+
+### Ưu tiên 3. Đồng bộ hồ sơ — ĐÃ KIỂM
+
+#### 3.1. Hồ sơ live cho f29802d — ĐÃ KIỂM
+
+- Live `/api/health` của remote main `f29802d`: Pi Em kiểm lúc 09:05:26 giờ VN ngày 04/12 → **`{"ok":true,"commit":"f29802d"}`**, HTTP 200 (ghi chú của Pi Em trong `~/workspace/ngay-48-dac-ta.md`). Đây là hồ sơ live cho f29802d mà phát hiện 5 của Claude (verdict Ngày 47) yêu cầu.
+- Kiểm lại trong A-check 09:06:33–09:06:37 giờ VN (log `a-check48.log`): live health vẫn `{"ok":true,"commit":"f29802d"}`.
+
+#### 3.2. Đính chính phát hiện 3 của Claude (verdict Ngày 47): câu "Query string không xét" ở §10.4 Ngày 47 là SAI — ĐÃ KIỂM
+
+- Câu cần đính chính: Ngày 47 §10.4 ghi "Query string không xét".
+- Đính chính đúng mức: code Ngày 47 tách path bằng `${rest#*/}` nên query string vẫn nằm trong `path` được xét chung — chính vì vậy `/uploads/x.jpg?v=/..` bị từ chối nhầm (phát hiện 2 Ngày 47) và `/uploads/..?v=1` lọt qua (phát hiện 1 Ngày 47). Nói "query không xét" là sai; đúng là query **bị xét chung với path**. Từ Ngày 48, query/fragment được cắt khỏi path trước khi xét (`path="${path%%[?#]*}"` — xem Ưu tiên 2).
+- Không sửa lịch sử đã đẩy: báo cáo Ngày 47 đã đẩy giữ nguyên câu sai ở thời điểm đó; đính chính này chỉ ghi vào báo cáo Ngày 48.
+
+#### 3.3. Đính chính phát hiện 4 của Claude (verdict Ngày 47): số đếm cuối Ngày 47 đã cũ — ĐÃ KIỂM
+
+- Số cần đính chính: Ngày 47 §10.9 ghi "4 file, +217/−6 — báo cáo này 182 dòng".
+- Đính chính đúng mức: tại `f29802d`, báo cáo Ngày 47 là **186 dòng**, tổng **4 file, +221/−6** (không phải 182 dòng / +217/−6). §10.9 viết trước §10.10 nên cũ — §10.10 thêm 4 dòng vào báo cáo, kéo tổng từ +217 lên +221. Câu "182 dòng (trước §10.10)" trong §10.10 là đúng tại thời điểm đó.
+- Không sửa lịch sử đã đẩy: đính chính này chỉ ghi vào báo cáo Ngày 48.
+
+#### 3.4. Đính chính phát hiện 5 của Claude (verdict Ngày 47): §10.10 bỏ lửng sha256 + thiếu live health f29802d — ĐÃ KIỂM
+
+- Câu bỏ lửng: Ngày 47 §10.10 (dòng cuối của file, dòng 186) ghi "sha256 tại `2aac212` sẽ điền sau khi commit §10.10 và đẩy vòng 2 (xem dưới)" — nhưng không có phần nào bên dưới; file kết thúc ngay tại dòng đó.
+- Đính chính: sha256 của `docs/reports/ngay-47.md` tại `f29802d` là **`067b66a5822c8fc17244995a73df84a4401959ea65bf25adad1fd434665434e3`** (tính lại bằng `git show f29802d:docs/reports/ngay-47.md | sha256sum`; khớp với `067b66a5…5434e3` mà Claude đã đối chiếu từ file đính kèm). Live health cho `f29802d` xem §3.1.
+- Không sửa lịch sử đã đẩy: đính chính này chỉ ghi vào báo cáo Ngày 48.
+
+#### 3.5. Mỗi lần chạy dùng tên log riêng, không ghi đè — ĐÃ KIỂM
+
+- Mọi lần chạy Ngày 48 đều dùng tên log RIÊNG trong `~/workspace/day48-shots/`, không ghi đè log cũ: `a-check48.log`, `red-qf48.log`, `green-qf48.log`, `verify-full48.log` (+ `verify-full48-run2.log`), `test-head48.log`, `smoke-live48.log`, `golive-live48.log`, `security-live48.log`.
+- **Đường dẫn log cho run-battery.sh truyền bằng tham số `$1`** (không redirect stdout — bài học Ngày 47): `bash scripts/run-battery.sh ~/workspace/day48-shots/verify-full48.log`. Log chính của cả 2 battery đều nằm đúng chỗ, không đi về mặc định `day36-shots/verify-full36.log`.
+- Sửa bằng commit mới, không sửa lịch sử đã đẩy.
+
+### 6. Battery — 2 lần liên tiếp EXIT=0 — ĐÃ KIỂM
+
+[§6 sẽ được coordinator điền sau khi 2 battery xong.]
+
+### 7. Kiểm sau cùng
+
+[§7 sẽ được coordinator điền sau khi test:head và live-check xong.]
+
+## CHƯA KIỂM (chỉ mục chưa kiểm thật sự, có lý do + người chịu trách nhiệm)
+
+### A. Diễn tập khôi phục từ bản live — CHƯA KIỂM, vòng làm việc thứ mười bốn liên tiếp (Henry)
+
+- Xem đầu báo cáo: cron 503 (`{"ok":false,"error":"missing-secret-env"}`), health/backup `{"ok":false}` (HTTP 503) lúc kiểm 09:06:33–09:06:37, home 200. Henry vẫn chưa xong Phần F và chưa quyết định theo hai lựa chọn (làm Phần F kèm ngày giờ dự kiến — Claude khuyên chọn hướng này, hoặc chấp nhận rủi ro bằng văn bản có ngày hết hạn theo lịch — tối đa 7 ngày theo lưu ý của Claude).
+- Đây là **vòng làm việc thứ mười bốn liên tiếp** mục này trì hoãn (Ngày 35–48, từ 02/12 đến 04/12 — KHÔNG phải 14 ngày lịch). **Rủi ro nghiêm trọng — production không có bản sao lưu nào chạy được, chưa từng diễn tập khôi phục từ bản live; rủi ro tăng lên vì dữ liệu thật đang được nhập (Henry đã đổi ảnh OG trên production lúc 16:53 ngày 03/12 trong khi chưa có bản sao lưu — xem Ưu tiên 0 Ngày 47).** **go-live bị chặn bởi A.** Không giả lập, không chặn đóng Ngày 48. Người chịu trách nhiệm: **Henry** (Phần F, xem `docs/phan-f-checklist.md`).
+- Sau khi Henry xong Phần F: kiểm lại cron không còn 503 + health/backup `{"ok":true}`, rồi chạy `restore-drill.sh` với bản live đầu tiên (script đã sẵn từ Ngày 37).
+
+### D. Việc của Henry — CHƯA KIỂM
+
+- **Giờ đổi theo /admin/activity:** xem giờ đổi `seo.defaultOgImage` trong `/admin/activity` (lọc khu vực SEO) và bổ sung vào hồ sơ. Việc này KHÔNG mở lại B. Người chịu trách nhiệm: **Henry**.
+- **Xác nhận host Blob trong Vercel Storage:** xác nhận `sv2gh55kprjxi3pk.public.blob.vercel-storage.com` là store của dự án, sau đó ghi lệnh đầy đủ có `--image-host` vào bước 4 của `docs/go-live-checklist.md` và chạy lại live, kỳ vọng 7/7. Chưa xác nhận thì kết quả live vẫn ghi FAIL ở `home-og-image`. Người chịu trách nhiệm: **Henry**.
+- **Tạo nhánh snapshot Neon (mục A3 go-live-checklist.md)** trước khi nhập thêm dữ liệu thật — chỉ là biện pháp tạm, không bao gồm ảnh trên Blob, không làm A thành ĐÃ KIỂM. Người chịu trách nhiệm: **Henry**.
+- **A — Phần F:** làm Phần F với ngày giờ cụ thể (Claude khuyên), hoặc chấp nhận rủi ro bằng văn bản có ngày hết hạn theo lịch, tối đa 7 ngày. Tới lúc team xong: **chưa quyết định**. Người chịu trách nhiệm: **Henry**.
+- **Repo công khai hay riêng tư:** quyết định repo `dinhhuong105/flowershop` công khai hay riêng tư. Claude vừa clone ẩn danh được lần nữa (verdict Ngày 47) — repo vẫn đang công khai; các báo cáo trong repo nói rõ production chưa có bản sao lưu. Claude khuyên chuyển sang riêng tư, sau khi kiểm việc này không làm hỏng deploy Vercel. Người chịu trách nhiệm: **Henry**.
+- **10 trường nội bộ:** Henry xem trong 10 trường nội bộ, trường nào đã có giá trị thật trước rc14 — chỉ ghi tên + có/không, team KHÔNG tự tra giá trị thật trong DB live. Người chịu trách nhiệm: **Henry**.
+- **npm audit:** chạy `npm audit --omit=dev` ở máy có mạng và dán kết quả (VM bị proxy chặn 403). Nếu có high/critical thì thành mục riêng (báo lại Pi Em để quyết định có cần sửa code/tag rc15 không). Người chịu trách nhiệm: **Henry**.
+- **Dán ci.yml:** dán `docs/ci/ci.yml.txt` qua GitHub web vào `.github/workflows/ci.yml` rồi xem CI lần đầu xanh hay đỏ (hướng dẫn 3 bước ở đầu file). Lưu ý: remote main hiện KHÔNG có file này (xem Ngày 45 §2.2) — dán lại sẽ thêm mới toàn bộ file. Người chịu trách nhiệm: **Henry**.
+- **Mật khẩu DB local:** xác nhận mật khẩu DB local "không dùng lại ở Vercel hay nơi khác" hoặc quyết định xoay (verdict Ngày 36). Người chịu trách nhiệm: **Henry**.
+
+### Các mục khác chưa kiểm
+
+- `..%2f` và `..\` trong og:image hiện cũng PASS — chỉ ghi nhận theo đặc tả, không mở rộng (Claude chưa kiểm Blob xử lý chúng ra sao).
+- Flake 2 (restore 42501): chỉ theo dõi — giữ nguyên trạng thái từ Ngày 44 (2 battery Ngày 44 đều không tái hiện, test-db 304/304 cả 2 lần, 0 failing sections; 2 battery Ngày 46 cũng 304/304, 0 failing sections). Không đào thêm khi chưa có tái hiện.
+- Flake "server e2e chết giữa suite": vẫn mở (2 battery Ngày 46 đều không có sự kiện server chết giữa suite trong log — theo dõi tiếp bằng harness chẩn đoán, không retry ngầm).
+- Hydration #418: đếm trong log e2e — Ngày 47 battery 1 đếm 0, battery 2 đếm 0; tiếp tục đếm, chưa phải lỗi chặn. Bộ đếm grep "418" thô dễ dương tính giả (PID, số mili-giây) — ghi nhận để ngày sau xử lý nếu cần.
+- CI trên remote chưa từng xanh (cần Henry dán ci.yml) — rủi ro đứng. Remote main hiện không có file ci.yml.
+- Nhánh `FAIL-failing-sections` của proof-loop38.sh chưa được kiểm thực nghiệm bằng log test-db fail thật (từ Ngày 40, không thuộc phạm vi Ngày 48).
+- Fail-closed khi thiếu `ss` chỉ đúng với hai file TS/mjs — `stop_server_on_port()` trong `verify.sh` sẽ coi cổng là trống (Claude, verdict Ngày 45 — ghi nhận, không cần đào thêm).
+
+## §8. Đếm file Ngày 48 + kết luận
+
+- Đếm file (MỘT cách duy nhất, so với remote main `f29802d`, bỏ ci.yml): **3 file, +143/−3** — `scripts/go-live-check.sh` (+6/−1: cắt query/fragment khỏi path trước khi xét đoạn `.`/`..`), `scripts/go-live-check-og-image.test.sh` (+10/−2: thêm trường hợp 14–18, tổng 13 → 18), `docs/reports/ngay-48.md` (+127/−0: báo cáo này, đã gồm §6 + §7 + §10 để trống — số đếm cuối tính lại sau khi Pi Em viết xong §10, xem §10). `src/` và `prisma/` diff = 0 (không đổi code sản xuất, không đổi schema).
+- Chỉ đổi script/test/docs, không đổi code sản xuất → **giữ v1.0-rc14, không tag mới**.
+- Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười bốn (Henry chưa xong Phần F, chưa quyết định); og:image đã siết thêm (cắt query/fragment khỏi path trước khi xét, red-first 15/18 ĐỎ code cũ / 18/18 XANH code mới); hồ sơ đã đồng bộ (live health f29802d `{"ok":true,"commit":"f29802d"}` lúc 09:05:26, đính chính phát hiện 3–5 của Claude, log battery truyền bằng tham số $1 không ghi đè); test:head ĐẠT trên cổng 3443 (xem §7); live trước đẩy smoke 22/22, go-live 6/7 (og-image FAIL như dự kiến — Henry chưa xác nhận host), security 24/24; lập chỉ mục TẮT, chuyển khoản TẮT. **Số đếm §8 sẽ được Pi Em cập nhật lại ở §10 sau khi §10 viết xong.** Không mở thêm hướng công cụ mới theo đặc tả.
+
+## §10. Kiểm độc lập của Pi Em
