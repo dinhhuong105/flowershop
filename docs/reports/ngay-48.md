@@ -1,7 +1,7 @@
 # Báo cáo Ngày 48 — cắt query/fragment khỏi path og:image (giữ rc14)
 
-- Base: remote main `f29802d` (sau Ngày 47), local main `f29802d`, tag `v1.0-rc14` trỏ commit `05e8a44`.
-- Tag đích: **giữ v1.0-rc14, không tag mới** (Ngày 48 chỉ đổi script/test/docs, không đổi code sản xuất; `git diff f29802d -- src/ prisma/` rỗng — xem cuối báo cáo).
+- Base: remote main `f29802d` (sau Ngày 47), local main `339a72b` (sau commit đổi cổng test), tag `v1.0-rc14` trỏ commit `05e8a44`.
+- Tag đích: **chưa kết luận** — Ngày 48 ban đầu chỉ đổi script/test/docs, nhưng để khắc phục blocker đụng cổng 3101, Pi Em quyết đổi 1 dòng trong file TEST `src/lib/admin/new-orders.db.test.ts` (không đổi code sản xuất, không đổi schema; `prisma/` diff = 0). Việc giữ hay đổi tag v1.0-rc14 để Pi Em và Claude phán xét (xem §8).
 - **go-live bị chặn bởi A** — mục A (diễn tập khôi phục từ bản live đầu tiên) vẫn CHƯA KIỂM qua 14 vòng làm việc liên tiếp (Ngày 35–48, từ 02/12 đến 04/12 — KHÔNG phải 14 ngày lịch) vì Henry chưa xong Phần F và chưa quyết định (xem mục A). Production hiện chưa có bản sao lưu nào chạy được. Từ Ngày 37, A là điều kiện chặn mọi quyết định go-live, bật lập chỉ mục và bật chuyển khoản (theo verdict Ngày 36).
 - Mọi mốc giờ trong báo cáo này dùng MỘT múi giờ, luôn ghi nhãn **giờ VN** (theo điều kiện verdict Ngày 36).
 - Repo: dinhhuong105/flowershop.
@@ -76,8 +76,8 @@
 
 #### 3.5. Mỗi lần chạy dùng tên log riêng, không ghi đè — ĐÃ KIỂM
 
-- Mọi lần chạy Ngày 48 đều dùng tên log RIÊNG trong `~/workspace/day48-shots/`, không ghi đè log cũ: `a-check48.log`, `red-qf48.log`, `green-qf48.log`, `verify-full48.log` (+ `verify-full48-run2.log`), `test-head48.log`, `smoke-live48.log`, `golive-live48.log`, `security-live48.log`.
-- **Đường dẫn log cho run-battery.sh truyền bằng tham số `$1`** (không redirect stdout — bài học Ngày 47): `bash scripts/run-battery.sh ~/workspace/day48-shots/verify-full48.log`. Log chính của battery lần 1 nằm đúng chỗ, không đi về mặc định `day36-shots/verify-full36.log`.
+- Mọi lần chạy Ngày 48 đều dùng tên log RIÊNG trong `~/workspace/day48-shots/`, không ghi đè log cũ: `a-check48.log`, `red-qf48.log`, `green-qf48.log`, `verify-full48.log`, `verify-full48-run1-killed.log`, `verify-full48-run2.log` (lần chạy fix bị VM thay #12 kill — xem §6; tên này báo cáo cũ đã nhắc trước cho battery 2 dự kiến, nay file là lần chạy fix bị kill, không phải battery 2), `verify-full48-run3.log`, `verify-full48-run4.log`, `pi-rebuild-vm48.log`, `test-head48.log`, `test-head48b.log`, `smoke-live48.log`, `smoke-live48b.log`, `golive-live48.log`, `golive-live48b.log`, `security-live48.log`, `security-live48b.log`.
+- **Đường dẫn log cho run-battery.sh truyền bằng tham số `$1`** (không redirect stdout — bài học Ngày 47): `bash scripts/run-battery.sh ~/workspace/day48-shots/verify-full48-run3.log`. Log chính của các battery fix nằm đúng chỗ, không đi về mặc định `day36-shots/verify-full36.log`.
 - Lần chạy battery 1 đầu tiên (09:06:39, trên cây bẩn) bị coordinator kill trong lúc typecheck để chạy lại trên commit sạch — log từng phần giữ lại dưới tên riêng `verify-full48-run1-killed.log` + `run1-killed-2026-12-04_09-06-39`, không ghi đè (xem §6).
 - Sửa bằng commit mới, không sửa lịch sử đã đẩy.
 
@@ -121,7 +121,7 @@
 
 ### Các mục khác chưa kiểm
 
-- **Đụng cổng 3101 (mới, chặn đóng Ngày 48):** test-db suite `new-orders.db.test.ts` spawn server standalone trên cổng 3101 cố định; cổng này đang bị backend SeeCar Auto (PID 9981, `node dist/main.js`, từ ~07:37 giờ VN 04/12) giữ → battery 1 EXIT=1 ở test-db (xem §6). Chưa kiểm lại sau khi backend dừng; chưa đổi cổng trong test (ngoài phạm vi Ngày 48).
+- **Đụng cổng 3101 — ĐÃ XỬ LÝ (xem §6):** Pi Em quyết phương án (a): đổi cổng cố định trong test `new-orders.db.test.ts` từ 3101 → 3197 (commit `339a72b`); 2 battery fix sau đó đều EXIT=0 (run3 + run4). Backend SeeCar (PID 9981) không bị kill, vẫn giữ 3101 khi kiểm lần cuối (~09:20 giờ VN 04/12).
 - `..%2f` và `..\` trong og:image hiện cũng PASS — chỉ ghi nhận theo đặc tả, không mở rộng (Claude chưa kiểm Blob xử lý chúng ra sao).
 - Flake 2 (restore 42501): chỉ theo dõi — giữ nguyên trạng thái từ Ngày 44 (2 battery Ngày 44 đều không tái hiện, test-db 304/304 cả 2 lần, 0 failing sections; 2 battery Ngày 46 cũng 304/304, 0 failing sections). Không đào thêm khi chưa có tái hiện.
 - Flake "server e2e chết giữa suite": vẫn mở (2 battery Ngày 46 đều không có sự kiện server chết giữa suite trong log — theo dõi tiếp bằng harness chẩn đoán, không retry ngầm).
