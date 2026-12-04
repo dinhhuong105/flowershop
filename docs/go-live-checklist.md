@@ -26,10 +26,15 @@ không bật sớm hơn.
 ## 3. Kiểm biến bắt buộc trên Vercel — Henry
 - Trong Vercel → Project → Settings → Environment Variables,
   môi trường Production phải có: `DATABASE_URL`,
-  `ADMIN_PASSWORD_HASH`, `BLOB_READ_WRITE_TOKEN`, `SITE_URL`.
+  `ADMIN_PASSWORD_HASH`, `BLOB_READ_WRITE_TOKEN`, `SITE_URL`,
+  `CRON_SECRET`, `BACKUP_ENCRYPTION_KEY`, `AUTH_ENCRYPTION_KEY`.
   Token Telegram (`TELEGRAM_BOT_TOKEN`) + chat id Telegram chỉ
   cần khi dùng Telegram — Henry đã quyết không dùng Telegram
   (27/11), nên không bắt buộc.
+  - `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY`: để cron sao lưu hằng
+    ngày chạy được (Phần F — xem `docs/phan-f-checklist.md`).
+  - `AUTH_ENCRYPTION_KEY`: để bật 2FA cho tài khoản admin (bước 6);
+    phải khác khóa local, đặt trước khi quét mã QR.
 - Không đặt `BANK_*` nếu đã dùng trang Ngân hàng & QR (thông tin
   ngân hàng nhập trong admin, không để trong env).
 - Kiểm: mỗi biến hiện ở cột Production; redeploy sau khi thêm/sửa.
@@ -44,10 +49,13 @@ không bật sớm hơn.
 - Kiểm: tất cả PASS (thoát 0). Mục nào FAIL thì sửa rồi chạy lại.
 
 ## 5. Dữ liệu thật đã nhập — Henry (+ agent kiểm)
-- Ngân hàng đã cấu hình + bật (trang Ngân hàng & QR); khu vực +
-  phí đã thay giá trị mẫu; liên hệ (hotline/Zalo/địa chỉ/giờ mở
-  cửa) đã điền thật; tên shop khác mặc định; mô tả SEO mặc định +
-  ảnh OG đã đặt. Telegram: không dùng (Henry quyết 27/11).
+- Ngân hàng đã cấu hình (trang Ngân hàng & QR) — **công tắc chuyển
+  khoản vẫn TẮT ở bước này, chỉ bật ở bước 6 sau khi đã bật 2FA**
+  (bước 5 cũ ghi "đã cấu hình + bật" là sai, mâu thuẫn bước 6 —
+  sửa Ngày 50); khu vực + phí đã thay giá trị mẫu; liên hệ
+  (hotline/Zalo/địa chỉ/giờ mở cửa) đã điền thật; tên shop khác mặc
+  định; mô tả SEO mặc định + ảnh OG đã đặt. Telegram: không dùng
+  (Henry quyết 27/11).
 - Sản phẩm thật + ảnh thật đã nhập; ba trang chính sách đã xuất
   bản (Giới thiệu, Giao hàng & thanh toán, Đổi trả) — xem bảng F3
   trong báo cáo Ngày 14.
@@ -122,26 +130,14 @@ không bật sớm hơn.
   (cùng lúc với bước 5–6); không làm thay đổi thứ tự bước 7 (bật
   lập chỉ mục vẫn làm cuối cùng).
 
-## Bảng sẵn sàng dữ liệu — cập nhật Ngày 23 (29/11/2026, chỉ đọc)
+## Việc của Henry — trạng thái mới nhất
 
-Căn cứ: kiểm live ngày 29/11 (smoke live 21/21, go-live-check live
-6/6, sitemap 30 URL = 20 sản phẩm + 4 danh mục, robots
-`Disallow: /`, meta `noindex, nofollow`, 0 trang đã xuất bản, chưa
-có ảnh OG) + ghi nhận 26–27/11 cho mục ngân hàng (chưa kiểm lại
-live ngày 29/11). Không bịa giá trị.
-
-| Mục | Trạng thái (29/11) | Việc cần làm |
-|---|---|---|
-| Tên shop khác mặc định | ✗ "Hoa Tươi Demo" (mặc định) | Henry nhập tên shop thật ở Cài đặt chung |
-| Hotline/Zalo/địa chỉ không còn giá trị mẫu | ✗ Giá trị mẫu | Henry nhập ở Cài đặt liên hệ |
-| Ngân hàng đã cấu hình + bật | ◐ Đã nhập thật (Henry nhập trên live 26/11), công tắc đang TẮT | Bật lại ở bước 6, CHỈ sau khi bật 2FA |
-| Telegram có token + bật | — Telegram không dùng | Henry quyết 27/11: không cần Telegram; không còn là mục chờ |
-| Khu vực + phí đã thay giá trị mẫu | ✗ 4 khu vực mẫu 25k/35k/50k/70k | Henry nhập khu vực + phí thật |
-| Sản phẩm có ảnh thật (so với "Ảnh mẫu") | ✗ 0/20 — tất cả dùng `/images/placeholder.svg` | Henry nhập sản phẩm + ảnh thật (cần A1 Blob Public trước) |
-| Ba trang chính sách đã xuất bản | ✗ 0/3 trang xuất bản (cả 3 seed đều nháp) | Henry viết nội dung thật + xuất bản (giới thiệu, giao hàng/thanh toán, đổi trả) |
-| Nội dung trang cố định đã xác nhận (mục 14, Ngày 25 delta) | ✗ 3 trang cũ (`/about`, `/faq`, `/policy`) chưa có trang thay thế đã xuất bản — nội dung hiện là chữ cứng do agent viết (câu hứa giờ giao đã trung tính hóa 29/11) | Henry đọc + xác nhận, hoặc viết trang tĩnh mới thay thế rồi xuất bản |
-| Mẫu tiêu đề SEO / mô tả mặc định / ảnh OG | ✗ Mẫu mặc định, mô tả mặc định, chưa có ảnh OG | Henry đặt mô tả mặc định thật + ảnh OG (jpg/png/webp ≤ 1 MB) |
-| Trạng thái lập chỉ mục | ✗ ĐANG TẮT (đúng chủ đích hiện tại) | Henry bật cuối cùng sau khi 1–6 đạt (bước 7 checklist) |
+Bảng sẵn sàng dữ liệu cũ từ 29/11/2026 đã lỗi thời và được thay bằng
+trang riêng **`docs/viec-cua-henry.md`** (Ngày 50): danh sách việc của
+Henry theo thứ tự, mỗi việc gắn với mục kiểm trên trang
+`/admin/readiness` trên live (đó là nguồn trạng thái mới nhất —
+mở trang đó để xem số hiện tại) kèm trạng thái mới nhất đã biết +
+ngày + nguồn. Đừng dùng bảng 29/11 nữa.
 
 ## Điều kiện tiên quyết (nợ Ngày 13 — xem báo cáo Ngày 14)
 - **A1 Blob:** store `flowershop-blob` phải ở chế độ Public (hoặc
