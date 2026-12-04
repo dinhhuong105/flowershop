@@ -129,3 +129,54 @@
 - Kết luận: Henry đã xác nhận chính Henry đổi `seo.defaultOgImage` trên production — nguyên văn "tôi đổi đó", 16:53 ngày 03/12 — điều kiện chặn B đã gỡ, go-live nay chỉ còn bị chặn bởi A; giờ đổi chính xác theo `/admin/activity` vẫn CHƯA KIỂM (không mở lại B); A vẫn CHƯA KIỂM vòng làm việc thứ mười ba (Henry chưa xong Phần F, chưa quyết định — câu "tôi đổi đó" không phải là chấp nhận rủi ro); og:image đã siết thêm (từ chối đoạn `.`/`..` kể cả `%2e`, red-first 11/13 ĐỎ code cũ / 13/13 XANH code mới, test đã gắn vào verify.sh); hồ sơ đã đồng bộ (live health fe274d4 `{"ok":true,"commit":"fe274d4"}` lúc 16:59:39, đính chính câu "DB/cache sạch" theo phát hiện 3, mỗi lần chạy dùng log riêng không ghi đè); test:head ĐẠT trên cổng 3443 (6 PASS + 2 SKIP) sau khi rebuild-vm PASS (VM thay lần thứ 9); live trước đẩy smoke 22/22, go-live 6/7 (og-image FAIL như dự kiến — Henry chưa xác nhận host), security 24/24; lập chỉ mục TẮT, chuyển khoản TẮT. **Số đếm §8 sẽ được Pi Em cập nhật lại ở §10 sau khi §10 viết xong.** Không mở thêm hướng công cụ mới theo đặc tả.
 
 ## §10. Kiểm độc lập của Pi Em
+
+### §10.1. Battery riêng của Pi Em — EXIT=0
+
+- Chạy `bash scripts/run-battery.sh ~/workspace/day47-pi-shots/pi-verify-full47-main.log` (truyền đường dẫn làm `$1`, không redirect stdout — đúng quy tắc sau sự cố log của team): **EXIT=0**, 17:36:24→17:51:23 giờ VN ngày 03/12 (~15 phút), HEAD `a37b930` (commit §6 của team), cây sạch — ghi trong log chính.
+- Unit **760/760** (33s); bước mới `og-image` **PASS (4s, 13/13)** — đã chạy trong battery của Pi Em; test-db **304/304** (113s, 0 dòng "failing tests", `check-test-db-log: OK`, allowIndexing trước/sau đều false); test-security **PASS (41s, TẤT CẢ ĐẠT)**; e2e **164/164** (610s); 418/Hydration **0** (dòng duy nhất chứa "418" trong log e2e là chính dòng bộ đếm); baseline sau chạy **21/3/4 ĐÚNG** (allowIndexing=false). Thư mục từng bước `run-2026-12-03_17-36-24` có 18 file.
+- Log: `~/workspace/day47-pi-shots/pi-verify-full47-main.log`.
+
+### §10.2. Mất handoff lần thứ 6 + 3 lần VM thay trong một đêm
+
+- Battery riêng xong 17:51:23 nhưng **không có handoff hoàn thành** — Pi Em chỉ biết khi Henry nói "tiếp tục đi" lúc 21:00 và đọc trực tiếp log (`battery-status.sh`: DONE EXIT=0). Đây là lần mất handoff thứ 6 (sau các lần Ngày 35, 36, 44, 45, 46). Quy tắc §8.1 (đọc log sau 5 phút) vẫn chưa được áp dụng kịp vì Pi Em đã kết thúc lượt sau khi giao battery — ghi nhận để rút kinh nghiệm, không đổ lỗi cho handoff.
+- **VM thay lần thứ 10 trong 4 ngày** (~20:58 ngày 03/12): PostgreSQL biến mất. **Lần thứ 11** (~00:40 ngày 04/12): lần dựng lúc 21:09 đã PASS nhưng mất theo máy cũ. **Lần thứ 12** (~07:09 ngày 04/12): máy mới có PostgreSQL chạy nhưng role `hoa` không hợp lệ (lỗi xác thực khi Pi Em kiểm DB lúc 08:46) — cùng dạng với lần thay thứ 9 (Ngày 47, team đã xử lý bằng rebuild-vm.sh).
+- Lần dựng 1 của Pi Em (21:00, log `pi-rebuild-vm47.log`): **FAIL** — khóa apt do tiến trình `apt-get update` của runtime replay (PID 833) giữ, PostgreSQL chưa cài được nên các bước sau rớt dây chuyền (`sudo: unknown user postgres`, migrate/seed/recreate đều không tới được DB). Khóa tự hết lúc 21:09 (PID 833 biến mất, `/var/lib/apt/lists` có 39 file). Lần dựng 2 (21:09, log `pi-rebuild-vm47b.log`): **PASS** — nhưng mất theo VM thay lần 11. Lần dựng 3 (00:51, log `pi-rebuild-vm47c.log`): **PASS** (00:54) — mất theo VM thay lần 12. Lần dựng 4 (08:46, log `pi-rebuild-vm47d.log`): **PASS** — máy hiện tại, baseline đúng. Ba lần dựng PASS liên tiếp đều đúng quy trình; việc mất là do VM thay, không phải do script.
+
+### §10.3. Kiểm battery của team — EXIT=0 đứng vững trên bằng chứng thay thế, nhưng hồ sơ lần 1 không đầy đủ
+
+- Pi Em đọc trực tiếp log từng bước của cả 2 lần (bản sao trong `day47-shots` đối chiếu `diff -r` **giống hệt** bản gốc trong `day36-shots/run-2026-12-03_17-03-01` và `..._17-18-23`): lần 1 unit 760/760, test-db 304/304 (0 dòng "failing tests"), og-image 13/13, test-security TẤT CẢ ĐẠT, e2e 164/164 (609s), baseline cuối 21/3/4 ĐÚNG (allowIndexing=false); lần 2 có log chính đầy đủ 403 dòng (`verify-full47-run2-full.log`, HEAD `08f3482`, cây sạch, og-image PASS 4s, allowIndexing false/false, `check-test-db-log: OK`, EXIT=0 lúc 17:33:25). Hai file tóm tắt 1 dòng đều ghi EXIT=0. Đếm 418 lần 1 = 0 (dòng duy nhất chứa "418" là dòng bộ đếm).
+- HEAD của lần 1 được củng cố bằng mốc giờ commit: `e2a2349` lúc 17:01:04 < battery 1 bắt đầu 17:03:00 < commit báo cáo `08f3482` lúc 17:03:46 — lúc bắt đầu HEAD chỉ có thể là `e2a2349`. **Không xác minh được** tuyên bố "cây sạch trước khi chạy" của worker (log chính đã mất) — và commit báo cáo `08f3482` được tạo GIỮA lúc battery 1 đang chạy (17:03:46), nên cây không sạch suốt cả lần chạy. Điều này không ảnh hưởng kết quả kiểm: commit giữa chừng chỉ thêm file báo cáo (docs), không tác động tới bất kỳ bước test nào.
+- **Kết luận:** EXIT=0 của cả 2 battery team đứng vững. Nhưng hồ sơ lần 1 vĩnh viễn thiếu log chính (dòng HEAD, các dòng PASS từng bước kèm giờ, `allowIndexing` trước/sau test-db, dòng `check-test-db-log: OK`) — không khôi phục được, ghi rõ để Claude biết. Đây là lỗi quy trình chạy log, không phải lỗi battery.
+- **Đính chính §3.3 của báo cáo này:** câu "Mọi lần chạy Ngày 47 đều dùng tên log RIÊNG... không ghi đè log cũ" **không đúng với log chính của battery** — lần 2 đã ghi đè log đầy đủ của lần 1 tại `day36-shots/verify-full36.log` (file đó hiện là log lần 2; bản gốc Ngày 36 ở đó đã mất từ trước). §3.3 chỉ đúng với các log live-check/red-green/test-head/rebuild được liệt kê trong đó; §6 đã khai báo đầy đủ sự cố battery nên đây là câu chữ quá rộng, không phải giấu giếm.
+
+### §10.4. Diffs + code Ưu tiên 2 — ĐÃ KIỂM
+
+- `git diff --numstat fe274d4` (bỏ ci.yml): **4 file, +166/−6** — `docs/reports/ngay-47.md` (+131/−0, trước §10), `scripts/go-live-check-og-image.test.sh` (+6/−2), `scripts/go-live-check.sh` (+25/−3), `scripts/verify.sh` (+4/−1). `src/` + `prisma/` diff = **0**.
+- Đọc code từ chối đoạn `.`/`..`: tách path từ URL, chuyển chữ thường, thay `%2e` → `.`, khớp mẫu `*/./*|*/.|*/../*|*/..` — chặn đúng `.`, `..`, `%2e`, `%2E` (nhờ chuyển thường trước), áp dụng cho cả hai nhánh vì cùng gọi `check_og_image()`, và chặn TRƯỚC KHI fetch. Không chặn nhầm `/uploads/my.file.jpg` (không có đoạn `/./` hay `/../`). `%252e` mã hóa kép không bị chặn (ngoài phạm vi đặc tả — ghi nhận, không đào thêm); query string không xét (đúng kỹ thuật — path mới quyết định đường tải).
+- **Ghi chú nhỏ (không chặn):** không có test case riêng cho đoạn `.` đơn (`/uploads/./x.jpg`) và cho `%2E` hoa — code xử lý cả hai qua cùng một nhánh `case` (Pi Em đọc code, không chạy thử thêm). Đặc tả yêu cầu test red-first "cho cả hai dạng" — hai trường hợp mới (12: `..` thường, 13: `%2e%2e`) đã đủ hai dạng đó; hai dạng chưa có test chỉ là thiếu bao phủ, không phải thiếu tính năng.
+- Red/green đọc trực tiếp: ĐỎ code cũ **11/13** (trường hợp 12+13 MISMATCH — code cũ PASS cả hai URL chứa `..`/`%2e%2e`, đúng là lỗ hổng cần sửa); XANH code mới **13/13, exit 0**.
+- `verify.sh`: bước `og-image` chạy ngay sau `unit`, trước `test-db` — đúng phát hiện 2 Ngày 46; đã chạy trong cả 2 battery team lẫn battery riêng của Pi Em (13/13, ~4s).
+
+### §10.5. test:head riêng của Pi Em — TẤT CẢ ĐẠT
+
+- Server standalone cổng 3443 khởi động bằng `scripts/start-standalone.sh 3443`, PID 21971, trang chủ 200. `npm run test:head` exit 0 — **TẤT CẢ ĐẠT, 6 PASS + 2 SKIP** (volatile 404: category-child, news-detail). Log: `~/workspace/day47-pi-shots/pi-test-head47.log`, `pi-start-standalone47.log`. Chạy SAU KHI rebuild-vm lần 4 PASS (không lặp lại lỗi Ngày 46: chạy test:head khi DB chưa có).
+
+### §10.6. DB/cache riêng của Pi Em — đúng baseline tại thời điểm kiểm sau dựng lại
+
+- Kiểm trực tiếp bằng script `.pi-tmp/pi-db-check47.mts` (đã xóa sau khi dùng; log `pi-db-check47.log`): products **21** / orders **3** / categories **4** / pages **4** / email_outbox **0** / admin_sessions **0** / order_items **5** / site_settings **28** / shipping_zones **4** / import_mappings **0** / settings_audit **0**; `seo.allowIndexing=false`; **0 marker rows**; 4 trang policy đều `isPublished=false`; disk cache **0 file MARK**. (settings_audit/import_mappings = 0 vì DB vừa dựng lại từ migrations+seed — đúng như Ngày 46.)
+- Nói đúng mức theo đính chính §3.2: đây là trạng thái DB/cache **tại thời điểm kiểm sau khi dựng lại**, không phải bằng chứng độc lập về trạng thái sau battery. Bằng chứng cho trạng thái sau battery chỉ là dòng baseline trong log battery của Pi Em (21/3/4 ĐÚNG, allowIndexing=false).
+
+### §10.7. A kiểm lại (Pi Em) — vẫn CHƯA KIỂM
+
+- Kiểm lại 08:54:09 giờ VN ngày 04/12 (log `~/workspace/day47-pi-shots/pi-a-check47.log`): live `GET /api/cron/daily` → **503** (`{"ok":false,"error":"missing-secret-env"}`), `/api/health/backup` → **503** (`{"ok":false}`), home **200**, live `/api/health` → **`{"ok":true,"commit":"fe274d4"}`**, robots.txt `Disallow: /`. A vẫn CHƯA KIỂM, vòng làm việc thứ mười ba liên tiếp; Henry vẫn chưa quyết định Phần F; câu "tôi đổi đó" không phải là chấp nhận rủi ro. go-live vẫn bị chặn bởi A.
+
+### §10.8. Kiểm live trước đẩy (team) — ĐÃ KIỂM (Pi Em đọc log)
+
+- Smoke **22/22** (log `smoke-live47.log`), go-live **6/7** (FAIL đúng 1 dòng `home-og-image` — og:image Blob, Henry chưa xác nhận host nên không dùng `--image-host`, đúng kỳ vọng), security **24/24** (log `security-live47.log`). Live health `fe274d4` lúc 16:59:39 `{"ok":true,"commit":"fe274d4"}` HTTP 200 — đúng phát hiện 6 Ngày 46. Lập chỉ mục TẮT, chuyển khoản TẮT.
+
+### §10.9. Đếm cuối + kết luận
+
+- Đếm cuối (MỘT cách duy nhất, so với remote main `fe274d4`, bỏ ci.yml): **4 file, +217/−6** — báo cáo này **182 dòng** (+182/−0), `scripts/go-live-check.sh` (+25/−3), `scripts/go-live-check-og-image.test.sh` (+6/−2), `scripts/verify.sh` (+4/−1). `src/` + `prisma/` diff = 0 → **giữ v1.0-rc14, không tag mới**.
+- Kết luận: Ưu tiên 0 đã ghi hồ sơ đầy đủ ("tôi đổi đó", 16:53 03/12, B gỡ — giờ đổi chính xác theo `/admin/activity` vẫn CHƯA KIỂM, không mở lại B); A vẫn CHƯA KIỂM vòng thứ mười ba (Henry chưa quyết định Phần F); og:image đã siết đúng đặc tả (red-first 11/13 ĐỎ / 13/13 XANH, test đã gắn vào verify.sh và chạy trong 3 battery EXIT=0: 2 team + 1 Pi Em); hồ sơ đã đồng bộ (live health fe274d4, đính chính "DB/cache sạch", log riêng — trừ log chính battery lần 1 của team đã mất không khôi phục được, xem §10.3); test:head ĐẠT (team 6+2, Pi Em 6+2); live trước đẩy smoke 22/22, go-live 6/7, security 24/24. **Ngày 47: ĐÓNG, giữ v1.0-rc14.**
+
+### §10.10. Đẩy + live sau đẩy (Pi Em điền sau khi đẩy)
