@@ -202,7 +202,7 @@ if (!HAS_BUILD) {
 }
 
 describeHttp("GET /api/admin/orders/new-count (HTTP, standalone)", () => {
-  const PORT = 3101;
+  const PORT = 3197;
   const BASE = `http://127.0.0.1:${PORT}`;
   let server: ChildProcess | null = null;
   let sessionToken: string | null = null;
