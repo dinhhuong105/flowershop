@@ -77,16 +77,27 @@
 #### 3.5. Mỗi lần chạy dùng tên log riêng, không ghi đè — ĐÃ KIỂM
 
 - Mọi lần chạy Ngày 48 đều dùng tên log RIÊNG trong `~/workspace/day48-shots/`, không ghi đè log cũ: `a-check48.log`, `red-qf48.log`, `green-qf48.log`, `verify-full48.log` (+ `verify-full48-run2.log`), `test-head48.log`, `smoke-live48.log`, `golive-live48.log`, `security-live48.log`.
-- **Đường dẫn log cho run-battery.sh truyền bằng tham số `$1`** (không redirect stdout — bài học Ngày 47): `bash scripts/run-battery.sh ~/workspace/day48-shots/verify-full48.log`. Log chính của cả 2 battery đều nằm đúng chỗ, không đi về mặc định `day36-shots/verify-full36.log`.
+- **Đường dẫn log cho run-battery.sh truyền bằng tham số `$1`** (không redirect stdout — bài học Ngày 47): `bash scripts/run-battery.sh ~/workspace/day48-shots/verify-full48.log`. Log chính của battery lần 1 nằm đúng chỗ, không đi về mặc định `day36-shots/verify-full36.log`.
+- Lần chạy battery 1 đầu tiên (09:06:39, trên cây bẩn) bị coordinator kill trong lúc typecheck để chạy lại trên commit sạch — log từng phần giữ lại dưới tên riêng `verify-full48-run1-killed.log` + `run1-killed-2026-12-04_09-06-39`, không ghi đè (xem §6).
 - Sửa bằng commit mới, không sửa lịch sử đã đẩy.
 
-### 6. Battery — 2 lần liên tiếp EXIT=0 — ĐÃ KIỂM
+### 6. Battery — CHƯA ĐẠT: lần 1 EXIT=1 do đụng cổng 3101 với backend dự án khác (không phải lỗi code Ngày 48)
 
-[§6 sẽ được coordinator điền sau khi 2 battery xong.]
+- Tiêu chí đóng (đổi script/test/docs → giữ rc14, cần 2 battery): **chưa đạt — lần 1 EXIT=1, lần 2 chưa chạy** (chạy lại khi 3101 còn bị giữ sẽ rớt y hệt ở cùng bước; xem dưới).
+- **Battery 1** (09:07:05→09:10:32 giờ VN, ~3,5 phút): **EXIT=1** — HEAD `637eade` (commit code Ưu tiên 2; cây làm việc sạch — ghi trong log chính). Typecheck PASS (5s), lint PASS (12s), unit PASS (38s), og-image PASS (5s — bước mới chạy trong battery), **test-db FAIL (144s)** → battery dừng, không chạy build/test-security/e2e. Log chính: `~/workspace/day48-shots/verify-full48.log`; thư mục từng bước `run-2026-12-04_09-07-05` (18 file).
+- **Nguyên nhân test-db FAIL — đã chứng minh, không phải lỗi code Ngày 48:** trong log từng bước `verify-test-db.log`, node:test báo `ℹ tests 304 / ℹ pass 301 / ℹ fail 0` nhưng có mục `✖ failing tests:` (quy tắc Ngày 37: số pass/fail không tính lỗi suite-hook) — suite `GET /api/admin/orders/new-count (HTTP, standalone)` rớt ở `before()` sau ~30,7 giây (30708 ms): `Error: server standalone không lên` (new-orders.db.test.ts:229), kéo theo 3 subtest bị hủy (`test did not finish before its parent and was cancelled`). Suite này spawn server standalone trên **cổng 3101 cố định** (`const PORT = 3101`, new-orders.db.test.ts:205) và chờ trang chủ trả 200 tối đa 30 giây.
+- **Cổng 3101 đã bị giữ bởi backend dự án khác:** `ss` cho thấy `*:3101` LISTEN bởi PID 9981 — `node --env-file=.env dist/main.js`, backend SeeCar Auto, chạy từ 00:37:25 (giờ VM, ~07:37 giờ VN) ngày 04/12, tức bắt đầu SAU các battery Ngày 47 (khi đó 3101 còn trống nên test-db 304/304). Kiểm chứng trực tiếp: server standalone của shop spawn lên cổng 3101 lập tức lỗi `EADDRINUSE` (`errno: -98, syscall: listen, port: 3101`, log `/tmp/pi-server3101.log`); `GET http://127.0.0.1:3101/` trả **404** (backend SeeCar không phục vụ `/`) nên vòng chờ 200 của test không bao giờ thành công; `GET /api/v1/search` trên 3101 trả đúng JSON của backend SeeCar. Cơ chế rớt đã chứng minh đầy đủ.
+- **Không kill server của dự án khác** (quy tắc từ Ngày 44/45: không kill server mà battery không khởi động) và **không tự đổi cổng 3101 trong test** (file test nằm trong `src/`, ngoài phạm vi đặc tả Ngày 48 — đổi sẽ phá tiêu chí `src/` diff = 0; cần Pi Em/Claude quyết). Hai hướng xử lý để Pi Em quyết: (a) đổi cổng cố định 3101 trong test sang cổng khác (chỉ đổi test, không đổi code sản xuất) rồi chạy lại 2 battery; (b) chờ backend SeeCar trên 3101 dừng rồi chạy lại 2 battery.
+- **Lần chạy battery 1 bị hủy trước đó (khai báo đầy đủ):** lần chạy đầu tiên bắt đầu 09:06:39 trên HEAD `f29802d` với cây làm việc bẩn (2 file sửa chưa commit) — coordinator kill trong lúc typecheck để chạy lại trên commit code sạch `637eade`; log từng phần giữ lại dưới tên `verify-full48-run1-killed.log` + thư mục `run1-killed-2026-12-04_09-06-39`, không ghi đè log nào. Lần chạy này không tính vào tiêu chí đóng.
+- Không VM thay trong lúc chạy battery; không kill PID nào ngoài PID battery của chính coordinator; không flake khác.
+- Log: `~/workspace/day48-shots/verify-full48.log`, `verify-full48-run1-killed.log`, `run-2026-12-04_09-07-05/`, `run1-killed-2026-12-04_09-06-39/`.
 
 ### 7. Kiểm sau cùng
 
-[§7 sẽ được coordinator điền sau khi test:head và live-check xong.]
+- `npm run test:head` exit 0 — **TẤT CẢ ĐẠT** (server standalone cổng 3443 khởi động lại bằng `scripts/start-standalone.sh 3443`, PID 36679, trang chủ 200; **6 PASS + 2 SKIP** volatile 404: category-child, news-detail — đúng đính chính Ngày 45). Log `~/workspace/day48-shots/test-head48.log` (log khởi động server: `pi-start-standalone48.log`).
+- Không VM thay trong ngày làm việc Ngày 48 (PostgreSQL 16 main online suốt từ đầu ngày).
+- Live-check trước đẩy (base `https://flowershop-steel.vercel.app`, 04/12 khoảng 09:08 giờ VN — theo mtime file log, UTC+7): smoke **22/22** (exit 0, log `smoke-live48.log`), go-live **6/7** (exit 1 — FAIL đúng 1 dòng `home-og-image` như dự kiến, vì Henry chưa xác nhận host nên không dùng `--image-host`; script mới tại commit `637eade`, log `golive-live48.log`), security **24/24** (exit 0, log `security-live48.log`); lập chỉ mục TẮT (robots.txt chặn toàn bộ); chuyển khoản TẮT.
+- `npm run test:security` chưa chạy trong battery Ngày 48 (battery 1 dừng ở test-db — xem §6).
 
 ## CHƯA KIỂM (chỉ mục chưa kiểm thật sự, có lý do + người chịu trách nhiệm)
 
@@ -110,6 +121,7 @@
 
 ### Các mục khác chưa kiểm
 
+- **Đụng cổng 3101 (mới, chặn đóng Ngày 48):** test-db suite `new-orders.db.test.ts` spawn server standalone trên cổng 3101 cố định; cổng này đang bị backend SeeCar Auto (PID 9981, `node dist/main.js`, từ ~07:37 giờ VN 04/12) giữ → battery 1 EXIT=1 ở test-db (xem §6). Chưa kiểm lại sau khi backend dừng; chưa đổi cổng trong test (ngoài phạm vi Ngày 48).
 - `..%2f` và `..\` trong og:image hiện cũng PASS — chỉ ghi nhận theo đặc tả, không mở rộng (Claude chưa kiểm Blob xử lý chúng ra sao).
 - Flake 2 (restore 42501): chỉ theo dõi — giữ nguyên trạng thái từ Ngày 44 (2 battery Ngày 44 đều không tái hiện, test-db 304/304 cả 2 lần, 0 failing sections; 2 battery Ngày 46 cũng 304/304, 0 failing sections). Không đào thêm khi chưa có tái hiện.
 - Flake "server e2e chết giữa suite": vẫn mở (2 battery Ngày 46 đều không có sự kiện server chết giữa suite trong log — theo dõi tiếp bằng harness chẩn đoán, không retry ngầm).
@@ -120,8 +132,8 @@
 
 ## §8. Đếm file Ngày 48 + kết luận
 
-- Đếm file (MỘT cách duy nhất, so với remote main `f29802d`, bỏ ci.yml): **3 file, +143/−3** — `scripts/go-live-check.sh` (+6/−1: cắt query/fragment khỏi path trước khi xét đoạn `.`/`..`), `scripts/go-live-check-og-image.test.sh` (+10/−2: thêm trường hợp 14–18, tổng 13 → 18), `docs/reports/ngay-48.md` (+127/−0: báo cáo này, đã gồm §6 + §7 + §10 để trống — số đếm cuối tính lại sau khi Pi Em viết xong §10, xem §10). `src/` và `prisma/` diff = 0 (không đổi code sản xuất, không đổi schema).
+- Đếm file (MỘT cách duy nhất, so với remote main `f29802d`, bỏ ci.yml): **3 file, +155/−3** — `scripts/go-live-check.sh` (+6/−1: cắt query/fragment khỏi path trước khi xét đoạn `.`/`..`), `scripts/go-live-check-og-image.test.sh` (+10/−2: thêm trường hợp 14–18, tổng 13 → 18), `docs/reports/ngay-48.md` (+139/−0: báo cáo này, đã gồm §6 + §7 + §10 để trống — số đếm cuối tính lại sau khi Pi Em viết xong §10, xem §10). `src/` và `prisma/` diff = 0 (không đổi code sản xuất, không đổi schema).
 - Chỉ đổi script/test/docs, không đổi code sản xuất → **giữ v1.0-rc14, không tag mới**.
-- Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười bốn (Henry chưa xong Phần F, chưa quyết định); og:image đã siết thêm (cắt query/fragment khỏi path trước khi xét, red-first 15/18 ĐỎ code cũ / 18/18 XANH code mới); hồ sơ đã đồng bộ (live health f29802d `{"ok":true,"commit":"f29802d"}` lúc 09:05:26, đính chính phát hiện 3–5 của Claude, log battery truyền bằng tham số $1 không ghi đè); test:head ĐẠT trên cổng 3443 (xem §7); live trước đẩy smoke 22/22, go-live 6/7 (og-image FAIL như dự kiến — Henry chưa xác nhận host), security 24/24; lập chỉ mục TẮT, chuyển khoản TẮT. **Số đếm §8 sẽ được Pi Em cập nhật lại ở §10 sau khi §10 viết xong.** Không mở thêm hướng công cụ mới theo đặc tả.
+- Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười bốn (Henry chưa xong Phần F, chưa quyết định); og:image đã siết thêm (cắt query/fragment khỏi path trước khi xét, red-first 15/18 ĐỎ code cũ / 18/18 XANH code mới); hồ sơ đã đồng bộ (live health f29802d `{"ok":true,"commit":"f29802d"}` lúc 09:05:26, đính chính phát hiện 3–5 của Claude, log battery truyền bằng tham số $1 không ghi đè); test:head ĐẠT trên cổng 3443 (6 PASS + 2 SKIP, xem §7); live trước đẩy smoke 22/22, go-live 6/7 (og-image FAIL như dự kiến — Henry chưa xác nhận host), security 24/24; lập chỉ mục TẮT, chuyển khoản TẮT. **Battery lần 1 EXIT=1 do đụng cổng 3101 với backend SeeCar (xem §6) — chưa đủ 2 battery EXIT=0 nên Ngày 48 CHƯA ĐÓNG được; chờ Pi Em quyết hướng xử lý (đổi cổng test hoặc chờ backend dừng rồi chạy lại).** **Số đếm §8 sẽ được Pi Em cập nhật lại ở §10 sau khi §10 viết xong.** Không mở thêm hướng công cụ mới theo đặc tả.
 
 ## §10. Kiểm độc lập của Pi Em
