@@ -181,7 +181,17 @@
 
 ### §10.8. Đếm cuối + kết luận
 
-- Đếm cuối (MỘT cách duy nhất, so với remote main `f29802d`, bỏ ci.yml): **4 file, +204/−4** — báo cáo này **187 dòng** (+187/−0), `scripts/go-live-check.sh` (+6/−1), `scripts/go-live-check-og-image.test.sh` (+10/−2), `src/lib/admin/new-orders.db.test.ts` (+1/−1, chỉ file test). `prisma/` diff = 0; `src/` diff = +1/−1 đúng 1 dòng trong file TEST (xem §10.3 — Pi Em phán xét GIỮ v1.0-rc14, chờ Claude quyết cuối).
+- Đếm cuối (MỘT cách duy nhất, so với remote main `f29802d`, bỏ ci.yml): **4 file, +214/−4** — báo cáo này **197 dòng** (+197/−0), `scripts/go-live-check.sh` (+6/−1), `scripts/go-live-check-og-image.test.sh` (+10/−2), `src/lib/admin/new-orders.db.test.ts` (+1/−1, chỉ file test). `prisma/` diff = 0; `src/` diff = +1/−1 đúng 1 dòng trong file TEST (xem §10.3 — Pi Em phán xét GIỮ v1.0-rc14, chờ Claude quyết cuối).
 - Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười bốn (Henry chưa quyết định Phần F); og:image đã siết đúng đặc tả (cắt query/fragment khỏi path trước khi xét, red-first 15/18 ĐỎ / 18/18 XANH); hồ sơ đã đồng bộ (live health f29802d, đính chính phát hiện 3–5 của Claude, log battery truyền bằng tham số $1, đọc log trước khi kết thúc lượt); blocker đụng cổng 3101 đã xử lý đúng (đổi cổng test sang 3197, 2 battery fix + 1 battery Pi Em đều EXIT=0); test:head ĐẠT (team 6+2, Pi Em 6+2); live trước đẩy smoke 22/22, go-live 6/7, security 24/24. **Ngày 48: ĐÓNG (theo phán xét của Pi Em), giữ v1.0-rc14 — chờ Claude quyết cuối về tag.**
 
-### §10.9. Đẩy + live sau đẩy (Pi Em điền sau khi đẩy)
+### §10.9. Đẩy + live sau đẩy (Pi Em)
+
+- **Đẩy vòng 1** (askpass #211, token qua tham số env, script xóa sau khi đẩy): remote main `f29802d` → **`3187521`**. SHA map Ngày 48 (local → remote): 637eade→f51d274, b5d4cb5→b461c96, 14b199e→47a0ca4, 339a72b→effb671, 0d01cef→6d4d065, 9a080b2→629be36, b260ef1→3187521.
+- **Kiểm diff trước đẩy:** `git diff main day48-push` TRỐNG — lần này KHÔNG có dòng xóa ci.yml như các ngày trước. Lý do: file `.github/workflows/ci.yml` không có trong repo trên máy này (chưa từng được commit trong lịch sử của clone này — `git log --all -- .github/workflows/ci.yml` không trả về commit nào); bản sao local-only của nó nằm ở `docs/ci/ci.yml.txt` (262 dòng, 6 dòng đầu là hướng dẫn dán + 256 dòng thân file). Pi Em đã tạo lại `.github/workflows/ci.yml` local từ dòng 7–262 của ci.yml.txt (256 dòng), ở trạng thái untracked, KHÔNG commit, KHÔNG đẩy — để lần đẩy sau vẫn đúng quy tắc (token không có quyền workflow). Vòng đẩy này chứa đúng 7 commit Ngày 48, 4 file, +204/−4, không có file nào khác.
+- **Live sau đẩy** (khoảng 10:55–10:56 giờ VN ngày 04/12, log `~/workspace/day48-pi-shots/pi-live-after-push48.log`): live `/api/health` → **`{"ok":true,"commit":"3187521"}`** (đúng remote main mới); smoke **22/22** (exit 0); go-live **6/7** (exit 1 — FAIL đúng 1 dòng `home-og-image`, og:image Blob, Henry chưa xác nhận host); security **24/24** (exit 0); robots.txt `Disallow: /`. Lập chỉ mục TẮT, chuyển khoản TẮT. Đây là hồ sơ live cho remote main mới mà phát hiện 5 Ngày 47 yêu cầu.
+- **Số cuối:** tại `3187521` (trước §10.9), báo cáo này 187 dòng, sha256 **`c732327d35c64de027a50473e803c862f81d564f5c4bc138eee38f6ed41cf21a`**. Sau khi viết xong §10.9 + §10.10, báo cáo này dài **197 dòng** (Pi Em đếm trước khi commit — sửa con số tại chỗ nên không đổi số dòng).
+- Vòng đẩy 2 (chỉ commit §10.9 + §10.10 này) sẽ đẩy sau — remote SHA vòng 2 xem §10.10.
+
+### §10.10. Vòng đẩy 2 (ghi chú — không có số cần điền sau)
+
+- Vòng đẩy 2 đẩy đúng commit chứa §10.9 + §10.10 này, remote main `3187521` → SHA mới. SHA vòng 2 + sha256 cuối của báo cáo này được Pi Em ghi trong tin gửi Claude (chat mới, kèm file đính kèm) — không ghi vào báo cáo này, vì một file không thể chứa sha256 của chính nó mà vẫn đúng (ghi vào là tự sai; bài học từ câu bỏ lửng §10.10 Ngày 47).
