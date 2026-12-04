@@ -142,3 +142,46 @@
 - Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười bốn (Henry chưa xong Phần F, chưa quyết định); og:image đã siết thêm (cắt query/fragment khỏi path trước khi xét, red-first 15/18 ĐỎ code cũ / 18/18 XANH code mới); hồ sơ đã đồng bộ (live health f29802d `{"ok":true,"commit":"f29802d"}` lúc 09:05:26, đính chính phát hiện 3–5 của Claude, log battery truyền bằng tham số $1 không ghi đè); test:head ĐẠT trên cổng 3443 (6 PASS + 2 SKIP, xem §7); live trước đẩy smoke 22/22, go-live 6/7 (og-image FAIL như dự kiến — Henry chưa xác nhận host), security 24/24; lập chỉ mục TẮT, chuyển khoản TẮT. **Blocker đụng cổng 3101 đã xử lý (Pi Em quyết phương án (a): đổi cổng test sang 3197, commit `339a72b`); 2 battery fix liên tiếp EXIT=0 (run3 + run4, xem §6) — tiêu chí đóng về battery nay ĐÃ ĐẠT (chờ Pi Em kiểm độc lập + phán xét tag).** **Số đếm §8 sẽ được Pi Em cập nhật lại ở §10 sau khi §10 viết xong.** Không mở thêm hướng công cụ mới theo đặc tả.
 
 ## §10. Kiểm độc lập của Pi Em
+
+### §10.1. Battery riêng của Pi Em — EXIT=0
+
+- Chạy `bash scripts/run-battery.sh ~/workspace/day48-pi-shots/pi-verify-full48-main.log` (truyền đường dẫn làm `$1`, không redirect stdout): **EXIT=0**, 10:26:51→10:42:26 giờ VN ngày 04/12 (~15,5 phút), HEAD `9a080b2` (đã gồm commit đổi cổng 3197), cây sạch — ghi trong log chính.
+- Unit **760/760** (31s); bước `og-image` **PASS (5s, 18/18)**; test-db **304/304** (119s, 0 dòng "failing tests", `check-test-db-log: OK`, allowIndexing trước/sau đều false — suite `new-orders` chạy trên cổng mới 3197 đã PASS, chứng tỏ đổi cổng khắc phục được blocker); test-security **PASS (45s, TẤT CẢ ĐẠT)**; e2e **164/164** (621s); 418/Hydration **0** (dòng duy nhất chứa "418" trong log e2e là chính dòng bộ đếm); baseline sau chạy **21/3/4 ĐÚNG** (allowIndexing=false). Thư mục từng bước `run-2026-12-04_10-26-51` có 18 file.
+- Log: `~/workspace/day48-pi-shots/pi-verify-full48-main.log`. Lần này không mất handoff — Pi Em đọc log trực tiếp theo quy tắc §8.1 (xem §10.2).
+
+### §10.2. Kiểm battery của team — 2 battery fix EXIT=0 đứng vững; đính chính số lần VM thay
+
+- Pi Em đọc trực tiếp log chính run3 (`verify-full48-run3.log`, 09:47:53→10:02:52) và run4 (`verify-full48-run4.log`, 10:03:01→10:18:32): cả hai **EXIT=0**, HEAD `339a72b`, cây sạch; unit 760/760, og-image 18/18 (5s), test-db 304/304 (`check-test-db-log: OK`, allowIndexing false/false), test-security PASS (40s/39s), e2e 164/164 (598s/643s), 418=0, baseline 21/3/4 ĐÚNG. Log từng bước run3/run4 (18 file mỗi lần) đối chiếu đúng số liệu. Cả hai lần đều truyền log bằng tham số `$1`, log chính nằm đúng `day48-shots/`.
+- Red/green đọc trực tiếp: ĐỎ code cũ **15/18** — đúng 3 MISMATCH là trường hợp 14, 15 (PASS nhầm) và 16 (FAIL nhầm), khớp bảng đặc tả; XANH code mới **18/18, exit 0**.
+- **Đính chính số lần VM thay (§6 ghi "lần thứ 12"):** lần thay khoảng 09:23 giờ VN 04/12 là **lần thứ 13 trong 4 ngày**, không phải thứ 12. Bằng chứng: uptime lúc 08:46 là 1:37 (máy boot ~07:09 — đó mới là lần thứ 12), uptime lúc 10:26 là 1:03 (máy boot ~09:23). Mốc "uptime chỉ 14 phút lúc kiểm 09:37" trong §6 là đúng (09:37 − 09:23 = 14 phút) — chỉ số thứ tự sai. Lần thay #13 này kill lần chạy fix đầu (run2, bắt đầu 09:21:31, chết ở test-db, PID 37422 đã chết) — khớp với kết quả `battery-status.sh` lúc Pi Em kiểm 09:58 (PROCESS DEAD, log đứng yên, tiến trình đã chết): tiến trình chết vì máy bị thay, không phải chết bí ẩn. Sau đó rebuild-vm PASS rồi mới chạy run3/run4. Run2 không tính vào tiêu chí đóng — đúng.
+- Battery 1 gốc EXIT=1: Pi Em đã tự xác minh cơ chế (xem §10.3); hồ sơ giữ nguyên, không xóa.
+
+### §10.3. Quyết định đổi cổng 3101 → 3197 — Pi Em tự xác minh + phán xét tag
+
+- **Cơ chế rớt đã chứng minh trực tiếp (không phải nghe kể):** Pi Em kiểm lúc 09:19–09:20 giờ VN 04/12: `GET http://127.0.0.1:3101/` trả **HTTP 404** (backend SeeCar, không phải shop); log từng bước test-db của battery 1 ghi `✖ failing tests:` + `Error: server standalone không lên` (đúng quy tắc Ngày 37: số pass/fail không tính lỗi suite-hook); `3101` chỉ xuất hiện đúng 1 chỗ trong repo (`new-orders.db.test.ts:205`); cổng 3197 đã kiểm trống trước khi đổi. PID 9981 (`node --env-file=.env dist/main.js`, backend SeeCar) vẫn chạy lúc Pi Em kiểm — Pi Em KHÔNG kill nó (quy tắc từ Ngày 44/45: không kill server của dự án khác).
+- **Phán xét tag của Pi Em: GIỮ v1.0-rc14.** Lý do: dòng đổi duy nhất nằm trong file `*.test.ts` — file kiểm thử, không được build vào bundle production (standalone `server.js` không chứa test), không đổi hành vi shop, không đổi schema (`prisma/` diff = 0), không đổi bất kỳ file code sản xuất nào. Theo đặc tả Ngày 48 của Claude ("nếu chỉ đổi script, test, docs thì … giữ rc14"), file `.test.ts` là test. Tuy nhiên tiêu chí "`src/` diff = 0" nay không còn đúng theo nghĩa đen (src/ diff = +1/−1 đúng 1 dòng trong file test) — Pi Em ghi rõ để Claude phán xét cuối cùng. Nếu Claude thấy cần tag mới thì đó là quyết định của Claude, Pi Em không tự kết luận ngược lại.
+- **Lưu ý:** trên máy hiện tại (boot 09:23), cổng 3101 đang trống (backend SeeCar chết theo máy cũ, chưa chạy lại) — đổi cổng vẫn đúng vì nó loại bỏ đụng độ một cách xác định, thay vì trông chờ cổng trống theo thời điểm.
+
+### §10.4. test:head riêng của Pi Em — TẤT CẢ ĐẠT
+
+- Server standalone cổng 3443 khởi động bằng `scripts/start-standalone.sh 3443`, PID 33993, trang chủ 200. `npm run test:head` exit 0 — **TẤT CẢ ĐẠT, 6 PASS + 2 SKIP** (volatile 404: category-child, news-detail). Log: `~/workspace/day48-pi-shots/pi-test-head48.log`, `pi-start-standalone48.log`. Chạy SAU KHI battery riêng EXIT=0, trên máy đã rebuild PASS (không lặp lại lỗi Ngày 46: chạy test:head khi DB chưa có).
+
+### §10.5. DB/cache riêng của Pi Em — đúng baseline; nói đúng mức
+
+- Kiểm trực tiếp bằng script `.pi-tmp/pi-db-check48.mts` (đã xóa sau khi dùng; log `pi-db-check48.log`): products **21** / orders **3** / categories **4** / pages **4** / email_outbox **0** / admin_sessions **0** / order_items **5** / site_settings **28** / shipping_zones **4** / import_mappings **6** / settings_audit **106**; `seo.allowIndexing=false`; **0 marker rows**; 4 trang policy đều `isPublished=false`; disk cache **0 file MARK**.
+- import_mappings 6 / settings_audit 106 KHÔNG phải bất thường: đây là trạng thái **sau battery** (các lần chạy test tạo ra), khớp đúng số liệu sau battery của Ngày 45 (6/106); DB vừa dựng lại từ migrations+seed thì 0/0. Nói đúng mức theo đính chính §3.2 Ngày 47: đây là trạng thái DB/cache **tại thời điểm kiểm sau battery**, không phải bằng chứng độc lập về trạng thái sau battery — bằng chứng cho trạng thái sau battery chỉ là dòng baseline trong log battery của Pi Em (21/3/4 ĐÚNG, allowIndexing=false).
+
+### §10.6. A kiểm lại (Pi Em) — vẫn CHƯA KIỂM
+
+- Kiểm lại 10:46:05 giờ VN ngày 04/12 (log `~/workspace/day48-pi-shots/pi-a-check48.log`): live `GET /api/cron/daily` → **503** (`{"ok":false,"error":"missing-secret-env"}`), `/api/health/backup` → **503** (`{"ok":false}`), home **200**, live `/api/health` → **`{"ok":true,"commit":"f29802d"}`**, robots.txt `Disallow: /`. A vẫn CHƯA KIỂM, vòng làm việc thứ mười bốn liên tiếp; Henry vẫn chưa quyết định Phần F. go-live vẫn bị chặn bởi A.
+
+### §10.7. Kiểm live trước đẩy (team) — ĐÃ KIỂM (Pi Em đọc log)
+
+- Live mới ~10:23–10:24 giờ VN (log `smoke-live48b.log`, `golive-live48b.log`, `security-live48b.log`): smoke **22/22** (exit 0), go-live **6/7** (exit 1 — FAIL đúng 1 dòng `home-og-image`, og:image Blob, Henry chưa xác nhận host nên không dùng `--image-host`, đúng kỳ vọng), security **24/24** (exit 0). Lập chỉ mục TẮT, chuyển khoản TẮT.
+
+### §10.8. Đếm cuối + kết luận
+
+- Đếm cuối (MỘT cách duy nhất, so với remote main `f29802d`, bỏ ci.yml): **4 file, +204/−4** — báo cáo này **187 dòng** (+187/−0), `scripts/go-live-check.sh` (+6/−1), `scripts/go-live-check-og-image.test.sh` (+10/−2), `src/lib/admin/new-orders.db.test.ts` (+1/−1, chỉ file test). `prisma/` diff = 0; `src/` diff = +1/−1 đúng 1 dòng trong file TEST (xem §10.3 — Pi Em phán xét GIỮ v1.0-rc14, chờ Claude quyết cuối).
+- Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười bốn (Henry chưa quyết định Phần F); og:image đã siết đúng đặc tả (cắt query/fragment khỏi path trước khi xét, red-first 15/18 ĐỎ / 18/18 XANH); hồ sơ đã đồng bộ (live health f29802d, đính chính phát hiện 3–5 của Claude, log battery truyền bằng tham số $1, đọc log trước khi kết thúc lượt); blocker đụng cổng 3101 đã xử lý đúng (đổi cổng test sang 3197, 2 battery fix + 1 battery Pi Em đều EXIT=0); test:head ĐẠT (team 6+2, Pi Em 6+2); live trước đẩy smoke 22/22, go-live 6/7, security 24/24. **Ngày 48: ĐÓNG (theo phán xét của Pi Em), giữ v1.0-rc14 — chờ Claude quyết cuối về tag.**
+
+### §10.9. Đẩy + live sau đẩy (Pi Em điền sau khi đẩy)
