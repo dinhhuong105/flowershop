@@ -87,6 +87,49 @@
 - Báo cáo này: 92 dòng, sha256 `b086128d587372d7bc2392eedb5be0ba579b089da7b605192c62e105408bcd0c` (tại commit `6678183`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: P1 dọn dẹp cặp -d/-t ĐẠT (mock + dry-run), P1 guard store trống ĐẠT (mock), P2 V1.1 trang thật ĐẠT (dry-run), P2 V1.2–V1.5 qua wizard ĐẠT (dry-run), P2 test quyền trên build mới ĐẠT (đỏ khi gỡ guard, xanh khi khôi phục, assert 303 + `x-action-redirect`), P3 đã ghi đủ trạng thái xoay khóa + live vòng 2 Ngày 54; P1.3 CHƯA KIỂM (chờ Henry mở CSV), P2 LIVE CHƯA KIỂM (chờ Henry đồng ý store + đặt token); A vẫn CHƯA KIỂM (vòng 21, đã hoãn theo quyết định Henry 10:22 05/12); battery 2 lần EXIT=0 (1 lần chạy lại sau lỗi cổng, 1 lần chạy lại sau VM thay), số test không giảm; tag theo §0 do Pi Em quyết định ở §10.
 
-## §10. Kiểm độc lập của Pi Em — Pi Em điền sau khi kiểm
+## §10. Kiểm độc lập của Pi Em (01:03–01:20 giờ VN, 06/12/2026)
 
-- (Placeholder — Pi Em điền sau khi kiểm độc lập.)
+- VM lúc kiểm: boot ~00:37 giờ VN sau lần thay máy (uptime 27 phút lúc 01:03), Postgres online; team đã rebuild PASS trước đó (`pi-rebuild-vm55b.log`). Branch làm việc `day55-work`, HEAD `1b47436`; local main vẫn `2f076ec`.
+
+### §10.1. Diff đọc trực tiếp — khớp báo cáo
+
+- `git diff 2f076ec..1b47436 --stat`: **7 file, +788/−39** — khớp §8 nếu tính cả báo cáo (số "6 file, +696/−39" ở §8 là diff không tính file báo cáo; báo cáo +92 dòng). `package.json` chỉ thêm `blob-cleanup.test.ts` vào script `test`. Không có diff ở `backup/`, auth (totp), `prisma/`, cron, migrations. `git diff 2f076ec..1b47436 -- src/app/actions/admin.ts` = **0 dòng — SẠCH** (bản gỡ tạm `requireAdmin` đã khôi phục, không commit). `.github/workflows/` vẫn untracked, không chạm.
+
+### §10.2. Code đọc trực tiếp — đúng đặc tả
+
+- `scripts/verify.sh`: `build` chạy TRƯỚC `test-db` (dòng 131–132) + comment giải thích lý do (Ngày 55 P2).
+- `src/lib/admin/blob-cleanup.ts` (mới): `expandImageUrls` suy cặp `-d`/`-t` qua `thumbUrl()`/`displayUrl()`; `listAllBlobs` đi hết phân trang; `assertBlobStoreEmpty`; `deleteBlobUrls` best-effort (mở rộng cặp trước khi xóa).
+- `src/lib/admin/blob-v1.db.test.ts`: `before()` gọi `assertBlobStoreEmpty` đầu tiên; `after()` xóa URL đã track rồi quét lại cả `uploads/` lẫn `e2e-d53/`; V1.9 bắt buộc cả hai tiền tố còn 0 file; V1.2–V1.5 đi qua import wizard (`runImportCsv`) + snapshot `uploads/` trước/sau.
+- `src/lib/admin/bulk-toggle-auth.db.test.ts`: khối HTTP bỏ qua khi chưa build được thay bằng test FAIL rõ ràng (`HAS_BUILD` + test "khối HTTP cần build mới — FAIL nếu chưa có .next/standalone/server.js"); assert không cookie = **303 + `x-action-redirect` startsWith `/login`**, kèm comment ghi rõ lệch so với đặc tả (xem §10.3).
+
+### §10.3. Log đỏ/xanh đọc trực tiếp — red-first có thật
+
+- Dọn dẹp: đỏ `blob-cleanup-red-01.log` (tests 9, pass 5, fail 4, EXIT=1 — đúng lỗi gốc: thiếu `-t`, còn `uploads/abcdef123456-t.webp`); xanh `blob-cleanup-green-01.log` + `blob-cleanup-green-02.log` (9/9, EXIT=0 cả hai lần).
+- Thiếu build: `p2-auth-test-nobuild-01.log` (tests 1, fail 1 — test FAIL rõ ràng, khối HTTP skip).
+- Chứng minh gỡ guard: đỏ `p2-auth-test-red-noguard-01.log` (fail duy nhất `replay không cookie phải 303 về /login, nhận 200` — 200 !== 303; chứng minh test bắt được lỗi quyền); xanh sau khôi phục `p2-auth-test-green-restored-01.log` (4/4).
+- Lệch assert 303 đã đo thật: `p2-probe-replay-01.log` — replay không cookie trả status **303**, header **`x-action-redirect: /login;push`**, KHÔNG có header `Location`. Assert cuối dùng 303 + `x-action-redirect` là đúng cơ chế thật của Next.js server action; giữ nguyên chữ `Location` thì test đỏ vĩnh viễn.
+- V1.1 dry-run: `blob-v11page-dryrun-01.log` EXIT=0 (trang 404 khi SP chưa duyệt → 200 + `<img>` thật sau duyệt). Wizard dry-run: `blob-wizard-dryrun-02.log` EXIT=0 (V1.2 created=5 errors=5, uploads/ không đổi; V1.3 1/1; V1.4 1/1; V1.5 2/2; V1.6-mix 2/1). V1 skip: `blob-v1-skip-01.log` 1/1 SKIP, EXIT=0.
+- Lưu ý: dry-run wizard lần 01 từng EXIT=1 (V1.6-mix thiếu `-t` mới vì bản `-t` cùng tên đã tồn tại sẵn trên đĩa từ 30/11) — lần 02 xanh; team đã ghi rõ trong báo cáo.
+
+### §10.4. P1.3/P2/A CHƯA KIỂM — xác nhận độc lập
+
+- `.env` local: `grep -c BLOB` = **0** — không có token Blob nào. Nhánh LIVE V1 (V1.1–V1.9 trên Blob thật) chưa chạy; mọi "ĐẠT" của harness là mock + dry-run.
+- File mồ côi trên đĩa local từ 30/11 06:24 vẫn tồn tại (đã kiểm trực tiếp): `public/uploads/814212b382b8-t.webp` (84 bytes), `04fd04b816ec-t.webp` (328 bytes), `a044e4486414-t.webp` (94 bytes) — không SP nào tham chiếu, không phải do team tạo; team không đụng tới, đúng phạm vi đặc tả.
+- P1.3 chờ Henry mở CSV; P2 chờ Henry đồng ý store riêng + tự đặt token (chỉ chạy sau khi 2 mục P1 Ngày 55 xong — điều kiện team đã đủ).
+
+### §10.5. Battery độc lập của Pi Em — EXIT=0
+
+- Log `~/workspace/day55-pi-shots/pi-verify-full55-main.log` + `run-2026-12-06_01-04-11/`, **01:04:11→01:19:16 giờ VN, EXIT=0**: typecheck PASS, lint PASS, unit **775/775**, og-image **18/18**, build PASS (76s, chạy TRƯỚC test-db theo thứ tự mới), test-db **315/315**, test-security **251/251**, e2e **164/164** (31+16+50+13+54), đếm 418/Hydration = **0**, baseline 21/3/4, **0 dòng `✖ failing tests:`**.
+- test:head: server 3443 khởi bằng `start-standalone.sh` (PID 25853, home 200), **6 PASS + 2 SKIP, exit 0** (log `pi-test-head55.log`).
+
+### §10.6. A kiểm lại (live, 01:04 giờ VN)
+
+- Cron không secret **401**; `/api/health/backup` `{"ok":true}` **200**; home **200**; `/api/health` commit `2f076ec`. A vẫn **CHƯA KIỂM** (vòng 21).
+
+### §10.7. Kết luận tag: v1.0-rc17
+
+- Đủ điều kiện tag **v1.0-rc17**: có đổi code sản xuất, mọi cổng xanh, số test không giảm (unit 775 ≥ 766, test-db 315, e2e 164, og-image 18, test:head 6+2). V1 LIVE chưa kiểm không chặn tag (theo đặc tả).
+
+### §10.8. Đẩy + live sau đẩy
+
+- (Pi Em điền sau khi đẩy — ghi lần kiểm live ở CẢ commit trước đẩy VÀ commit sau đẩy vòng 2, theo yêu cầu verdict Ngày 53 điểm 5.)
