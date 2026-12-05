@@ -94,13 +94,48 @@
 - Báo cáo này: 106 dòng, sha256 `fb3284c229077510515cc60216ecaee117da01f7978edda1e3d7eeca21424c76` (tại commit `4ff5b03`; commit §8-fix này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: P1.1 ĐẠT, P1.2 ĐẠT, P1.4 ĐẠT, P1.3 CHƯA KIỂM (chờ Henry mở CSV), P2 CHƯA KIỂM (chờ Henry đồng ý store riêng + đặt token); A vẫn CHƯA KIỂM (vòng 20, đã hoãn theo quyết định Henry 10:22 05/12); battery 2 lần EXIT=0, số test tăng; đề xuất tag **v1.0-rc16**, Pi Em quyết định sau kiểm độc lập.
 
-## §10. Kiểm độc lập của Pi Em (Pi Em điền sau khi kiểm)
+## §10. Kiểm độc lập của Pi Em (23:27–23:47 giờ VN, 05/12/2026)
 
-- §10.1. Diff đọc trực tiếp — khớp báo cáo (Pi Em điền).
-- §10.2. Code đọc trực tiếp — đúng đặc tả (Pi Em điền).
-- §10.3. Log đỏ/xanh đọc trực tiếp — red-first có thật (Pi Em điền).
-- §10.4. P1.3/P2 CHƯA KIỂM — xác nhận độc lập (Pi Em điền).
-- §10.5. Battery độc lập của Pi Em — EXIT=? (Pi Em điền).
-- §10.6. A kiểm lại (live) (Pi Em điền).
-- §10.7. Kết luận tag: v1.0-rc16 (Pi Em điền).
-- §10.8. Đẩy + live sau đẩy (Pi Em điền — theo yêu cầu verdict Ngày 53 điểm 5: ghi lần kiểm live ở CẢ commit trước đẩy VÀ commit sau đẩy vòng 2, không chỉ một lần).
+- VM lúc kiểm: boot ~22:34 giờ VN (uptime 53 phút lúc 23:27), Postgres online; team đã rebuild PASS trước đó (`pi-rebuild-vm54c-team.log`). Branch làm việc `day54-work`, HEAD `aecf364`; local main vẫn `2984e01`.
+
+### §10.1. Diff đọc trực tiếp — khớp báo cáo
+
+- `git diff 2984e01..aecf364 --stat`: **8 file, +1043/−24** — khớp §8. `package.json` chỉ thêm `bulk-toggle-auth.db.test.ts` vào script `test:db`. Không có diff ở `backup/`, auth (totp), `prisma/`, cron, migrations. `blob-v1.db.test.ts` mới nhưng KHÔNG wiring vào `npm test`/`test:db` (cố ý theo báo cáo — tránh ghi thật lên Blob khi có token). `.github/workflows/` vẫn untracked, không chạm.
+
+### §10.2. Code đọc trực tiếp — đúng đặc tả
+
+- `export.ts`: SELECT thêm `o."deliverySurcharge"`; khi map hàng xuất `shippingFee = r.shippingFee + r.deliverySurcharge`; `ExportOrderRow` không thêm trường; vẫn 11 cột.
+- `print/page.tsx`: tiêu đề (tên shop + "Phiếu giao hàng" + mã đơn + ngày đặt) vào `<thead class="print:table-header-group">` → Chrome lặp ở mọi trang in; thu gọn CHỈ khi in (`print:`); `@page` giữ `105mm 148mm`; màn hình không đổi.
+- `bulk-toggle-auth.db.test.ts`: đọc mã action từ chunk JS trên đĩa (`.next/static`); replay đúng dạng trình duyệt (multipart `_1_productIds` / `_1_isActive` / `0`=prevState, header `Next-Action`); guard chỉ chạy khi `DATABASE_URL` trỏ localhost; khối HTTP bỏ qua khi chưa build.
+- `blob-v1.db.test.ts`: token chỉ từ `BLOB_READ_WRITE_TOKEN` env; nhánh SKIP không import module DB/import; không in/ghi token (log chỉ số lượng URL + host theo báo cáo).
+- Test bổ sung: CSV phụ phí assert ở cả 2 tầng (hàng `ExportOrderRow` + dòng CSV tách cột, 11 cột); SĐT công thức (`=`, `-`, `@`, tab, CR) bị vô hiệu, SĐT `0...` chỉ một dấu `'`.
+
+### §10.3. Log đỏ/xanh đọc trực tiếp — red-first có thật
+
+- Auth: đỏ `pi-red-auth54.log` (tests 4, pass 0, có `✖ failing tests:` — test lấy mã action bị cancelled do hook fail chunk 404); xanh `pi-green-auth54.log` 4/4; fix `pi-green-auth54-fix.log` 4/4 sau khi đổi sang đọc chunk từ đĩa.
+- CSV: đỏ `pi-red-csv54.log` — `AssertionError: 826000 !== 831000` (lệch đúng 5000 = phụ phí); xanh `pi-green-csv54.log` 17/17.
+- Phiếu: đỏ `pi-red-slip54.log` (đơn ngắn 2 trang; đơn dài trang 2 không mã đơn); xanh `pi-green-slip54.log` (đơn ngắn 1 trang; đơn dài 2 trang, mã đơn cả 2 trang; khổ 298.08×420 pts); đủ 4 PDF đỏ/xanh.
+- SĐT: `pi-green-phone54.log` 21/21 pass. V1 harness: `pi-v1-harness54.log` 1/1 SKIP, exit 0.
+
+### §10.4. P1.3/P2 CHƯA KIỂM — xác nhận độc lập
+
+- `.env` local: `grep -c BLOB` = **0** — không có token Blob nào. Không token Production nào được dùng.
+- File mẫu `pi-phone-sample54.csv` (676 bytes, BOM `EF BB BF`) + hướng dẫn `pi-phone-check54.md` + runbook `pi-v1-runbook54.md` đều tồn tại trong `~/workspace/day54-shots/`.
+- P1.3 chờ Henry mở CSV bằng đúng phần mềm shop dùng; P2 chờ Henry đồng ý store Blob riêng + tự đặt token vào `.env` local.
+
+### §10.5. Battery độc lập của Pi Em — EXIT=0
+
+- Log `~/workspace/day54-pi-shots/pi-verify-full54-main.log` + `run-2026-12-05_23-28-06/`, **23:28:06→23:45:19 giờ VN, EXIT=0**: typecheck PASS, lint PASS, unit **766/766**, og-image **18/18**, test-db **315/315**, build PASS, test-security **251/251**, e2e **164/164** (31+16+50+13+54), đếm 418/Hydration = **0**, baseline 21/3/4, **0 dòng `✖ failing tests:`**.
+- test:head lần 1 **FAIL** (8 mục fetch failed, exit 1, log `pi-test-head54.log`) — **LỖI CỦA PI EM**: chạy khi chưa có server 3443 đang chạy. Khởi server bằng `start-standalone.sh` (PID 40013, home 200), chạy lại: **6 PASS + 2 SKIP, exit 0** (log `pi-test-head54-retry.log`).
+
+### §10.6. A kiểm lại (live, 23:28 giờ VN)
+
+- Cron không secret **401**; `/api/health/backup` `{"ok":true}` **200**; home **200**; `/api/health` commit `2984e01`. A vẫn **CHƯA KIỂM** (vòng 20).
+
+### §10.7. Kết luận tag: v1.0-rc16
+
+- Đủ điều kiện tag **v1.0-rc16**: có đổi code sản xuất, mọi cổng xanh, số test không giảm (unit 766 ≥ 765, test-db 315 ≥ 310, e2e 164, og-image 18, test:head 6+2). V1 chưa kiểm không chặn tag (theo đặc tả).
+
+### §10.8. Đẩy + live sau đẩy
+
+- (Pi Em điền sau khi đẩy — ghi lần kiểm live ở CẢ commit trước đẩy VÀ commit sau đẩy vòng 2, theo yêu cầu verdict Ngày 53 điểm 5.)
