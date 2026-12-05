@@ -15,8 +15,8 @@
 // Next-Action + các trường _1_productIds / _1_isActive / 0=prevState).
 // Chạy: npx tsx --test --test-concurrency=1 src/lib/admin/bulk-toggle-auth.db.test.ts
 // Khối HTTP chạy trên server standalone (cần `npm run build` trước;
-// nếu chưa build thì khối HTTP tự bỏ qua — mẫu theo
-// bulk-hide.db.test.ts). Chỉ chạy khi DATABASE_URL trỏ localhost.
+// Ngày 55 P2: nếu chưa build thì FAIL rõ ràng thay vì tự bỏ qua).
+// Chỉ chạy khi DATABASE_URL trỏ localhost.
 
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -113,12 +113,21 @@ async function readIsActive(id: number): Promise<boolean | null> {
 }
 
 // --- Route HTTP trên server standalone (cần build trước) ---
+// Ngày 55 P2: thiếu build thì FAIL rõ ràng thay vì bỏ qua khối HTTP
+// (verify.sh chạy build TRƯỚC test-db nên build luôn mới; nếu ai đó
+// chạy test này trực tiếp mà chưa build thì test báo lỗi, không xanh
+// giả).
 const HAS_BUILD = existsSync(".next/standalone/server.js");
 const describeHttp = HAS_BUILD ? describe : describe.skip;
 if (!HAS_BUILD) {
   console.warn(
     "[bulk-toggle-auth.db.test] Bỏ qua khối HTTP: chưa có .next/standalone/server.js — chạy `npm run build` trước để kiểm route.",
   );
+  it("khối HTTP cần build mới — FAIL nếu chưa có .next/standalone/server.js", () => {
+    assert.fail(
+      "chưa có build — chạy `npm run build` trước (khối HTTP kiểm bản build mới, không bỏ qua).",
+    );
+  });
 }
 
 async function pickFreePort(): Promise<number> {
@@ -274,7 +283,12 @@ describeHttp(
     async function replay(
       productId: number,
       withCookie: boolean,
-    ): Promise<{ status: number; text: string }> {
+    ): Promise<{
+      status: number;
+      text: string;
+      location: string | null;
+      actionRedirect: string | null;
+    }> {
       const headers: Record<string, string> = {
         "Next-Action": actionId,
         Accept: "text/x-component",
@@ -286,7 +300,12 @@ describeHttp(
         body: actionBody(productId, false),
         redirect: "manual",
       });
-      return { status: res.status, text: await res.text() };
+      return {
+        status: res.status,
+        text: await res.text(),
+        location: res.headers.get("location"),
+        actionRedirect: res.headers.get("x-action-redirect"),
+      };
     }
 
     it("lấy được mã action thật của bulkToggleProductsAction từ build đang chạy", async () => {
@@ -295,10 +314,25 @@ describeHttp(
 
     it("replay request server action KHÔNG cookie → DB giữ nguyên", async () => {
       assert.equal(await readIsActive(productNoCookie), true);
-      const { status, text } = await replay(productNoCookie, false);
+      const { status, text, actionRedirect } = await replay(
+        productNoCookie,
+        false,
+      );
+      // Ngày 55 P2: assert đúng 303 về /login (requireAdmin redirect),
+      // không chỉ "khác 200". LƯU Ý (đo thật, xem
+      // ~/workspace/day55-shots/p2-probe-replay-01.log): redirect của
+      // server action KHÔNG đặt header Location — Next.js trả 303 kèm
+      // header x-action-redirect "/login;push" (trình duyệt đi theo
+      // header này) + payload RSC của trang /login. Assert đúng cơ chế
+      // thật đó thay vì Location (không bao giờ có).
+      assert.equal(
+        status,
+        303,
+        `replay không cookie phải 303 về /login, nhận ${status}`,
+      );
       assert.ok(
-        status !== 200,
-        `replay không cookie không được thành công, nhận ${status}`,
+        (actionRedirect ?? "").startsWith("/login"),
+        `replay không cookie phải redirect về /login (x-action-redirect), nhận: ${actionRedirect ?? "(không có)"}`,
       );
       assert.ok(
         !text.includes('"updated":1'),

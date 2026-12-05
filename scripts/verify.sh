@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # Cổng kiểm tra toàn bộ trước khi đẩy (Ngày 24 A6):
 #   npm run verify
-# Chạy tuần tự: typecheck → lint → unit → og-image → test:db → build →
+# Chạy tuần tự: typecheck → lint → unit → og-image → build → test:db →
 # test:security (kèm migrate diff). Bước nào rớt thì dừng ngay và
 # thoát khác 0; mỗi bước in PASS/FAIL + thời gian.
+#
+# Ngày 55 P2: build chạy TRƯỚC test-db để khối HTTP của test quyền
+# (bulk-toggle-auth.db.test.ts) kiểm đúng bản build mới — trước đây
+# test-db chạy trước build nên khối HTTP kiểm build cũ còn lại, và
+# tự bỏ qua nếu chưa có build (battery lần đầu sau khi gỡ requireAdmin
+# vẫn có thể xanh).
 #
 # Lưu ý (bài học Ngày 23/24):
 # - Build khi server standalone đang chạy sẽ xóa
@@ -122,8 +128,8 @@ run_step "unit" npm test
 run_step "og-image" bash scripts/go-live-check-og-image.test.sh
 
 stop_server_on_port
-run_step "test-db" npm run test:db
 run_step "build" npm run build
+run_step "test-db" npm run test:db
 run_step "test-security" npm run test:security
 
 echo "== verify: TÓM TẮT =="
