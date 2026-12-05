@@ -31,8 +31,10 @@ không bật sớm hơn.
   Token Telegram (`TELEGRAM_BOT_TOKEN`) + chat id Telegram chỉ
   cần khi dùng Telegram — Henry đã quyết không dùng Telegram
   (27/11), nên không bắt buộc.
-  - `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY`: để cron sao lưu hằng
-    ngày chạy được (Phần F — xem `docs/phan-f-checklist.md`).
+  - `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` + `AUTH_ENCRYPTION_KEY`:
+    để cron sao lưu hằng ngày chạy được (Phần F — xem
+    `docs/phan-f-checklist.md`). Cả ba biến đều bắt buộc: thiếu/sai
+    khóa AUTH thì lần sao lưu lỗi `backup-failed`, không ra 503.
   - `AUTH_ENCRYPTION_KEY`: **cần cho cả sao lưu lẫn 2FA** — hàm
     `getBackupKey()` bắt buộc có khóa AUTH hợp lệ và khác khóa sao lưu,
     nếu không sao lưu không chạy được (thiếu/sai khóa AUTH → lần sao lưu

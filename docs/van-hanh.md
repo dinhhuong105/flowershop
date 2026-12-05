@@ -363,19 +363,19 @@ Lưu ý:
   lưu tự động thành công gần nhất VÀ lần thử gần nhất (kể cả
   bỏ qua/lỗi, Ngày 28 B2); trang **Sẵn sàng chạy thật**
   cảnh báo khi lần đó đã quá 36 giờ.
-- **Sao lưu live CHƯA kiểm (30/11, đính chính Ngày 51):**
-  `CRON_SECRET`, `BACKUP_ENCRYPTION_KEY` và `AUTH_ENCRYPTION_KEY`
-  chưa được đặt trên Vercel nên cron live kỳ vọng trả 503 và chưa có
-  bản sao lưu tự động nào trên live. **Chỉ nêu hai biến đầu là thiếu
-  sót (Ngày 51):** sao lưu không chạy được nếu thiếu
-  `AUTH_ENCRYPTION_KEY` (hàm `getBackupKey()` bắt buộc có khóa AUTH
-  hợp lệ và khác khóa sao lưu — thiếu/sai khóa AUTH thì lần sao lưu
-  lỗi `backup-failed`, không ra 503). Đặt cả ba biến này (Henry làm,
-  xem mục "Cần Henry" trong đặc tả Ngày 27 và `docs/phan-f-checklist.md`)
-  rồi kiểm một lần chạy thật. (Tình hình 05/12: `CRON_SECRET` +
-  `BACKUP_ENCRYPTION_KEY` đã đặt ngày 04/12, cron trả 401 đúng, nhưng
-  vẫn chưa có bản sao lưu nào vì thiếu khóa AUTH — Henry đang xoay lại
-  cả ba khóa.)
+- **Sao lưu live — bản đầu tiên đã có (05/12/2026, đính chính Ngày 52):**
+  cả ba biến `CRON_SECRET`, `BACKUP_ENCRYPTION_KEY` và
+  `AUTH_ENCRYPTION_KEY` đã đặt Production trên Vercel (Henry làm sáng
+  05/12; lưu ý Ngày 51: chỉ nêu hai biến đầu là thiếu sót — sao lưu
+  không chạy được nếu thiếu `AUTH_ENCRYPTION_KEY`, vì hàm
+  `getBackupKey()` bắt buộc có khóa AUTH hợp lệ và khác khóa sao lưu;
+  thiếu/sai khóa AUTH thì lần sao lưu lỗi `backup-failed`, không ra
+  503). Redeploy xong Ready lúc 08:22:43 05/12; chạy tay kích hoạt lúc
+  08:24:08 05/12 → **200, `backup.status` là `"ok"`** (bản 8.979 byte,
+  tạo ~08:24:14 giờ VN), `/api/health/backup` → `{"ok":true}`. Cron
+  không kèm secret trả **401** là đúng. Diễn tập khôi phục từ bản này
+  (mục A) vẫn CHƯA KIỂM — đang chờ Henry tải bản + đọc ba số live
+  (xem `docs/phan-f-checklist.md` Bước 5).
 
 **Sửa câu sai cũ:** tài liệu trước đây ghi "sao lưu tự động 2h
 sáng + giữ 7 ngày" — **câu "giữ 7 ngày" là SAI**. Gói **Neon

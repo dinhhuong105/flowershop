@@ -122,9 +122,15 @@ hóa AES-256-GCM lên Blob, giữ 14 bản mới nhất + 8 bản tuần (tối 
 22 bản); nhánh Neon snapshot
 `snapshot-2026-11-26` (Henry tạo 26/11) chỉ còn là điểm khôi phục
 thủ công cũ, phương án dự phòng — gói Neon Free chỉ giữ lịch sử
-6 giờ, không có sao lưu tự động 7 ngày. Sao lưu live CHƯA kiểm
-(30/11): `CRON_SECRET` và `BACKUP_ENCRYPTION_KEY` chưa đặt trên
-Vercel nên cron live kỳ vọng trả 503. Ảnh Blob không nằm trong tệp
+6 giờ, không có sao lưu tự động 7 ngày. Sao lưu live — bản đầu tiên
+đã có (05/12): cả ba biến `CRON_SECRET`, `BACKUP_ENCRYPTION_KEY` và
+`AUTH_ENCRYPTION_KEY` đã đặt Production trên Vercel; chạy tay kích
+hoạt lúc 08:24:08 05/12 → 200, `backup.status` là `"ok"`,
+`/api/health/backup` → `{"ok":true}`. Cron không kèm secret trả 401
+là đúng (chứng tỏ secret đã đặt); 503 chỉ xảy ra khi thiếu biến
+(`missing-secret-env` / `missing-backup-key` /
+`missing-blob-token`) — thiếu/sai khóa AUTH thì lần sao lưu lỗi
+`backup-failed` (500), không ra 503. Ảnh Blob không nằm trong tệp
 sao lưu — tải riêng bằng `npm run backup:images`. Chi tiết đầy đủ
 (quy trình khôi phục từng bước, nơi cất khóa, xóa hàng migration
 chèn sẵn trước khi khôi phục) xem `docs/van-hanh.md` mục 5.

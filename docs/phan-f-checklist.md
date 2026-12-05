@@ -44,6 +44,14 @@
 - Thêm `AUTH_ENCRYPTION_KEY` = khóa AUTH ở Bước 1, chọn môi trường
   **Production** (khác khóa sao lưu — sao lưu không chạy nếu thiếu
   biến này hoặc nếu nó trùng khóa sao lưu).
+- **Lưu ý 2FA (verdict Ngày 51):** khóa AUTH còn mã hóa bí mật 2FA.
+  Nếu biến này **chưa từng có** trên Production thì cứ thêm mới. Nếu
+  biến **đã có sẵn và 2FA đang bật** thì **đừng ghi đè ngay** — thay
+  khóa làm mã 6 số hết dùng được (chỉ còn mã khôi phục hoặc cờ thoát
+  hiểm): tắt 2FA trước, thay khóa, redeploy, rồi bật lại 2FA. Nếu biến
+  đã có sẵn và hợp lệ mà sao lưu vẫn lỗi thì nguyên nhân không phải
+  thiếu khóa AUTH — xem "lần thử gần nhất" ở `/admin/settings/backup`
+  và kết quả `curl -i`.
 - Kiểm: ba biến đều có scope Production (không chỉ Preview/Development).
 
 ## Bước 3 — Redeploy
@@ -100,7 +108,7 @@ curl -i -H "Authorization: Bearer $CRON_SECRET" https://flowershop-steel.vercel.
 |---|---|
 | **200**, `backup.status` là `"ok"` | **Đạt.** Kiểm tiếp `/api/health/backup` — phải trả `{"ok":true}`. |
 | **500**, `backup-failed` | Sao lưu lỗi. Xem log Vercel, dòng `[cron:daily] Sao lưu lỗi:` — kiểm khóa (`BACKUP_ENCRYPTION_KEY` / `AUTH_ENCRYPTION_KEY` có đúng, khác nhau, đủ 32 byte base64 không — thiếu/sai khóa AUTH cũng ra lỗi này, không ra 503) và Blob store (`BLOB_READ_WRITE_TOKEN` có đúng không). |
-| **503**, `missing-backup-key` hoặc `missing-blob-token` | Thiếu biến tương ứng trên Production (`BACKUP_ENCRYPTION_KEY` / `AUTH_ENCRYPTION_KEY` / `BLOB_READ_WRITE_TOKEN`) — kiểm lại Bước 2 rồi redeploy. |
+| **503**, `missing-backup-key` hoặc `missing-blob-token` | Thiếu biến tương ứng trên Production (`BACKUP_ENCRYPTION_KEY` / `BLOB_READ_WRITE_TOKEN`) — kiểm lại Bước 2 rồi redeploy. (Thiếu/sai `AUTH_ENCRYPTION_KEY` không ra 503 — nó làm lần sao lưu lỗi giữa chừng, xem dòng 500 trên.) |
 | **401** | Secret gõ vào không khớp với `CRON_SECRET` trên server, hoặc chưa redeploy sau khi đặt biến. |
 
 Kết quả cần thấy là `200` với `backup.status` là `"ok"`, sau đó
