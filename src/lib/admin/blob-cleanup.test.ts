@@ -1,6 +1,7 @@
 // Test mock cho helper dọn dẹp Blob Ngày 55 P1 — KHÔNG cần token
 // thật, KHÔNG chạm Blob Production hay DB: store Blob giả trong bộ
-// nhớ, chạy bằng `npm test`.
+// nhớ (dùng chung MockBlobStore ở blob-mock-store.ts — cùng bản
+// harness dry-run Ngày 56 P3 dùng), chạy bằng `npm test`.
 //
 // RED-FIRST (Ngày 55): hai test đầu ("mở rộng ... thành cả cặp"
 // và "xóa theo URL trong product.images ... còn 0 file") ĐƯỢC VIẾT
@@ -21,52 +22,8 @@ import {
   listAllBlobs,
   listAllPathnames,
   snapshotBlobPathnames,
-  type BlobStoreClient,
 } from "./blob-cleanup";
-
-/** Store Blob giả trong bộ nhớ, list() phân trang theo cursor. */
-class MockBlobStore implements BlobStoreClient {
-  private files = new Map<string, string>();
-  private failDelUrls = new Set<string>();
-  constructor(private pageSize = 100) {}
-
-  put(pathname: string): string {
-    const url = `https://mock-store.blob.vercel-storage.com/${pathname}`;
-    this.files.set(pathname, url);
-    return url;
-  }
-
-  failDel(url: string): void {
-    this.failDelUrls.add(url);
-  }
-
-  pathnames(): string[] {
-    return [...this.files.keys()].sort();
-  }
-
-  async list(opts: {
-    prefix?: string;
-    cursor?: string;
-    limit?: number;
-  }): Promise<{ blobs: Array<{ pathname: string; url: string }>; cursor?: string }> {
-    const all = this.pathnames().filter((p) => !opts.prefix || p.startsWith(opts.prefix));
-    const start = opts.cursor ? Number(opts.cursor) : 0;
-    const size = opts.limit ?? this.pageSize;
-    const page = all.slice(start, start + size);
-    const next = start + size < all.length ? String(start + size) : undefined;
-    return {
-      blobs: page.map((p) => ({ pathname: p, url: this.files.get(p) ?? "" })),
-      cursor: next,
-    };
-  }
-
-  async del(url: string): Promise<void> {
-    if (this.failDelUrls.has(url)) throw new Error("del lỗi giả");
-    for (const [p, u] of this.files) {
-      if (u === url) this.files.delete(p);
-    }
-  }
-}
+import { MockBlobStore } from "./blob-mock-store";
 
 const DISPLAY = "https://mock-store.blob.vercel-storage.com/uploads/abcdef123456-d.webp";
 const THUMB = "https://mock-store.blob.vercel-storage.com/uploads/abcdef123456-t.webp";

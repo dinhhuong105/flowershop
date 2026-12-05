@@ -27,10 +27,30 @@
 //   bảo store trống lúc bắt đầu. Test cuối (V1.9) bắt buộc cả hai
 //   tiền tố còn 0 file. Logic theo dõi/xóa/guard được kiểm bằng
 //   test mock (src/lib/admin/blob-cleanup.test.ts, không cần token).
-// - CHẶN CHẠY NHẦM STORE (Ngày 55 P1): before() liệt kê toàn
-//   store (đi hết phân trang) và FAIL rõ ràng, không ghi gì, nếu
-//   store đã có bất kỳ file nào — chặn cả trường hợp đặt nhầm
-//   token Production đang có dữ liệu.
+// - CHẶN CHẠY NHẦM STORE (Ngày 55 P1, sửa Ngày 56 P1): before()
+//   liệt kê toàn store (đi hết phân trang) và FAIL rõ ràng, không
+//   ghi gì, nếu store đã có bất kỳ file nào — chặn cả trường hợp
+//   đặt nhầm token Production đang có dữ liệu. Cờ guardPassed bật
+//   ngay sau assertBlobStoreEmpty; after() KHÔNG gọi del lần nào
+//   khi cờ chưa bật (kể cả khi before() ném — node:test vẫn chạy
+//   after()). Vòng đời guard + dọn dẹp nằm ở module
+//   blob-v1-lifecycle.ts để test được bằng store giả trong
+//   `npm test` (blob-v1-lifecycle.test.ts).
+// - V1.1 (Ngày 55 P2, siết Ngày 56 P2): mở trang sản phẩm THẬT trên
+//   server standalone và thấy ảnh hiển thị (không chỉ GET URL
+//   Blob). Assert URL bản -d nằm trong src của thẻ <img> qua
+//   helper blob-v1-html.ts (parse HTML) — URL chỉ trong <meta> hay
+//   JSON-LD thì FAIL.
+// - DRY-RUN VỚI STORE GIẢ (Ngày 56 P3): chạy
+//   `npm run test:blob-v1:mock` (BLOB_V1_MOCK_STORE=1) để chạy
+//   đúng nhánh LIVE này với store Blob trong bộ nhớ thay vì Blob
+//   thật — không cần token, không chạm mạng Blob. Mọi lần ghi Blob
+//   (guard/list/del, probe e2e-d53/, pipeline upload qua import
+//   wizard) đều qua client mock được truyền vào; riêng bước GET
+//   công khai URL Blob ở V1.1 thì tra trực tiếp store giả (mock
+//   không chứng minh phục vụ CDN công khai). Vẫn cần DB test
+//   localhost + build standalone như chạy LIVE.
+// - Chạy LIVE: npx tsx --test src/lib/admin/blob-v1.db.test.ts
 // - V1.1 (Ngày 55 P2): mở trang sản phẩm THẬT trên server
 //   standalone và thấy ảnh hiển thị (không chỉ GET URL Blob).
 //   Cần build trước (.next/standalone/server.js); thiếu build thì
@@ -60,9 +80,14 @@ import { spawn, type ChildProcess } from "node:child_process";
 import sharp from "sharp";
 import { del as blobDel, head as blobHead, list as blobList, put as blobPut } from "@vercel/blob";
 import { SafeFetchError, safeFetch } from "@/lib/safe-fetch";
+import type { BlobClient } from "@/lib/storage";
+import { assertImageShownInImgTag } from "./blob-v1-html";
+import { createBlobV1Lifecycle } from "./blob-v1-lifecycle";
 import {
-  assertBlobStoreEmpty,
-  deleteBlobUrls,
+  MockBlobStore,
+  mockStorageBlobClient,
+} from "./blob-mock-store";
+import {
   expandImageUrls,
   listAllBlobs,
   snapshotBlobPathnames,
@@ -71,8 +96,11 @@ import {
 
 // Token chỉ đọc MỘT LẦN từ môi trường; không in, không ghi file.
 // Chuỗi rỗng / chỉ khoảng trắng = chưa có token → SKIP.
+// Chế độ dry-run (Ngày 56 P3): BLOB_V1_MOCK_STORE=1 chạy nhánh
+// LIVE với store giả trong bộ nhớ, không cần token thật.
 const TOKEN = (process.env.BLOB_READ_WRITE_TOKEN ?? "").trim();
 const HAS_TOKEN = TOKEN !== "";
+const USE_MOCK_STORE = process.env.BLOB_V1_MOCK_STORE === "1";
 
 /** Tiền tố file thử trực tiếp trên Blob (đặc tả Ngày 53 V1). */
 const E2E_PREFIX = "e2e-d53/";
@@ -88,7 +116,7 @@ function blobHostOf(url: string): string {
   }
 }
 
-if (!HAS_TOKEN) {
+if (!HAS_TOKEN && !USE_MOCK_STORE) {
   // Nhánh SKIP — không import module DB/import (tránh yêu cầu
   // DATABASE_URL), không mở server, không ghi Blob. Exit 0.
   describe("V1 Blob e2e (Ngày 53/54) — SKIP", () => {
@@ -96,18 +124,25 @@ if (!HAS_TOKEN) {
       console.log(
         "[blob-v1] SKIP: chưa có BLOB_READ_WRITE_TOKEN trong môi trường " +
           "(.env local có 0 dòng BLOB). V1 GIỮ NGUYÊN CHƯA KIỂM — chờ Henry " +
-          "đồng ý dùng store riêng + tự đặt token vào .env local.",
+          "đồng ý dùng store riêng + tự đặt token vào .env local. " +
+          "Muốn chạy thử không cần token: npm run test:blob-v1:mock.",
       );
     });
   });
 } else {
-  // Nhánh LIVE — chỉ đăng ký khi đã có token. DB test + import
-  // wizard được import động trong before() (không import ở đầu
-  // file để nhánh SKIP không phụ thuộc DB).
-  describe("V1 Blob e2e (Ngày 53/54) — LIVE trên store thử", () => {
+  // Nhánh LIVE — chỉ đăng ký khi đã có token (hoặc chạy dry-run
+  // với store giả, Ngày 56 P3). DB test + import wizard được import
+  // động trong before() (không import ở đầu file để nhánh SKIP
+  // không phụ thuộc DB).
+  describe(`V1 Blob e2e (Ngày 53/54) — LIVE trên store ${USE_MOCK_STORE ? "GIẢ (dry-run, không cần token)" : "thử"}`, () => {
     let imp: typeof import("./import-batches");
+    // db/server có thể chưa khởi tạo nếu before() ném sớm —
+    // after() phải chịu được (xem lifecycle hook + `if (db)` ở
+    // after()). Kiểu definite-assignment giữ nguyên để các ca
+    // it() không phải thêm `!` khắp nơi: node:test không chạy
+    // it() nào khi before() lỗi, nên trong it() db luôn có.
     let db: typeof import("@/lib/db").db;
-    let server: http.Server;
+    let server: http.Server | undefined;
     let port = 0;
     let catId = 0;
     let runId = "";
@@ -121,24 +156,79 @@ if (!HAS_TOKEN) {
     const createdBlobUrls: string[] = [];
     // File probe trực tiếp dưới e2e-d53/ (xóa + liệt kê lại).
     const probePathnames: string[] = [];
-    // Client Blob thật cho helper (SDK @vercel/blob + token env).
-    const realBlobClient: BlobStoreClient = {
-      list: async (opts) => {
-        const res = await blobList({
-          prefix: opts.prefix,
-          cursor: opts.cursor,
-          limit: opts.limit,
-          token: TOKEN,
-        });
-        return {
-          blobs: res.blobs.map((b) => ({ pathname: b.pathname, url: b.url })),
-          cursor: res.cursor,
-        };
-      },
-      del: async (url) => {
-        await blobDel(url, { token: TOKEN });
-      },
+    // Client Blob thật cho helper (SDK @vercel/blob + token env),
+    // hoặc store giả trong bộ nhớ ở chế độ dry-run (Ngày 56 P3).
+    // Mọi lần chạm Blob của harness (guard/list/del, probe V1.8,
+    // head V1.9) đều qua object này — không gọi SDK trực tiếp.
+    type HarnessBlob = BlobStoreClient & {
+      put: (pathname: string, body: Buffer, contentType: string) => Promise<{ url: string }>;
+      head: (url: string) => Promise<void>;
     };
+    const mockStore = USE_MOCK_STORE ? new MockBlobStore() : null;
+    const harnessBlob: HarnessBlob = mockStore
+      ? {
+          list: (opts) => mockStore.list(opts),
+          del: (url) => mockStore.del(url),
+          put: async (pathname, body, contentType) => ({
+            url: mockStore.put(pathname, body, contentType),
+          }),
+          head: (url) => mockStore.head(url),
+        }
+      : {
+          list: async (opts) => {
+            const res = await blobList({
+              prefix: opts.prefix,
+              cursor: opts.cursor,
+              limit: opts.limit,
+              token: TOKEN,
+            });
+            return {
+              blobs: res.blobs.map((b) => ({ pathname: b.pathname, url: b.url })),
+              cursor: res.cursor,
+            };
+          },
+          del: async (url) => {
+            await blobDel(url, { token: TOKEN });
+          },
+          put: async (pathname, body, contentType) =>
+            blobPut(pathname, body, {
+              access: "public",
+              contentType,
+              addRandomSuffix: false,
+              allowOverwrite: true,
+              token: TOKEN,
+            }),
+          head: async (url) => {
+            await blobHead(url, { token: TOKEN });
+          },
+        };
+    // Client upload cho pipeline (saveImageVariants) khi chạy
+    // dry-run: adapter Blob nhận client này thay vì SDK thật.
+    const mockStorageClient: BlobClient | undefined = mockStore
+      ? mockStorageBlobClient(mockStore)
+      : undefined;
+
+    // Vòng đời guard + dọn dẹp (Ngày 56 P1): cờ guardPassed bật
+    // ngay sau assertBlobStoreEmpty; after() KHÔNG gọi del lần nào
+    // khi cờ chưa bật. Hook đóng server/standalone chịu được khi
+    // before() ném trước khi khởi tạo chúng.
+    const lifecycle = createBlobV1Lifecycle(harnessBlob, {
+      cleanupNonBlob: async () => {
+        // Bắt vào const để TS giữ narrowing trong callback Promise.
+        const srv = server;
+        if (srv) {
+          await new Promise<void>((resolve) => {
+            srv.closeAllConnections?.();
+            srv.close(() => resolve());
+          });
+        }
+        if (standalone) {
+          standalone.server.kill("SIGTERM");
+          await sleep(500);
+          standalone = null;
+        }
+      },
+    });
 
     const trackUrls = (urls: string[]): void => {
       for (const u of expandImageUrls(urls)) {
@@ -148,13 +238,21 @@ if (!HAS_TOKEN) {
 
     /** Ảnh chụp tập pathname dưới uploads/ (so sánh trước/sau). */
     const snapshotUploads = (): Promise<Set<string>> =>
-      snapshotBlobPathnames(realBlobClient, "uploads/");
+      snapshotBlobPathnames(harnessBlob, "uploads/");
 
     before(async () => {
-      // P1 Ngày 55 — chặn chạy nhầm store: FAIL rõ ràng, không ghi
-      // gì, nếu store đã có bất kỳ file nào trước khi bắt đầu.
-      await assertBlobStoreEmpty(realBlobClient);
+      // P1 Ngày 55 + Ngày 56 — chặn chạy nhầm store: FAIL rõ ràng,
+      // không ghi gì, nếu store đã có bất kỳ file nào trước khi bắt
+      // đầu. Cờ guardPassed bật ngay sau guard (lifecycle.before).
+      await lifecycle.before();
       console.log("[blob-v1] guard: store trống lúc bắt đầu (0 file).");
+      if (USE_MOCK_STORE) {
+        // Dry-run (Ngày 56 P3): chuỗi giả KHÔNG phải credential —
+        // chỉ để adapter chọn nhánh Blob thay vì disk;
+        // mọi lần ghi Blob đều qua mock client trong bộ nhớ,
+        // không gọi mạng, không chạm Blob thật. Xóa ở after().
+        process.env.BLOB_READ_WRITE_TOKEN = "mock-dry-run-token";
+      }
       const dbHost = (() => {
         try {
           return new URL((process.env.DATABASE_URL ?? "").trim()).hostname;
@@ -226,8 +324,10 @@ if (!HAS_TOKEN) {
           res.end();
         }
       });
-      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-      port = (server.address() as { port: number }).port;
+      const srv = server;
+      assert.ok(srv, "server local phải khởi tạo được");
+      await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+      port = (srv.address() as { port: number }).port;
 
       // Cờ test-only cho safeFetch tới máy chủ giả loopback (đọc
       // tại thời điểm gọi; VERCEL=1 sẽ ép tắt — xem
@@ -246,52 +346,17 @@ if (!HAS_TOKEN) {
     after(async () => {
       delete process.env.SAFE_FETCH_ALLOW_LOOPBACK;
       delete process.env.SAFE_FETCH_TEST_MODE;
-      await new Promise<void>((resolve) => {
-        server.closeAllConnections?.();
-        server.close(() => resolve());
-      });
-      if (standalone) {
-        standalone.server.kill("SIGTERM");
-        await sleep(500);
-        standalone = null;
-      }
-      // Best-effort: xóa URL Blob đã theo dõi (helper mở rộng cả
-      // cặp -d/-t), rồi QUÉT LẠI cả `uploads/` lẫn `e2e-d53/` để
-      // bắt phần sót nếu một test fail trước khi track. Quét này an
-      // toàn vì guard đầu đã đảm bảo store trống lúc bắt đầu — mọi
-      // file còn lại đều do harness tạo. Không ném lỗi ở after.
+      if (USE_MOCK_STORE) delete process.env.BLOB_READ_WRITE_TOKEN;
+      // Dọn dẹp qua lifecycle (Ngày 56 P1): hook đóng server local
+      // + standalone (chịu được khi before() ném trước khi khởi
+      // tạo); sau đó dọn Blob — nhưng nếu guard chưa qua thì
+      // lifecycle KHÔNG gọi del lần nào (kể cả quét tiền tố).
+      await lifecycle.after(createdBlobUrls);
       try {
-        const res = await deleteBlobUrls(realBlobClient, createdBlobUrls);
-        if (res.failed.length > 0) {
-          console.log(
-            `[blob-v1] after(): ${res.failed.length} URL xóa lỗi, quét tiền tố sẽ thử lại.`,
-          );
+        if (db) {
+          await db.product.deleteMany({ where: { source: "import", sku: { startsWith: "V1-" } } });
+          await db.importBatch.deleteMany({ where: { fileName: { startsWith: "v1-" } } });
         }
-      } catch {
-        // Quét tiền tố bên dưới vẫn chạy.
-      }
-      for (const prefix of ["uploads/", E2E_PREFIX]) {
-        try {
-          const leftovers = await listAllBlobs(realBlobClient, prefix);
-          for (const b of leftovers) {
-            try {
-              await blobDel(b.url, { token: TOKEN });
-            } catch {
-              // Đã mất / không xóa được — ghi nhận ở log dọn dẹp, không fail thêm.
-            }
-          }
-          if (leftovers.length > 0) {
-            console.log(
-              `[blob-v1] after(): quét ${prefix} thấy ${leftovers.length} file sót, đã xóa best-effort.`,
-            );
-          }
-        } catch {
-          // Không liệt kê được — không fail thêm.
-        }
-      }
-      try {
-        await db.product.deleteMany({ where: { source: "import", sku: { startsWith: "V1-" } } });
-        await db.importBatch.deleteMany({ where: { fileName: { startsWith: "v1-" } } });
       } catch {
         // DB test đã dọn hoặc không tới được — không fail thêm.
       }
@@ -322,8 +387,31 @@ if (!HAS_TOKEN) {
       assert.equal(saved.ok, true, saved.ok ? "" : saved.error);
       const rights = await imp.confirmImportRights(created.batchId, true, SRC);
       assert.equal(rights.ok, true, rights.ok ? "" : rights.error);
-      const run = await imp.runImportChunk(created.batchId);
+      const run = await imp.runImportChunk(
+        created.batchId,
+        // Dry-run (Ngày 56 P3): truyền client mock để pipeline
+        // upload lên store giả; chạy LIVE thì không truyền (SDK thật).
+        mockStorageClient ? { blobClient: mockStorageClient } : undefined,
+      );
       assert.equal(run.ok, true, run.ok ? "" : run.error);
+      if (!run.ok) throw new Error("lô import lỗi");
+      // B9 (Ngày 20): tạo lô tối đa 5 lần/giờ (toàn cục, đếm theo
+      // hàng import_batches còn tồn tại). Suite này tạo 8 lô
+      // (V1.7 chạy 2 lần) nên giữ lô lại sẽ chạm trần ở V1.6 —
+      // xóa lô vừa chạy xong ngay khi nó DONE. Hàng import_rows
+      // cascade theo; SP giữ lại với importBatchId=null (SetNull)
+      // nên các assert về SP không đổi; after() vốn đã xóa mọi
+      // lô v1- cuối buổi. Chỉ xóa khi DONE để lô chưa chạy hết
+      // vẫn chạy tiếp được.
+      if (run.done) {
+        try {
+          await db.importBatch.delete({ where: { id: created.batchId } });
+        } catch (err) {
+          console.log(
+            `[blob-v1] cảnh báo: không xóa được lô ${fileName} (id=${created.batchId}) sau khi chạy: ${err instanceof Error ? err.message : "lỗi không rõ"} — lô còn lại có thể chạm trần 5 lô/giờ ở ca sau.`,
+          );
+        }
+      }
       return { batchId: created.batchId, run };
     }
 
@@ -430,19 +518,33 @@ if (!HAS_TOKEN) {
         trackUrls(p.images);
         // Ảnh hiện đúng ở trang sản phẩm: kiểm ở mức phục vụ được —
         // GET URL Blob công khai phải 200 + Content-Type image/*.
+        // Dry-run (Ngày 56 P3): URL trỏ store giả trong bộ nhớ nên
+        // tra trực tiếp thay vì fetch qua mạng — mock không chứng
+        // minh phục vụ CDN công khai, chỉ chứng minh pipeline ghi đúng.
         for (const u of p.images) {
-          const res = await fetch(u);
-          assert.equal(res.status, 200, `${p.sku}: GET ảnh Blob phải 200`);
-          assert.match(res.headers.get("content-type") ?? "", /^image\//, `${p.sku}: Content-Type phải là image/*`);
-          await res.arrayBuffer();
+          if (mockStore) {
+            const entry = mockStore.getByUrl(u);
+            assert.ok(entry, `${p.sku}: mock store phải có ảnh ${blobHostOf(u)}`);
+            assert.match(
+              entry.contentType,
+              /^image\//,
+              `${p.sku}: Content-Type phải là image/*`,
+            );
+          } else {
+            const res = await fetch(u);
+            assert.equal(res.status, 200, `${p.sku}: GET ảnh Blob phải 200`);
+            assert.match(res.headers.get("content-type") ?? "", /^image\//, `${p.sku}: Content-Type phải là image/*`);
+            await res.arrayBuffer();
+          }
         }
       }
       // Ngày 55 P2 — MỞ TRANG SẢN PHẨM THẬT, không chỉ GET URL Blob:
       // SP import tạo ra ở trạng thái isActive=false/needsReview=true
       // (ẩn khỏi shop) nên bật hiển thị cho đúng 3 SP V1.1 của mình
       // (DB test) rồi GET /hoa-tuoi/<slug> trên server standalone
-      // và khẳng định URL ảnh Blob xuất hiện trong HTML (Gallery
-      // render <img src="..."> cho ảnh chính).
+      // và khẳng định URL ảnh Blob nằm trong src của thẻ <img>
+      // (Ngày 56 P2: parse HTML qua assertImageShownInImgTag — URL
+      // chỉ trong <meta>/JSON-LD thì FAIL).
       const base = await ensureStandalone();
       await db.product.updateMany({
         where: { source: "import", sku: { in: ["V1-JPG", "V1-PNG", "V1-WEBP"] } },
@@ -458,13 +560,10 @@ if (!HAS_TOKEN) {
         );
         const html = await pageRes.text();
         for (const u of p.images) {
-          assert.ok(
-            html.includes(u),
-            `${p.sku}: trang sản phẩm phải chứa URL ảnh Blob ${blobHostOf(u)} trong HTML (ảnh hiển thị thật)`,
-          );
+          assertImageShownInImgTag(html, u, `${p.sku} (${blobHostOf(u)})`);
         }
       }
-      console.log(`[blob-v1] V1.1: 3 SP tạo, ${createdBlobUrls.length} URL Blob đã GET 200 (host: ${blobHostOf(createdBlobUrls[0] ?? "")}); cả 3 trang /${CAT_SLUG}/<slug> đều 200 và chứa URL ảnh Blob trong HTML.`);
+      console.log(`[blob-v1] V1.1: 3 SP tạo, ${createdBlobUrls.length} URL Blob đã ${mockStore ? "tra thấy trong store giả" : "GET 200"} (host: ${blobHostOf(createdBlobUrls[0] ?? "")}); cả 3 trang /${CAT_SLUG}/<slug> đều 200 và chứa URL ảnh Blob trong src của <img>.`);
     });
 
     it("V1.2: URL trỏ localhost / IP nội bộ / 169.254.169.254 bị từ chối QUA WIZARD, không tải lên", async () => {
@@ -727,15 +826,9 @@ if (!HAS_TOKEN) {
       })
         .webp()
         .toBuffer();
-      const putRes = await blobPut(probe, body, {
-        access: "public",
-        contentType: "image/webp",
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        token: TOKEN,
-      });
+      const putRes = await harnessBlob.put(probe, body, "image/webp");
       probePathnames.push(putRes.url);
-      const listed = await blobList({ prefix: E2E_PREFIX, token: TOKEN });
+      const listed = await harnessBlob.list({ prefix: E2E_PREFIX });
       assert.ok(
         listed.blobs.some((b) => b.pathname === probe),
         "file probe phải xuất hiện khi liệt kê e2e-d53/",
@@ -748,20 +841,20 @@ if (!HAS_TOKEN) {
       // createdBlobUrls đã mở rộng cả cặp -d/-t (Ngày 55 P1) nên
       // bản thu nhỏ cũng bị xóa, không chỉ bản hiển thị.
       for (const u of probePathnames) {
-        await blobDel(u, { token: TOKEN });
+        await harnessBlob.del(u);
       }
       for (const u of createdBlobUrls) {
-        await blobDel(u, { token: TOKEN });
+        await harnessBlob.del(u);
       }
       // Ngày 55 P1: bắt buộc CẢ HAI tiền tố còn 0 — liệt kê
       // uploads/ sẽ bắt được bản -t sót nếu trackUrls bỏ sót.
-      const remainingUploads = await listAllBlobs(realBlobClient, "uploads/");
+      const remainingUploads = await listAllBlobs(harnessBlob, "uploads/");
       assert.equal(
         remainingUploads.length,
         0,
         `tiền tố uploads/ phải còn 0 file sau khi xóa, thực tế còn ${remainingUploads.length}: ${remainingUploads.slice(0, 5).map((b) => b.pathname).join(", ")}`,
       );
-      const remaining = await blobList({ prefix: E2E_PREFIX, token: TOKEN });
+      const remaining = await harnessBlob.list({ prefix: E2E_PREFIX });
       assert.equal(
         remaining.blobs.length,
         0,
@@ -769,7 +862,7 @@ if (!HAS_TOKEN) {
       );
       // Xác nhận từng URL pipeline đã xóa: head() phải báo không còn.
       for (const u of createdBlobUrls) {
-        await assert.rejects(() => blobHead(u, { token: TOKEN }), "URL Blob đã xóa phải không còn head được");
+        await assert.rejects(() => harnessBlob.head(u), "URL Blob đã xóa phải không còn head được");
       }
       console.log(
         `[blob-v1] V1.9: đã xóa ${probePathnames.length} file probe + ${createdBlobUrls.length} URL Blob pipeline (cả -d lẫn -t); ` +

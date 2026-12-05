@@ -28,7 +28,7 @@ import {
 import { SafeFetchError, safeFetch, HTML_NOT_DATA_MESSAGE } from "@/lib/safe-fetch";
 import { checkRateLimitFailClosed } from "@/lib/rate-limit";
 import { isReservedSlug } from "@/lib/reserved-slugs";
-import { deleteImage, saveImageVariants, type ImageType } from "@/lib/storage";
+import { deleteImage, saveImageVariants, type BlobClient, type ImageType } from "@/lib/storage";
 import { PRODUCT_SKU_RE, slugifyName, validateProductCore } from "./product-validation";
 import {
   lifecycleAuditRow,
@@ -1348,6 +1348,9 @@ function imageExt(contentType: string): ImageType | null {
 async function fetchRowImages(
   row: NormalizedRow,
   line: number,
+  // Ngày 56 P3: client Blob truyền vào để harness dry-run chạy
+  // được với store giả; không truyền thì dùng SDK thật như cũ.
+  blobClient?: BlobClient,
 ): Promise<{ urls: string[]; imageErrors: Array<{ line: number; reason: string; kind: "image" }> }> {
   const settled = await Promise.allSettled(
     row.imageUrls.map(async (url) => {
@@ -1358,7 +1361,7 @@ async function fetchRowImages(
       // (xoay EXIF, bỏ metadata/GPS, WebP -d ≤1600 + -t ≤480).
       // AVIF không còn nhận (pipeline chỉ JPEG/PNG/WebP) — ảnh đó
       // lỗi, SP vẫn tạo nhưng thiếu ảnh (như mọi lỗi ảnh khác).
-      const saved = await saveImageVariants("product", fetched.body);
+      const saved = await saveImageVariants("product", fetched.body, blobClient);
       return saved.url;
     }),
   );
@@ -1466,7 +1469,12 @@ async function claimBatchForRun(
   });
 }
 
-export async function runImportChunk(batchId: number): Promise<RunChunkResult> {
+export async function runImportChunk(
+  batchId: number,
+  // Ngày 56 P3: client Blob truyền vào (dry-run harness với store
+  // giả); không truyền thì dùng SDK thật như cũ.
+  opts?: { blobClient?: BlobClient },
+): Promise<RunChunkResult> {
   const batch = await getImportBatch(batchId);
   if (!batch) return { ok: false, error: "Không tìm thấy lô nhập." };
   if (batch.status === "DONE" || batch.status === "ROLLED_BACK") {
@@ -1579,7 +1587,7 @@ export async function runImportChunk(batchId: number): Promise<RunChunkResult> {
     // đụng tới tên/mô tả/ảnh/danh mục.
     const { urls, imageErrors } = d.action === "update" && d.priceOnly
       ? { urls: [], imageErrors: [] as Array<{ line: number; reason: string; kind: "image" }> }
-      : await fetchRowImages(row, line);
+      : await fetchRowImages(row, line, opts?.blobClient);
     const imageWarnings = imageErrors.map((e) => e.reason);
     try {
       const productId = await db.$transaction(async (tx) => {
