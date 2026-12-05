@@ -24,7 +24,7 @@
 
 ### Ưu tiên 1. Sửa tài liệu Phần F — ĐÃ KIỂM (chỉ sửa `docs/`, không đổi code)
 
-#### 1.1. `docs/phan-f-checklist.md` (+76/−33)
+#### 1.1. `docs/phan-f-checklist.md` (+80/−29)
 
 1. **Đầu file:** cập nhật A CHƯA KIỂM vòng thứ mười bảy (Ngày 51, 05/12/2026); thêm đính chính Ngày 51 (thiếu `AUTH_ENCRYPTION_KEY` là lý do nhiều khả năng cron đêm 04/12→05/12 không tạo được bản nào; Henry đang xoay lại cả ba khóa, xoay lúc này không mất gì vì chưa có bản sao lưu nào).
 2. **Cảnh báo "không dán khóa":** thêm `AUTH_ENCRYPTION_KEY` — cả ba khóa chỉ đi qua biến môi trường / password manager.
@@ -34,16 +34,16 @@
 6. **Bước 5 — số live:** ghi rõ trang Sao lưu không hiện ba số; lấy ở `/admin/products`, `/admin/categories` và `/admin/orders` tab **"Tất cả"**, không bật bộ lọc; **không sửa dữ liệu** giữa lúc đọc số và lúc tải bản sao lưu.
 7. **Bước 5 — máy chạy diễn tập (chốt Ngày 51):** script cần repo, Postgres và sudo nên **chạy trên VM của Pi Em**, không chạy trên máy của Henry; Henry phải **đồng ý rõ** việc đưa khóa và dữ liệu khách lên VM cho đúng lần diễn tập này; khóa chỉ đi qua **biến môi trường nhập bằng `read -rs`**, không qua chat/file/email; xong thì **xóa file bản sao lưu đã tải và DB tạm**. Diễn tập cần **cả hai khóa Production** (`BACKUP_ENCRYPTION_KEY` để giải mã file, `AUTH_ENCRYPTION_KEY` vì `getBackupKey()` từ chối chạy nếu thiếu/sai khóa AUTH hoặc trùng khóa sao lưu) — mẫu lệnh cập nhật dùng `read -rs` cho cả hai khóa. Bỏ câu cũ "dán trực tiếp vào lệnh đang chạy trên máy của mình".
 
-#### 1.2. `docs/go-live-checklist.md` bước 3 (+5/−3)
+#### 1.2. `docs/go-live-checklist.md` bước 3 (+6/−2)
 
 - Ghi chú `AUTH_ENCRYPTION_KEY` đổi thành: **cần cho cả sao lưu lẫn 2FA** — hàm `getBackupKey()` bắt buộc có khóa AUTH hợp lệ và khác khóa sao lưu, nếu không sao lưu không chạy được (thiếu/sai khóa AUTH → lần sao lưu lỗi `backup-failed`, xem Phần F Bước 4); đồng thời để bật 2FA (bước 6); phải khác khóa local, đặt trước khi quét mã QR.
 
-#### 1.3. `docs/viec-cua-henry.md` mục 1 (+3/−1)
+#### 1.3. `docs/viec-cua-henry.md` mục 1 (+2/−2)
 
 - Trạng thái cập nhật theo kiểm mới nhất (07:45 05/12, Ngày 50 §10.12): cron 401 `bad-secret` (secret đã đặt), backup vẫn 503; ghi rõ **thiếu `AUTH_ENCRYPTION_KEY`** và lý do (verdict Ngày 50); Henry đang xoay lại cả ba khóa.
 - "Làm gì" thêm **`AUTH_ENCRYPTION_KEY` (bắt buộc cho cả sao lưu, không chỉ 2FA — phải khác khóa sao lưu)** vào danh sách khóa cần tạo.
 
-#### 1.4. `docs/van-hanh.md` (+16/−5, ba chỗ chỉ nêu hai biến)
+#### 1.4. `docs/van-hanh.md` (+22/−8, ba chỗ chỉ nêu hai biến)
 
 - Mục "Sao lưu live CHƯA kiểm (30/11)": thêm `AUTH_ENCRYPTION_KEY` + đính chính Ngày 51 (chỉ nêu hai biến đầu là thiếu sót; thiếu/sai khóa AUTH thì lần sao lưu lỗi `backup-failed`, không ra 503); cập nhật tình hình 05/12 (cron 401 đúng, chưa có bản sao lưu nào vì thiếu khóa AUTH, Henry đang xoay lại cả ba khóa).
 - Mục 7.1 (monitor UptimeRobot sao lưu): "Sau khi đã đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY`" → thêm `+ AUTH_ENCRYPTION_KEY` (cả ba biến đều bắt buộc cho sao lưu).
@@ -90,6 +90,7 @@
 
 ## §8. Đếm file Ngày 51 + kết luận
 
-- Đếm (so với remote main `0347159`, bỏ ci.yml untracked): **4 file, +110/−41 trước báo cáo** — `docs/phan-f-checklist.md` (+76/−33), `docs/go-live-checklist.md` (+5/−3), `docs/viec-cua-henry.md` (+3/−1), `docs/van-hanh.md` (+16/−5). **Tính cả báo cáo này: 5 file, +205/−41 — báo cáo này 95 dòng** (+95/−0). `prisma/` diff = 0; **code sản xuất diff = 0**; chỉ sửa tài liệu.
+- Đếm (so với remote main `0347159`, bỏ ci.yml untracked): **4 file, +110/−41 trước báo cáo** — `docs/phan-f-checklist.md` (+80/−29), `docs/go-live-checklist.md` (+6/−2), `docs/viec-cua-henry.md` (+2/−2), `docs/van-hanh.md` (+22/−8). **Tính cả báo cáo này: 5 file, +206/−41 — báo cáo này 96 dòng** (+96/−0). `prisma/` diff = 0; **code sản xuất diff = 0**; chỉ sửa tài liệu.
+- **Đính chính số tách từng file:** commit trước (`31f5cd2`, tiêu đề commit cũng ghi "báo cáo 95 dòng") ghi sai số tách từng file trong §1.1–§1.4 và §8 (phan-f +76/−33, go-live +5/−3, viec-cua-henry +3/−1, van-hanh +16/−5) — số tổng +110/−41 vẫn đúng. Số đúng theo `git diff --numstat 0347159` là phan-f +80/−29, go-live +6/−2, viec-cua-henry +2/−2, van-hanh +22/−8; đã sửa trong commit này. Báo cáo dài thêm 1 dòng vì chính dòng đính chính này (95 → 96 dòng), nên tổng cuối là +206/−41.
 - **Phán xét tag của team: GIỮ v1.0-rc14.** Chỉ đổi `docs/`, code sản xuất và `prisma/` không đổi. Không có battery mới (đặc tả không yêu cầu).
 - Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười bảy (Henry đang xoay khóa + thêm `AUTH_ENCRYPTION_KEY`); tài liệu Phần F đã sửa đúng thiếu sót Claude nêu (thêm khóa AUTH vào Bước 1–2 + bảng lỗi lệnh chạy tay đã đối chiếu code, go-live bước 3 + việc-của-Henry mục 1 ghi rõ khóa AUTH cần cho cả sao lưu, van-hanh.md sửa ba chỗ chỉ nêu hai biến, Bước 5 ghi rõ cách lấy ba số live + chốt diễn tập chạy trên VM của Pi Em với sự đồng ý của Henry, khóa qua `read -rs`, xong xóa file + DB tạm). **Ngày 51: xong phần team (mục 1), DỪNG và chờ bản sao lưu đầu tiên — chờ Pi Em kiểm độc lập (§10) rồi đẩy.**
