@@ -159,5 +159,9 @@
 - Đủ điều kiện theo đặc tả: mọi cổng kiểm xanh, số test tăng so với mốc §0, code sản xuất có đổi (V2), V1 CHƯA KIỂM không chặn tag (đặc tả chỉ yêu cầu cổng xanh + số test không giảm).
 - **Tag v1.0-rc15** trên commit sau khi đẩy vòng 2 (xem §10.8).
 
-### §10.8. Đẩy + live sau đẩy [Pi Em điền sau khi đẩy]
+### §10.8. Đẩy + live sau đẩy
+
+- **Đẩy vòng 1 (askpass #221):** `641dc7c` → **`2fcb77b`**. SHA map: `a0a4e4a`→`1481e08`, `e6bb83a`→`c5432af`, `6b66d0f`→`2fcb77b`. Diff local main vs branch đẩy = rỗng (chỉ `.github/workflows/` untracked, không commit).
+- **Live sau đẩy (bắt đầu 11:58:03 05/12 giờ VN, log `~/workspace/day53-pi-shots/pi-live-after-push53.log`):** `/api/health` commit `2fcb77b`; smoke **22/22**; go-live script **6/7** — chỉ FAIL `home-og-image` đã biết (og:image sai domain, chờ Henry xác nhận Blob host); security **24/24**; cron không secret **401**; `/api/health/backup` `{"ok":true}`.
+- **Tag: v1.0-rc15** trên commit sau khi đẩy vòng 2 (xem §10.9).
 
