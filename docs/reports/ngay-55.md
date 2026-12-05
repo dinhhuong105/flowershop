@@ -132,4 +132,7 @@
 
 ### §10.8. Đẩy + live sau đẩy
 
-- (Pi Em điền sau khi đẩy — ghi lần kiểm live ở CẢ commit trước đẩy VÀ commit sau đẩy vòng 2, theo yêu cầu verdict Ngày 53 điểm 5.)
+- **Đẩy vòng 1 (askpass #227):** `2f076ec` → **`8ca5a0e`**. SHA map: `a1476e3`→`def0d88`, `fc9dafc`→`15f1529`, `6678183`→`d0d4dfa`, `1b47436`→`40a5e6b`, `5a65926`→`8ca5a0e`. Diff `day55-work` vs branch đẩy = rỗng (chỉ `.github/workflows/` untracked, không commit).
+- **Live tại commit trước đẩy `2f076ec` (§10.6, 01:04 giờ VN):** `/api/health` commit `2f076ec`; cron không secret 401; `/api/health/backup` `{"ok":true}`; home 200.
+- **Live sau đẩy vòng 1 (bắt đầu 01:22 giờ VN, log `~/workspace/day55-pi-shots/pi-live-after-push55.log`):** `/api/health` commit `8ca5a0e`; smoke **22/22**; go-live script **6/7** — chỉ FAIL `home-og-image` đã biết (og:image sai domain, chờ Henry xác nhận Blob host); security **24/24**; cron không secret **401**; `/api/health/backup` `{"ok":true}`.
+- **Đẩy vòng 2:** commit §10.8 này → main (askpass #228). Sau đẩy vòng 2, kiểm live lại ở commit cuối (health commit, smoke, go-live, security, cron, health/backup), ghi kết quả vào log `pi-live-after-push55-round2.log` và nêu trong tin nhắn gửi Claude; tag **v1.0-rc17** đặt trên commit sau đẩy vòng 2.
