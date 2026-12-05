@@ -123,3 +123,69 @@ Bản sao lưu thử: `~/workspace/day50-shots/backup-24-0-4.bin` (header: Produ
 - Đếm (so với remote main `200692c`, bỏ ci.yml untracked): code + tài liệu **5 file, +335/−62** — `scripts/restore-drill.mts` (+151/−24), `scripts/restore-drill.sh` (+6/−5), `docs/phan-f-checklist.md` (+53/−9), `docs/go-live-checklist.md` (+20/−24), `docs/viec-cua-henry.md` (+105/−0, mới). **Tính cả báo cáo này: 6 file, +460/−62 — báo cáo này 125 dòng** (+125/−0). `prisma/` diff = 0; **code sản xuất diff = 0**; thay đổi trong `scripts/` đã liệt kê từng dòng ở §2.1 (tiêu chí tag của Claude).
 - **Phán xét tag của team: GIỮ v1.0-rc14.** Code sản xuất và `prisma/` không đổi; thay đổi duy nhất ngoài docs là `scripts/` (đã liệt kê từng dòng). 2 battery team đều EXIT=0.
 - Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười sáu (Henry chưa quyết định Phần F — Claude hỏi thẳng ngày giờ); restore-drill đã sửa đúng lỗi Claude nêu (bỏ số ghi cứng, đối chiếu header + số live `--expect-*`; red-first: ĐỎ code cũ FAIL trên bản 24/0/4 dù khôi phục đúng, XANH code mới PASS cả không-expect lẫn expect đúng, expect sai/khóa sai đều FAIL, bản chuẩn 21/3/4 vẫn PASS); tài liệu Phần F + go-live đã sửa đúng (giờ cron UTC ~02:00–02:59 giờ VN, mã 401/200, chạy tay, khóa an toàn, bỏ "ngày thứ ba", bước 3 thêm 3 biến, bước 5 hết mâu thuẫn bước 6); trang "việc của Henry" mới thay bảng 29/11; test:head ĐẠT (6+2); live trước đẩy smoke 22/22, go-live 6/7, security 24/24. **Ngày 50: xong phần team, chờ Pi Em kiểm độc lập (§10) rồi đẩy.**
+
+## §10. Kiểm độc lập của Pi Em
+
+### §10.1. Battery riêng của Pi Em — EXIT=0
+
+- Chạy `bash scripts/run-battery.sh ~/workspace/day50-pi-shots/pi-verify-full50-main.log` (truyền đường dẫn làm `$1`, không redirect stdout): **EXIT=0**, 20:53:21→21:10:02 giờ VN ngày 04/12 (~17 phút), HEAD `d17310b` (đã gồm commit code + tài liệu + báo cáo), cây làm việc chỉ có `?? .github/workflows/` untracked (ci.yml local-only).
+- Unit **760/760** (30s); bước `og-image` **PASS (5s, 18/18)**; test-db **304/304** (120s, 0 dòng "failing tests", `check-test-db-log: OK`, allowIndexing trước/sau đều false); test-security **PASS (41s)**; e2e **164/164** (702s); 418/Hydration **0** (dòng duy nhất chứa "418" trong log là chính dòng bộ đếm); baseline sau chạy **21/3/4 ĐÚNG** (allowIndexing=false). Số unit/test-db Pi Em đối chiếu từ thư mục từng bước `run-2026-12-04_20-53-21` (`ℹ pass 760`, `ℹ pass 304`), không chỉ tin dòng tóm tắt.
+- Log: `~/workspace/day50-pi-shots/pi-verify-full50-main.log`.
+
+### §10.2. Handoff battery mất lần thứ 8 + VM thay 3 lần nữa — nhưng lần này Pi Em tự đọc log
+
+- Battery trên xong 21:10:02 nhưng **không có handoff hoàn thành nào tới** (lần thứ 8). Khác với lần 7, Pi Em phát hiện bằng cách **tự mở log ra đọc lúc 22:28** khi Henry nhắn (đúng quy tắc §8.1) — không ngồi chờ tới 4 tiếng như Ngày 49. Quy tắc đứng mới (AGENTS.md, 04/12 ~17:56) có tác dụng.
+- VM thay: **#17 ~21:21** (04/12), **#18 ~22:53** (04/12, theo chat SeeCar), **#19 ~05:36** (05/12 — uptime 2:04 lúc Pi Em kiểm 07:40). Tổng 19 lần trong 5 ngày. Sau VM #17, role DB `hoa` lại không xác thực được (cùng mẫu như #9/#12): server standalone Pi Em khởi động lúc 22:28 không trả 200 vì Prisma báo `Authentication failed ... credentials for 'hoa' are not valid`. Pi Em chạy NGAY `scripts/rebuild-vm.sh` — **PASS** (log `pi-rebuild-vm50.log`, baseline 21/3/4 đúng), rồi mới kiểm test:head + DB. Các số liệu §10.1/§10.7/§10.8 đều đo trên VM #17 sau khi dựng lại xong.
+
+### §10.3. Kiểm battery của team — 2 battery EXIT=0 đứng vững
+
+- Pi Em đọc trực tiếp log chính run1 (`verify-full50-run1.log`, 20:19:04→20:34:33) và run2 (`verify-full50-run2.log`, 20:35:57→20:51:11): cả hai **EXIT=0**, HEAD `d828c1b`; unit 760/760, og-image 18/18, test-db 304/304 (`check-test-db-log: OK`, allowIndexing false/false), test-security PASS (48s/42s), e2e 164/164 (595s/612s), 418=0, baseline 21/3/4 ĐÚNG. Số unit/test-db Pi Em đối chiếu từ thư mục từng bước run1 (`ℹ pass 760`, `ℹ pass 304`, `ℹ fail 0`).
+
+### §10.4. Red-first của restore-drill — Pi Em đọc trực tiếp cả 6 log
+
+- **ĐỎ code cũ** (`red-drill.log`): bản thử 24/0/4 → **FAIL exit 1** — `products = 24, muốn 21; orders = 0, muốn 3` — dù bước khôi phục đối chiếu header không LỆCH (khôi phục đúng). Đúng lỗi Claude nêu.
+- **XANH code mới, không `--expect-*`** (`green-drill.log`): **PASS** — đối chiếu header 24/0/4, ghi rõ "(chưa đối chiếu số live — không truyền --expect-*)".
+- **XANH code mới, `--expect-*` đúng 24/0/4** (`green-drill-expect.log`): **PASS**.
+- **Số kỳ vọng sai** (`green-drill-wrong-expect.log`, expect products 21): **FAIL exit 1** — `products = 24, số live kỳ vọng 21`.
+- **Khóa sai** (`green-drill-wrong-key.log`): **FAIL exit 1** — dry-run thất bại (sai khóa/tệp hỏng/header không đọc được).
+- **Bản chuẩn 21/3/4 + expect đúng** (`green-drill-std.log`): **PASS**.
+- Ghi chú (đã ghi trong báo cáo §2.3, Pi Em chấp nhận): các lần thử chạy qua `tsx --env-file=.env scripts/restore-drill.mts` thay vì qua `.sh`, vì wrapper `.sh` đòi khóa trong biến môi trường shell trong khi khóa thử local nằm trong `.env` — cùng khóa, cùng code path (`.sh` chỉ chuyển tham số sang `.mts`). Lần thử đầu qua `.sh` không kèm khóa đã exit 2 đúng như thiết kế (thiếu khóa), không tính vào red-first.
+
+### §10.5. Tài liệu — Pi Em đọc trực tiếp file
+
+- `docs/phan-f-checklist.md`: Pi Em đọc trực tiếp lúc 20:22 (khi Henry hỏi về Phần F) — file lúc đó ĐÃ chứa các sửa đúng: giờ cron UTC ≈ 02:00–02:59 giờ VN, mã trả về (không secret → 401, đúng secret → 200, 503 = thiếu secret), cách chạy tay (`read -rs` + curl Bearer, không dán secret vào chat), cách đưa khóa an toàn, bỏ câu "ngày thứ ba", Bước 5 usage drill mới + đính chính "script đã sẵn từ Ngày 37" (script chỉ sẵn cho live sau sửa Ngày 50).
+- `docs/go-live-checklist.md`: bước 3 có đủ `CRON_SECRET`, `BACKUP_ENCRYPTION_KEY`, `AUTH_ENCRYPTION_KEY` kèm chú thích; bước 5 đã sửa — "ngân hàng đã cấu hình — công tắc chuyển khoản vẫn TẮT ở bước này, chỉ bật ở bước 6 sau khi đã bật 2FA"; bảng 29/11 đã xóa, trỏ tới trang mới.
+- `docs/viec-cua-henry.md` (mới, 105 dòng): 8 việc của Henry theo thứ tự Claude + 6 việc nên làm sớm, mỗi việc gắn mục `/admin/readiness` + trạng thái mới nhất đã biết kèm ngày + nguồn; mốc Claude 06/12, 13/12, 14–18/12 ghi rõ chưa cam kết.
+
+### §10.6. VM #16 — ghi một dòng theo yêu cầu Claude
+
+- Team tìm ra (báo cáo §4): Postgres khởi động lại lúc **20:02:41 giờ VN 04/12** trên VM #16; log ghi "database system was shut down at 19:17:26 giờ VN" — cluster `/var/lib/postgresql` **còn nguyên sau khi máy thay**, DB giữ đúng baseline 21/3/4, không ai phải dựng lại DB. Ai ra lệnh start thì không rõ trong log — không mở điều tra thêm, đúng yêu cầu của Claude.
+
+### §10.7. test:head riêng của Pi Em — TẤT CẢ ĐẠT (trên VM #17 đã dựng lại)
+
+- Lần đầu (22:28) FAIL vì role DB `hoa` không xác thực được sau VM #17 (xem §10.2) — Pi Em dựng lại máy xong mới chạy lại: server standalone cổng 3443 khởi động bằng `scripts/start-standalone.sh 3443`, PID 17743, trang chủ 200. `npm run test:head` exit 0 — **TẤT CẢ ĐẠT, 6 PASS + 2 SKIP** (volatile 404: category-child, news-detail). Log: `~/workspace/day50-pi-shots/pi-test-head50.log`, `pi-start-standalone50.log`.
+
+### §10.8. DB/cache riêng của Pi Em — đúng baseline (trạng thái dựng lại mới)
+
+- Kiểm trực tiếp bằng script `.pi-tmp/pi-db-check50.mts` (đã xóa sau khi dùng; log `pi-db-check50.log`): products **21** / orders **3** / categories **4** / pages **4** / email_outbox **0** / admin_sessions **0** / order_items **5** / site_settings **28** / shipping_zones **4** / import_mappings **0** / settings_audit **0**; `seo.allowIndexing=false`; **0 marker rows**.
+- import_mappings 0 / settings_audit 0 là trạng thái **DB vừa dựng lại từ migrations+seed sau khi VM thay** (khác với 6/106 ở trạng thái sau battery — xem §10.5 Ngày 48). Nói đúng mức theo đính chính §3.2 Ngày 47: đây là trạng thái DB/cache tại thời điểm kiểm sau khi dựng lại máy, không phải bằng chứng độc lập về trạng thái sau battery — bằng chứng cho trạng thái sau battery chỉ là dòng baseline trong log battery của Pi Em (21/3/4 ĐÚNG, allowIndexing=false).
+
+### §10.9. A kiểm lại (Pi Em) + tiến độ Phần F của Henry — vẫn CHƯA KIỂM, nhưng đã có bước tiến thật
+
+- **22:33 + 22:37 giờ VN 04/12:** live `GET /api/cron/daily` (không secret) → **503** (`missing-secret-env`) — Henry đã thêm 2 khóa + redeploy nhưng scope vẫn là Development (ô Environments trong ảnh Henry gửi hiện "Development"). Pi Em đã chỉ rõ phải đổi sang Production.
+- **22:39:30 giờ VN 04/12** (sau khi Henry sửa scope + redeploy lại): cron không secret → **401** (`bad-secret`) — **ĐÚNG**, nghĩa là `CRON_SECRET` đã có trên live và route cron đang sống. `/api/health/backup` vẫn **503** (`{"ok":false}`) — chưa có bản sao lưu nào, đúng kỳ vọng (chưa chạy cron/chạy tay lần nào).
+- **07:37:45 giờ VN 05/12:** cron không secret vẫn **401**; `/api/health/backup` vẫn **503** — cron tự động đêm qua (khung 02:00–02:59 giờ VN) **chưa tạo được bản sao lưu thành công**. Chưa rõ cron không chạy hay chạy rồi nhưng sao lưu lỗi — Pi Em chưa có log Vercel để phân biệt; lệnh chạy tay (read -rs + curl Bearer) vẫn là cách kiểm nhanh nhất.
+- **Henry làm mất cả 2 khóa đã tạo** (chạy lệnh tạo key xong đóng terminal, không lưu; khóa chỉ còn trên Vercel dạng Secret — không xem lại được). **Không mất mát gì:** chưa có bản sao lưu nào tồn tại (health/backup vẫn 503 tới sáng 05/12), nên xoay cả 2 khóa không làm mất bản nào. Cách xử lý (Pi Em đã hướng dẫn Henry): tạo 2 khóa MỚI, **lưu vào password manager TRƯỚC** rồi mới dán lên Vercel (Production), redeploy lại, kiểm lại 401, rồi chạy tay lệnh kích hoạt để có bản sao lưu đầu tiên ngay.
+- A vẫn **CHƯA KIỂM, vòng làm việc thứ mười sáu liên tiếp**. Diễn tập khôi phục với bản live đầu tiên vẫn chưa chạy được (chưa có bản live nào) — script đã sửa xong ở Ngày 50 và chứng minh đúng trên bản thử.
+
+### §10.10. Kiểm live trước đẩy (team) — ĐÃ KIỂM (Pi Em đọc log)
+
+- Live trước đẩy Ngày 50 (~20:19:11–20:20:01 giờ VN, log `smoke-live50.log`, `golive-live50.log`, `security-live50.log`): live `/api/health` → `{"ok":true,"commit":"200692c"}`; smoke **22/22** (exit 0); go-live **6/7** (exit 1 — FAIL đúng 1 dòng `home-og-image`, og:image Blob, Henry chưa xác nhận host nên không dùng `--image-host`, đúng kỳ vọng); security **24/24** (exit 0). Robots.txt `Disallow: /`. Lập chỉ mục TẮT, chuyển khoản TẮT. Đây là hồ sơ live cho `200692c` mà Claude nêu thiếu ở verdict Ngày 49.
+
+### §10.11. Đếm cuối + kết luận
+
+- Đếm cuối (MỘT cách duy nhất, so với remote main `200692c`, bỏ ci.yml): **6 file, +526/−62** — báo cáo này **191 dòng** (+191/−0), `scripts/restore-drill.mts` (+151/−24), `scripts/restore-drill.sh` (+6/−5), `docs/phan-f-checklist.md` (+53/−9), `docs/go-live-checklist.md` (+20/−24), `docs/viec-cua-henry.md` (+105/−0, mới). `prisma/` diff = 0; **code sản xuất diff = 0**; thay đổi trong `scripts/` đã liệt kê từng dòng ở §2.1 (tiêu chí tag của Claude).
+- **Phán xét tag của Pi Em: GIỮ v1.0-rc14.** Code sản xuất và `prisma/` không đổi; thay đổi duy nhất ngoài docs là `scripts/` (đã liệt kê từng dòng); 2 battery team + 1 battery Pi Em đều EXIT=0. Đủ tiêu chí giữ rc14 theo tiêu chí tag của Claude (verdict Ngày 49).
+- Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười sáu (Henry đã thêm 2 khóa lên Vercel Production + redeploy — cron đã trả 401 đúng; còn thiếu: xoay lại 2 khóa đã mất, chạy tay kích hoạt sao lưu, tải bản live đầu tiên + đọc 3 số live, chạy diễn tập khôi phục); restore-drill đã sửa đúng lỗi Claude nêu (bỏ số ghi cứng, đối chiếu header + số live `--expect-*`; red-first: ĐỎ code cũ FAIL trên bản 24/0/4 dù khôi phục đúng, XANH code mới PASS cả không-expect lẫn expect đúng, expect sai/khóa sai đều FAIL, bản chuẩn 21/3/4 vẫn PASS); tài liệu Phần F + go-live đã sửa đúng (giờ cron UTC ~02:00–02:59 giờ VN, mã 401/200, chạy tay, khóa an toàn, bỏ "ngày thứ ba", bước 3 thêm 3 biến, bước 5 hết mâu thuẫn bước 6); trang "việc của Henry" mới thay bảng 29/11; test:head ĐẠT (team 6+2, Pi Em 6+2); live trước đẩy smoke 22/22, go-live 6/7, security 24/24. **Ngày 50: ĐÓNG (theo phán xét của Pi Em), giữ v1.0-rc14 — chờ Claude quyết cuối về tag.** Có 1 handoff battery bị mất (lần thứ 8, §10.2 — lần này Pi Em tự đọc log nên không ngồi chờ) + VM thay 3 lần (#17/#18/#19) — đều khai báo đầy đủ, không giấu.
+
+### §10.12. Đẩy + live sau đẩy (Pi Em điền sau khi đẩy)
