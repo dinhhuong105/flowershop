@@ -84,7 +84,7 @@
 ## §8. Đếm file Ngày 55 + kết luận
 
 - Diff so với main sau đẩy vòng 2 Ngày 54 `2f076ec` (2 commit team `a1476e3` + `fc9dafc`): **6 file, +696/−39** (code sản xuất đổi: `scripts/verify.sh` đổi thứ tự build trước test-db; test đổi/thêm: `blob-cleanup.ts` + `blob-cleanup.test.ts` mới, `blob-v1.db.test.ts`, `bulk-toggle-auth.db.test.ts`; `package.json` chỉ thêm `blob-cleanup.test.ts` vào script `test`; 1 báo cáo này).
-- Báo cáo này: N dòng, sha256 `ĐIỀN SAU COMMIT BÁO CÁO` (tại commit TEAM).
+- Báo cáo này: 92 dòng, sha256 `b086128d587372d7bc2392eedb5be0ba579b089da7b605192c62e105408bcd0c` (tại commit `6678183`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: P1 dọn dẹp cặp -d/-t ĐẠT (mock + dry-run), P1 guard store trống ĐẠT (mock), P2 V1.1 trang thật ĐẠT (dry-run), P2 V1.2–V1.5 qua wizard ĐẠT (dry-run), P2 test quyền trên build mới ĐẠT (đỏ khi gỡ guard, xanh khi khôi phục, assert 303 + `x-action-redirect`), P3 đã ghi đủ trạng thái xoay khóa + live vòng 2 Ngày 54; P1.3 CHƯA KIỂM (chờ Henry mở CSV), P2 LIVE CHƯA KIỂM (chờ Henry đồng ý store + đặt token); A vẫn CHƯA KIỂM (vòng 21, đã hoãn theo quyết định Henry 10:22 05/12); battery 2 lần EXIT=0 (1 lần chạy lại sau lỗi cổng, 1 lần chạy lại sau VM thay), số test không giảm; tag theo §0 do Pi Em quyết định ở §10.
 
 ## §10. Kiểm độc lập của Pi Em — Pi Em điền sau khi kiểm
