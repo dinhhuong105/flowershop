@@ -16,13 +16,32 @@
 //   bởi harness này: token chỉ đi qua biến môi trường vào SDK
 //   @vercel/blob. Log chỉ ghi số lượng URL, tiền tố, mã lỗi đã
 //   che — không ghi URL Blob đầy đủ (URL có thể lộ store id).
-// - DỌN DẸP: mọi ảnh pipeline tạo ra nằm dưới `uploads/` (adapter
-//   Blob cố định tiền tố này, KHÔNG nhận tiền tố tùy chọn) nên
-//   harness ghi danh sách URL đã tạo và xóa đúng danh sách đó
-//   (đúng điều khoản dự phòng của đặc tả Ngày 53 V1). Riêng file
-//   probe trực tiếp dùng tiền tố `e2e-d53/`; test cuối liệt kê lại
-//   tiền tố này và bắt buộc còn 0 file. after() dọn best-effort
-//   phần còn sót nếu một test giữa chừng fail.
+// - DỌN DẸP (Ngày 55 P1): mọi ảnh pipeline tạo ra nằm dưới
+//   `uploads/` (adapter Blob cố định tiền tố này, KHÔNG nhận tiền
+//   tố tùy chọn). Harness theo dõi URL qua helper blob-cleanup:
+//   mỗi URL hiển thị -d.webp được mở rộng thành cả cặp -d/-t nên
+//   bản thu nhỏ không còn sót (lỗi gốc verdict Ngày 54:
+//   fetchRowImages chỉ trả saved.url). after() xóa URL đã theo
+//   dõi rồi quét lại cả `uploads/` lẫn `e2e-d53/` để bắt phần sót
+//   nếu test fail trước khi track — an toàn vì guard đầu đã đảm
+//   bảo store trống lúc bắt đầu. Test cuối (V1.9) bắt buộc cả hai
+//   tiền tố còn 0 file. Logic theo dõi/xóa/guard được kiểm bằng
+//   test mock (src/lib/admin/blob-cleanup.test.ts, không cần token).
+// - CHẶN CHẠY NHẦM STORE (Ngày 55 P1): before() liệt kê toàn
+//   store (đi hết phân trang) và FAIL rõ ràng, không ghi gì, nếu
+//   store đã có bất kỳ file nào — chặn cả trường hợp đặt nhầm
+//   token Production đang có dữ liệu.
+// - V1.1 (Ngày 55 P2): mở trang sản phẩm THẬT trên server
+//   standalone và thấy ảnh hiển thị (không chỉ GET URL Blob).
+//   Cần build trước (.next/standalone/server.js); thiếu build thì
+//   V1.1 FAIL rõ ràng, không skip. SP import tạo ra ở trạng thái
+//   isActive=false/needsReview=true nên harness bật hiển thị cho
+//   đúng 3 SP V1.1 của mình (DB test) trước khi mở trang.
+// - V1.2–V1.5 (Ngày 55 P2): đi qua import wizard (runImportCsv)
+//   và khẳng định không có file mới nào được tải lên (snapshot
+//   uploads/ trước/sau). BẪY: fetchRowImages truyền
+//   allowLoopbackForTest=true khi đủ cả 2 biến env, nên ca V1.2
+//   qua wizard phải TẮT 2 biến đó trong ca rồi khôi phục sau.
 // - Chạy: npx tsx --test src/lib/admin/blob-v1.db.test.ts
 //   (KHÔNG nối vào `npm test` mặc định — điều phối viên quyết.
 //   Cần DB test localhost cho các ca qua import wizard.)
@@ -34,10 +53,21 @@ process.loadEnvFile(".env");
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { existsSync } from "node:fs";
 import http from "node:http";
+import { createServer } from "node:net";
+import { spawn, type ChildProcess } from "node:child_process";
 import sharp from "sharp";
 import { del as blobDel, head as blobHead, list as blobList, put as blobPut } from "@vercel/blob";
 import { SafeFetchError, safeFetch } from "@/lib/safe-fetch";
+import {
+  assertBlobStoreEmpty,
+  deleteBlobUrls,
+  expandImageUrls,
+  listAllBlobs,
+  snapshotBlobPathnames,
+  type BlobStoreClient,
+} from "./blob-cleanup";
 
 // Token chỉ đọc MỘT LẦN từ môi trường; không in, không ghi file.
 // Chuỗi rỗng / chỉ khoảng trắng = chưa có token → SKIP.
@@ -81,19 +111,50 @@ if (!HAS_TOKEN) {
     let port = 0;
     let catId = 0;
     let runId = "";
+    // Server standalone phục vụ trang sản phẩm thật (V1.1, Ngày 55
+    // P2) — khởi động lười trong V1.1, tắt ở after().
+    let standalone: { server: ChildProcess; port: number; base: string } | null = null;
     // Mọi URL Blob pipeline tạo ra (uploads/...) — xóa đúng danh
     // sách này ở test dọn dẹp cuối (adapter không nhận tiền tố).
+    // Danh sách đã MỞ RỘNG cả cặp -d/-t qua helper blob-cleanup
+    // (Ngày 55 P1) nên bản thu nhỏ không còn sót.
     const createdBlobUrls: string[] = [];
     // File probe trực tiếp dưới e2e-d53/ (xóa + liệt kê lại).
     const probePathnames: string[] = [];
+    // Client Blob thật cho helper (SDK @vercel/blob + token env).
+    const realBlobClient: BlobStoreClient = {
+      list: async (opts) => {
+        const res = await blobList({
+          prefix: opts.prefix,
+          cursor: opts.cursor,
+          limit: opts.limit,
+          token: TOKEN,
+        });
+        return {
+          blobs: res.blobs.map((b) => ({ pathname: b.pathname, url: b.url })),
+          cursor: res.cursor,
+        };
+      },
+      del: async (url) => {
+        await blobDel(url, { token: TOKEN });
+      },
+    };
 
     const trackUrls = (urls: string[]): void => {
-      for (const u of urls) {
+      for (const u of expandImageUrls(urls)) {
         if (u && !createdBlobUrls.includes(u)) createdBlobUrls.push(u);
       }
     };
 
+    /** Ảnh chụp tập pathname dưới uploads/ (so sánh trước/sau). */
+    const snapshotUploads = (): Promise<Set<string>> =>
+      snapshotBlobPathnames(realBlobClient, "uploads/");
+
     before(async () => {
+      // P1 Ngày 55 — chặn chạy nhầm store: FAIL rõ ràng, không ghi
+      // gì, nếu store đã có bất kỳ file nào trước khi bắt đầu.
+      await assertBlobStoreEmpty(realBlobClient);
+      console.log("[blob-v1] guard: store trống lúc bắt đầu (0 file).");
       const dbHost = (() => {
         try {
           return new URL((process.env.DATABASE_URL ?? "").trim()).hostname;
@@ -189,13 +250,43 @@ if (!HAS_TOKEN) {
         server.closeAllConnections?.();
         server.close(() => resolve());
       });
-      // Best-effort: xóa URL Blob còn sót (nếu test dọn dẹp chưa
-      // chạy hết vì fail giữa chừng). Không ném lỗi ở after.
-      for (const u of [...createdBlobUrls, ...probePathnames.map((p) => p)]) {
+      if (standalone) {
+        standalone.server.kill("SIGTERM");
+        await sleep(500);
+        standalone = null;
+      }
+      // Best-effort: xóa URL Blob đã theo dõi (helper mở rộng cả
+      // cặp -d/-t), rồi QUÉT LẠI cả `uploads/` lẫn `e2e-d53/` để
+      // bắt phần sót nếu một test fail trước khi track. Quét này an
+      // toàn vì guard đầu đã đảm bảo store trống lúc bắt đầu — mọi
+      // file còn lại đều do harness tạo. Không ném lỗi ở after.
+      try {
+        const res = await deleteBlobUrls(realBlobClient, createdBlobUrls);
+        if (res.failed.length > 0) {
+          console.log(
+            `[blob-v1] after(): ${res.failed.length} URL xóa lỗi, quét tiền tố sẽ thử lại.`,
+          );
+        }
+      } catch {
+        // Quét tiền tố bên dưới vẫn chạy.
+      }
+      for (const prefix of ["uploads/", E2E_PREFIX]) {
         try {
-          await blobDel(u, { token: TOKEN });
+          const leftovers = await listAllBlobs(realBlobClient, prefix);
+          for (const b of leftovers) {
+            try {
+              await blobDel(b.url, { token: TOKEN });
+            } catch {
+              // Đã mất / không xóa được — ghi nhận ở log dọn dẹp, không fail thêm.
+            }
+          }
+          if (leftovers.length > 0) {
+            console.log(
+              `[blob-v1] after(): quét ${prefix} thấy ${leftovers.length} file sót, đã xóa best-effort.`,
+            );
+          }
         } catch {
-          // Đã mất / không xóa được — ghi nhận ở log dọn dẹp, không fail thêm.
+          // Không liệt kê được — không fail thêm.
         }
       }
       try {
@@ -236,7 +327,84 @@ if (!HAS_TOKEN) {
       return { batchId: created.batchId, run };
     }
 
-    it("V1.1: URL ảnh JPG, PNG, WebP hợp lệ qua import wizard → ảnh nằm trên Blob, GET được 200", async () => {
+    function sleep(ms: number): Promise<void> {
+      return new Promise((r) => setTimeout(r, ms));
+    }
+
+    async function pickFreePort(): Promise<number> {
+      return new Promise((resolve, reject) => {
+        const probe = createServer();
+        probe.once("error", reject);
+        probe.listen(0, "127.0.0.1", () => {
+          const p = (probe.address() as { port: number }).port;
+          probe.close(() => resolve(p));
+        });
+      });
+    }
+
+    // Khởi động server standalone từ build hiện có (mẫu
+    // bulk-toggle-auth.db.test.ts) và trả base URL. THIẾU BUILD thì
+    // NÉM LỖI RÕ RÀNG — V1.1 FAIL thay vì skip lặng lẽ (Ngày 55 P2).
+    async function ensureStandalone(): Promise<string> {
+      if (standalone) return standalone.base;
+      if (!existsSync(".next/standalone/server.js")) {
+        throw new Error(
+          "[blob-v1] V1.1 cần build standalone (.next/standalone/server.js) — " +
+            "chạy `npm run build` trước. Không skip: chưa có build thì chưa chứng minh được ảnh hiện ở trang thật.",
+        );
+      }
+      const PORT = await pickFreePort();
+      const BASE = `http://127.0.0.1:${PORT}`;
+      let childStderr = "";
+      let childExit: { code: number | null; signal: NodeJS.Signals | null } | null = null;
+      const child = spawn(
+        process.execPath,
+        ["--env-file=.env", ".next/standalone/server.js"],
+        {
+          cwd: process.cwd(),
+          env: { ...process.env, PORT: String(PORT), HOSTNAME: "127.0.0.1" },
+          stdio: ["ignore", "ignore", "pipe"],
+        },
+      );
+      child.stderr?.on("data", (chunk: Buffer) => {
+        childStderr += chunk.toString();
+        if (childStderr.length > 8192) childStderr = childStderr.slice(-8192);
+      });
+      child.once("exit", (code, signal) => {
+        childExit = { code, signal };
+      });
+      child.once("error", (err) => {
+        childStderr += `spawn error: ${err.message}\n`;
+        childExit ??= { code: null, signal: null };
+      });
+      const failIfExited = (): void => {
+        if (!childExit) return;
+        throw new Error(
+          `server standalone thoát sớm trên cổng ${PORT} ` +
+            `(code=${childExit.code}, signal=${childExit.signal})` +
+            (childStderr.trim() ? ` — stderr: ${childStderr.trim()}` : " — không có stderr"),
+        );
+      };
+      const deadline = Date.now() + 30_000;
+      for (;;) {
+        failIfExited();
+        let ready = false;
+        try {
+          const res = await fetch(`${BASE}/`);
+          if (res.ok && (res.headers.get("content-type") ?? "").includes("text/html")) ready = true;
+        } catch {
+          // Chưa lên — thử lại.
+        }
+        if (ready) break;
+        failIfExited();
+        if (Date.now() > deadline) throw new Error("server standalone không lên trong 30s");
+        await sleep(500);
+      }
+      standalone = { server: child, port: PORT, base: BASE };
+      return BASE;
+    }
+
+    it("V1.1: URL ảnh JPG, PNG, WebP hợp lệ qua import wizard → ảnh nằm trên Blob, HIỆN Ở TRANG SẢN PHẨM THẬT", async () => {
       const csv = [
         "sku,name,price,category,imageUrls",
         `V1-JPG,Bó Hoa V1 JPG,150000,Hoa tươi,http://127.0.0.1:${port}/valid.jpg`,
@@ -250,7 +418,7 @@ if (!HAS_TOKEN) {
       assert.equal(run.created, 3, `phải tạo 3 sản phẩm, thực tế created=${run.created} errors=${run.errors}`);
       const products = await db.product.findMany({
         where: { source: "import", sku: { in: ["V1-JPG", "V1-PNG", "V1-WEBP"] } },
-        select: { sku: true, images: true },
+        select: { sku: true, slug: true, images: true },
         orderBy: { sku: "asc" },
       });
       assert.equal(products.length, 3);
@@ -269,10 +437,38 @@ if (!HAS_TOKEN) {
           await res.arrayBuffer();
         }
       }
-      console.log(`[blob-v1] V1.1: 3 SP tạo, ${createdBlobUrls.length} URL Blob đã GET 200 (host: ${blobHostOf(createdBlobUrls[0] ?? "")}).`);
+      // Ngày 55 P2 — MỞ TRANG SẢN PHẨM THẬT, không chỉ GET URL Blob:
+      // SP import tạo ra ở trạng thái isActive=false/needsReview=true
+      // (ẩn khỏi shop) nên bật hiển thị cho đúng 3 SP V1.1 của mình
+      // (DB test) rồi GET /hoa-tuoi/<slug> trên server standalone
+      // và khẳng định URL ảnh Blob xuất hiện trong HTML (Gallery
+      // render <img src="..."> cho ảnh chính).
+      const base = await ensureStandalone();
+      await db.product.updateMany({
+        where: { source: "import", sku: { in: ["V1-JPG", "V1-PNG", "V1-WEBP"] } },
+        data: { isActive: true, needsReview: false },
+      });
+      for (const p of products) {
+        const pageRes = await fetch(`${base}/${CAT_SLUG}/${p.slug}`);
+        assert.equal(pageRes.status, 200, `${p.sku}: GET /${CAT_SLUG}/${p.slug} phải 200, nhận ${pageRes.status}`);
+        assert.match(
+          pageRes.headers.get("content-type") ?? "",
+          /text\/html/,
+          `${p.sku}: trang sản phẩm phải trả text/html`,
+        );
+        const html = await pageRes.text();
+        for (const u of p.images) {
+          assert.ok(
+            html.includes(u),
+            `${p.sku}: trang sản phẩm phải chứa URL ảnh Blob ${blobHostOf(u)} trong HTML (ảnh hiển thị thật)`,
+          );
+        }
+      }
+      console.log(`[blob-v1] V1.1: 3 SP tạo, ${createdBlobUrls.length} URL Blob đã GET 200 (host: ${blobHostOf(createdBlobUrls[0] ?? "")}); cả 3 trang /${CAT_SLUG}/<slug> đều 200 và chứa URL ảnh Blob trong HTML.`);
     });
 
-    it("V1.2: URL trỏ localhost / IP nội bộ / 169.254.169.254 bị từ chối, không tải lên", async () => {
+    it("V1.2: URL trỏ localhost / IP nội bộ / 169.254.169.254 bị từ chối QUA WIZARD, không tải lên", async () => {
+      // (a) Trực tiếp: safeFetch chặn khi không có cờ loopback.
       const bad = [
         `http://localhost:${port}/valid.png`,
         `http://127.0.0.1:${port}/valid.png`,
@@ -288,13 +484,56 @@ if (!HAS_TOKEN) {
           `URL ${url} phải bị chặn (blocked)`,
         );
       }
-      console.log(`[blob-v1] V1.2: ${bad.length} URL nội bộ/đặc dụng đều bị chặn (blocked), không có upload.`);
+      // (b) Qua import wizard — BẪY (Ngày 55 P2): fetchRowImages
+      // truyền allowLoopbackForTest=true khi đủ cả 2 biến env, nên
+      // trong ca này phải TẮT 2 biến đó (khôi phục ở finally) thì
+      // wizard mới chặn localhost/127.0.0.1 như production.
+      const beforeSet = await snapshotUploads();
+      const savedAllow = process.env.SAFE_FETCH_ALLOW_LOOPBACK;
+      const savedTest = process.env.SAFE_FETCH_TEST_MODE;
+      try {
+        delete process.env.SAFE_FETCH_ALLOW_LOOPBACK;
+        delete process.env.SAFE_FETCH_TEST_MODE;
+        const csv = [
+          "sku,name,price,category,imageUrls",
+          `V1-BLOCK-LOCAL,Bó Hoa V1 Chặn Local,150000,Hoa tươi,http://localhost:${port}/valid.png`,
+          `V1-BLOCK-127,Bó Hoa V1 Chặn 127,150000,Hoa tươi,http://127.0.0.1:${port}/valid.png`,
+          "V1-BLOCK-10,Bó Hoa V1 Chặn 10,150000,Hoa tươi,http://10.0.0.5/x.png",
+          "V1-BLOCK-192,Bó Hoa V1 Chặn 192,150000,Hoa tươi,http://192.168.1.1/x.png",
+          "V1-BLOCK-169,Bó Hoa V1 Chặn 169,150000,Hoa tươi,http://169.254.169.254/latest/meta-data/",
+        ].join("\n");
+        const { run } = await runImportCsv("v1-blocked.csv", csv);
+        assert.equal(run.ok, true);
+        if (!run.ok) throw new Error("lô import lỗi");
+        assert.equal(run.created, 5, `5 dòng xấu vẫn tạo SP (thiếu ảnh), thực tế created=${run.created}`);
+        assert.ok(run.errors >= 5, `mỗi dòng xấu phải tính 1 lỗi ảnh, thực tế errors=${run.errors}`);
+        const blocked = await db.product.findMany({
+          where: { source: "import", sku: { startsWith: "V1-BLOCK-" } },
+          select: { sku: true, images: true },
+        });
+        assert.equal(blocked.length, 5);
+        for (const p of blocked) {
+          assert.equal(p.images.length, 0, `${p.sku} không được có ảnh`);
+        }
+      } finally {
+        if (savedAllow !== undefined) process.env.SAFE_FETCH_ALLOW_LOOPBACK = savedAllow;
+        else delete process.env.SAFE_FETCH_ALLOW_LOOPBACK;
+        if (savedTest !== undefined) process.env.SAFE_FETCH_TEST_MODE = savedTest;
+        else delete process.env.SAFE_FETCH_TEST_MODE;
+      }
+      const afterSet = await snapshotUploads();
+      assert.deepEqual(
+        afterSet,
+        beforeSet,
+        "wizard chặn localhost/IP nội bộ: không được tải file mới lên uploads/",
+      );
+      console.log(`[blob-v1] V1.2: ${bad.length} URL nội bộ/đặc dụng đều bị chặn trực tiếp; qua wizard: 5 SP tạo thiếu ảnh, errors>=5, snapshot uploads/ không đổi.`);
     });
 
-    it("V1.3: URL chuyển hướng sang IP nội bộ bị từ chối ở bước chuyển hướng", async () => {
-      // Máy chủ giả local trả 302 → 169.254.169.254. Bước đầu được
-      // phép nhờ cờ loopback test-only; bước redirect kiểm lại toàn
-      // bộ quy tắc nên 169.254/16 vẫn bị chặn.
+    it("V1.3: URL chuyển hướng sang IP nội bộ bị từ chối QUA WIZARD, không tải lên", async () => {
+      // (a) Trực tiếp: máy chủ giả local trả 302 → 169.254.169.254.
+      // Bước đầu được phép nhờ cờ loopback test-only; bước redirect
+      // kiểm lại toàn bộ quy tắc nên 169.254/16 vẫn bị chặn.
       await assert.rejects(
         () =>
           safeFetch(`http://127.0.0.1:${port}/redirect-internal`, {
@@ -305,10 +544,31 @@ if (!HAS_TOKEN) {
           err instanceof SafeFetchError && err.code === "blocked",
         "redirect sang 169.254.169.254 phải bị chặn (blocked)",
       );
-      console.log("[blob-v1] V1.3: redirect sang IP nội bộ bị chặn ở bước chuyển hướng.");
+      // (b) Qua import wizard (cờ loopback BẬT để tới được máy chủ
+      // giả ở bước đầu; bước redirect vẫn bị chặn như (a)).
+      const beforeSet = await snapshotUploads();
+      const csv = [
+        "sku,name,price,category,imageUrls",
+        `V1-REDIR,Bó Hoa V1 Chuyển Hướng,150000,Hoa tươi,http://127.0.0.1:${port}/redirect-internal`,
+      ].join("\n");
+      const { run } = await runImportCsv("v1-redirect.csv", csv);
+      assert.equal(run.ok, true);
+      if (!run.ok) throw new Error("lô import lỗi");
+      assert.equal(run.created, 1, `dòng redirect vẫn tạo SP (thiếu ảnh), thực tế created=${run.created}`);
+      assert.ok(run.errors >= 1, `dòng redirect phải tính lỗi, thực tế errors=${run.errors}`);
+      const p = await db.product.findFirst({
+        where: { source: "import", sku: "V1-REDIR" },
+        select: { images: true },
+      });
+      assert.ok(p, "phải tạo được SP V1-REDIR");
+      assert.equal(p.images.length, 0, "SP redirect không được có ảnh");
+      const afterSet = await snapshotUploads();
+      assert.deepEqual(afterSet, beforeSet, "redirect bị chặn: không được tải file mới lên uploads/");
+      console.log("[blob-v1] V1.3: redirect sang IP nội bộ bị chặn trực tiếp và qua wizard; snapshot uploads/ không đổi.");
     });
 
-    it("V1.4: file vượt giới hạn dung lượng bị từ chối, thông báo rõ dòng lỗi", async () => {
+    it("V1.4: file vượt giới hạn dung lượng bị từ chối QUA WIZARD, không tải lên", async () => {
+      // (a) Trực tiếp.
       await assert.rejects(
         () =>
           safeFetch(`http://127.0.0.1:${port}/big.png`, {
@@ -321,10 +581,30 @@ if (!HAS_TOKEN) {
           /vượt giới hạn/.test(err.message),
         "ảnh > 3 MB phải lỗi too_large với thông báo rõ",
       );
-      console.log("[blob-v1] V1.4: ảnh > 3 MB bị từ chối (too_large, có dòng lỗi rõ).");
+      // (b) Qua import wizard.
+      const beforeSet = await snapshotUploads();
+      const csv = [
+        "sku,name,price,category,imageUrls",
+        `V1-BIG,Bó Hoa V1 Quá Cỡ,150000,Hoa tươi,http://127.0.0.1:${port}/big.png`,
+      ].join("\n");
+      const { run } = await runImportCsv("v1-oversize.csv", csv);
+      assert.equal(run.ok, true);
+      if (!run.ok) throw new Error("lô import lỗi");
+      assert.equal(run.created, 1, `dòng quá cỡ vẫn tạo SP (thiếu ảnh), thực tế created=${run.created}`);
+      assert.ok(run.errors >= 1, `dòng quá cỡ phải tính lỗi, thực tế errors=${run.errors}`);
+      const p = await db.product.findFirst({
+        where: { source: "import", sku: "V1-BIG" },
+        select: { images: true },
+      });
+      assert.ok(p, "phải tạo được SP V1-BIG");
+      assert.equal(p.images.length, 0, "SP quá cỡ không được có ảnh");
+      const afterSet = await snapshotUploads();
+      assert.deepEqual(afterSet, beforeSet, "ảnh quá cỡ: không được tải file mới lên uploads/");
+      console.log("[blob-v1] V1.4: ảnh > 3 MB bị từ chối trực tiếp và qua wizard (too_large, có dòng lỗi rõ); snapshot uploads/ không đổi.");
     });
 
-    it("V1.5: HTML giả đuôi .jpg bị từ chối (cả khi khai image/jpeg lẫn text/html)", async () => {
+    it("V1.5: HTML giả đuôi .jpg bị từ chối QUA WIZARD, không tải lên", async () => {
+      // (a) Trực tiếp, cả khi khai image/jpeg lẫn text/html.
       for (const path of ["/fake.jpg", "/html.jpg"]) {
         await assert.rejects(
           () =>
@@ -337,7 +617,29 @@ if (!HAS_TOKEN) {
           `${path} phải lỗi bad_content_type`,
         );
       }
-      console.log("[blob-v1] V1.5: HTML giả .jpg bị từ chối cả 2 dạng khai báo.");
+      // (b) Qua import wizard.
+      const beforeSet = await snapshotUploads();
+      const csv = [
+        "sku,name,price,category,imageUrls",
+        `V1-FAKE,Bó Hoa V1 Giả JPG,150000,Hoa tươi,http://127.0.0.1:${port}/fake.jpg`,
+        `V1-HTML,Bó Hoa V1 Giả HTML,150000,Hoa tươi,http://127.0.0.1:${port}/html.jpg`,
+      ].join("\n");
+      const { run } = await runImportCsv("v1-fake-html.csv", csv);
+      assert.equal(run.ok, true);
+      if (!run.ok) throw new Error("lô import lỗi");
+      assert.equal(run.created, 2, `2 dòng giả vẫn tạo SP (thiếu ảnh), thực tế created=${run.created}`);
+      assert.ok(run.errors >= 2, `mỗi dòng giả phải tính 1 lỗi, thực tế errors=${run.errors}`);
+      const fakes = await db.product.findMany({
+        where: { source: "import", sku: { in: ["V1-FAKE", "V1-HTML"] } },
+        select: { sku: true, images: true },
+      });
+      assert.equal(fakes.length, 2);
+      for (const p of fakes) {
+        assert.equal(p.images.length, 0, `${p.sku} không được có ảnh`);
+      }
+      const afterSet = await snapshotUploads();
+      assert.deepEqual(afterSet, beforeSet, "HTML giả: không được tải file mới lên uploads/");
+      console.log("[blob-v1] V1.5: HTML giả .jpg bị từ chối trực tiếp (cả 2 dạng khai báo) và qua wizard; snapshot uploads/ không đổi.");
     });
 
     it("V1.6: URL 404 hoặc quá thời gian chờ → dòng đó lỗi, các dòng khác vẫn xử lý", async () => {
@@ -443,12 +745,22 @@ if (!HAS_TOKEN) {
 
     it("V1.9 (cuối): xóa sạch mọi file thử rồi liệt kê lại để xác nhận còn 0", async () => {
       // Xóa file probe e2e-d53/ + mọi URL Blob pipeline đã tạo.
+      // createdBlobUrls đã mở rộng cả cặp -d/-t (Ngày 55 P1) nên
+      // bản thu nhỏ cũng bị xóa, không chỉ bản hiển thị.
       for (const u of probePathnames) {
         await blobDel(u, { token: TOKEN });
       }
       for (const u of createdBlobUrls) {
         await blobDel(u, { token: TOKEN });
       }
+      // Ngày 55 P1: bắt buộc CẢ HAI tiền tố còn 0 — liệt kê
+      // uploads/ sẽ bắt được bản -t sót nếu trackUrls bỏ sót.
+      const remainingUploads = await listAllBlobs(realBlobClient, "uploads/");
+      assert.equal(
+        remainingUploads.length,
+        0,
+        `tiền tố uploads/ phải còn 0 file sau khi xóa, thực tế còn ${remainingUploads.length}: ${remainingUploads.slice(0, 5).map((b) => b.pathname).join(", ")}`,
+      );
       const remaining = await blobList({ prefix: E2E_PREFIX, token: TOKEN });
       assert.equal(
         remaining.blobs.length,
@@ -460,8 +772,8 @@ if (!HAS_TOKEN) {
         await assert.rejects(() => blobHead(u, { token: TOKEN }), "URL Blob đã xóa phải không còn head được");
       }
       console.log(
-        `[blob-v1] V1.9: đã xóa ${probePathnames.length} file probe + ${createdBlobUrls.length} URL Blob pipeline; ` +
-          `liệt kê lại ${E2E_PREFIX} còn 0; head() từng URL pipeline đều báo không còn.`,
+        `[blob-v1] V1.9: đã xóa ${probePathnames.length} file probe + ${createdBlobUrls.length} URL Blob pipeline (cả -d lẫn -t); ` +
+          `liệt kê lại uploads/ còn 0 và ${E2E_PREFIX} còn 0; head() từng URL pipeline đều báo không còn.`,
       );
       createdBlobUrls.length = 0;
       probePathnames.length = 0;
