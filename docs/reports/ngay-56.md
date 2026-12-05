@@ -98,4 +98,49 @@
 - Báo cáo này: 101 dòng, sha256 `680749b22325c73ae59d80fb8123dd2a3b4d051f93984504d0a81184ed12ab50` (tại commit `0554e09`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: P1 chốt chặn store ĐẠT (mock; red-first có thật — đỏ 2 fail delCalls=2, xanh 4/4, Tét Tơ tái tạo đỏ độc lập), P2 assert `<img>` src ĐẠT (mock + dry-run mock; meta/JSON-LD/link/text/srcset-only/comment đều FAIL), P3 dry-run với store giả trong repo ĐẠT (mock 9/9, SKIP 1/1, không còn script ngoài repo); B9 đã kiểm — sửa chỉ chạm harness, DB sạch 0 lô v1- / 0 SP V1-, giới hạn 5 lô/giờ ghi rõ cho lần LIVE; mock không chứng minh phục vụ CDN công khai; P1.3 CHƯA KIỂM (chờ Henry mở CSV), P2 LIVE CHƯA KIỂM (chờ Henry đồng ý store + đặt token), A vẫn CHƯA KIỂM (vòng 22); battery 2 lần EXIT=0, số test không giảm; tag theo §0 do Pi Em quyết định ở §10.
 
-## §10. Kiểm độc lập của Pi Em (chờ Pi Em điền)
+## §10. Kiểm độc lập của Pi Em (02:18–02:34 giờ VN, 06/12/2026)
+
+- VM lúc kiểm: uptime 1:42 lúc 02:18, Postgres online; không bị thay VM trong ca kiểm. Branch làm việc `day56-work`, HEAD `229f476`; local main vẫn `d73e4dd`.
+
+### §10.1. Diff đọc trực tiếp — khớp báo cáo
+
+- `git diff d73e4dd..229f476 --stat`: **10 file, +816/−156** — khớp §8 (9 file team +715/−156; báo cáo +101 dòng). `package.json` chỉ thêm `blob-v1-html.test.ts` + `blob-v1-lifecycle.test.ts` vào script `test` và thêm script `test:blob-v1:mock`. Không có diff ở `prisma/`, `src/lib/backup/`, auth (totp), cron, `scripts/verify.sh`. `.github/workflows/` vẫn untracked, không chạm.
+- Code sản xuất đổi duy nhất ở `src/lib/admin/import-batches.ts`: thêm tham số tùy chọn `blobClient?: BlobClient` cho `fetchRowImages` và `opts?: { blobClient?: BlobClient }` cho `runImportChunk`, truyền xuống `saveImageVariants` (vốn đã nhận `blobClient?` từ trước) — không đổi hành vi mặc định khi không truyền. `blob-mock-store.ts`, `blob-v1-html.ts`, `blob-v1-lifecycle.ts` là helper/test, không phải đường code production.
+
+### §10.2. Code đọc trực tiếp — đúng đặc tả
+
+- `src/lib/admin/blob-v1-lifecycle.ts` (mới): `before()` gọi `assertBlobStoreEmpty` rồi mới bật `passed = true`; `guardPassed` là getter đọc `passed`; `after()` chạy hook dọn ngoài Blob best-effort trong `try/catch`, rồi **`if (!passed) return;` trước mọi lần `del`** — kể cả quét tiền tố `uploads/`/`e2e-d53/`; hook đóng server bắt vào `const srv` và kiểm `if (srv)`; dọn DB có `if (db)` bao quanh.
+- `src/lib/admin/blob-v1-html.ts` (mới): `assertImageShownInImgTag` parse `<img src>` (bỏ comment/script/style, giải mã `&amp;`); thông báo lỗi chỉ ghi host, không lộ URL Blob đầy đủ.
+- Harness `blob-v1.db.test.ts` gọi đúng module lifecycle (`before()` → `lifecycle.before()`, `after()` → `lifecycle.after(createdBlobUrls)`) và dùng `assertImageShownInImgTag` thay `html.includes(u)` ở V1.1.
+- B9: `git diff d73e4dd..229f476 -- src/lib/admin/import-batches.ts` không chạm dòng nào của giới hạn `IMPORT_MAX_BATCHES_PER_HOUR = 5` (grep chuỗi lỗi trong diff = 0 dòng) — sửa chỉ ở file test (xóa lô DONE sau mỗi lần chạy).
+
+### §10.3. Log đỏ/xanh đọc trực tiếp — red-first có thật
+
+- Chốt chặn: đỏ `blob-guard-red-01.log` (tests 4, pass 2, fail 2 — `after() không được gọi del lần nào khi guard chưa qua, thực tế delCalls=2`); xanh `blob-guard-green-01.log` (4/4); Tét Tơ chạy lại `pi-guard-rerun-01.log` (4/4) và tái tạo đỏ độc lập `pi-guard-red-rerun-01.log` (tests 4, pass 2, fail 2, delCalls=2) sau khi xóa tạm dòng `if (!passed) return;`.
+- Assert `<img>`: `blob-img-assert-01.log` (6/6) và Tét Tơ chạy lại `pi-img-rerun-01.log` (6/6).
+- Mock: `blob-v1-mock-01.log` (tests 9, pass 7, fail 2 — V1.6/V1.7 fail đúng lỗi B9) → `blob-v1-mock-02.log` (9/9); Tét Tơ chạy lại `pi-mock-rerun-01.log` (9/9). SKIP không token: `blob-v1-skip-01.log` + `pi-skip-rerun-01.log` (1/1 cả hai).
+- Lệch nhỏ đã ghi: `blob-lint-01.log` và `blob-lint-02.log` của Cốt Đơ rỗng 0 byte (không tự chứng minh được lint) — lint được chứng minh lại bằng battery của Pi Em (PASS, xem §10.5). Comment dòng 22 `blob-v1-lifecycle.ts` lỗi mã hóa (`c�� guardPassed`) — chỉ là comment, không chặn.
+- Không còn script Ngày 56 ngoài repo: `find ~/workspace -maxdepth 1 -newer ngay-56-dac-ta.md (*.mjs|*.sh)` = rỗng.
+
+### §10.4. P1.3/P2/A CHƯA KIỂM — xác nhận độc lập
+
+- `.env` local: `grep -c BLOB` = **0** — không có token Blob nào. Nhánh LIVE V1 chưa chạy; mọi "ĐẠT" của harness là mock + dry-run với store giả trong bộ nhớ.
+- Mock KHÔNG chứng minh phục vụ CDN công khai (bước GET công khai URL Blob ở V1.1 được thay bằng tra trực tiếp store giả — team đã ghi rõ trong code + báo cáo).
+- P1.3 chờ Henry mở CSV; P2 chờ Henry đồng ý store riêng + tự đặt token (nay chờ thêm P1 + P2 Ngày 56 — điều kiện team đã đủ).
+
+### §10.5. Battery độc lập của Pi Em — EXIT=0
+
+- Log `~/workspace/day56-pi-shots/pi-verify-full56-main.log` + `run-2026-12-06_02-18-48/`, **02:18:48→02:33:49 giờ VN, EXIT=0**: typecheck PASS, lint PASS, unit **785/785**, og-image **18/18**, build PASS (74s, chạy TRƯỚC test-db theo thứ tự mới), test-db **315/315**, test-security **251/251**, e2e **164/164** (31+16+50+13+54), đếm 418/Hydration = **0**, baseline 21/3/4, **0 dòng `✖ failing tests:`**.
+- test:head: server 3443 khởi bằng `start-standalone.sh` (PID 56732, home 200), **6 PASS + 2 SKIP, exit 0** (log `pi-test-head56.log`).
+
+### §10.6. A kiểm lại (live, 02:18 giờ VN)
+
+- Cron không secret **401**; `/api/health/backup` `{"ok":true}` **200**; home **200**; `/api/health` commit `d73e4dd`. A vẫn **CHƯA KIỂM** (vòng 22).
+
+### §10.7. Kết luận tag: v1.0-rc18
+
+- Đủ điều kiện tag **v1.0-rc18**: có đổi code sản xuất, mọi cổng xanh, số test không giảm (unit 785 ≥ 775, test-db 315, e2e 164, og-image 18, test:head 6+2). V1 LIVE chưa kiểm không chặn tag (theo đặc tả).
+
+### §10.8. Đẩy + live sau đẩy
+
+- (Pi Em điền sau khi đẩy — ghi lần kiểm live ở CẢ commit trước đẩy VÀ commit sau đẩy vòng 2, theo yêu cầu verdict Ngày 53 điểm 5.)
