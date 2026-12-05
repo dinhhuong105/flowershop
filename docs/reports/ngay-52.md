@@ -88,3 +88,46 @@
 - Đếm (so với remote main `56954cf`, bỏ ci.yml untracked): **4 file, +35/−19 trước báo cáo** — `README.md` (+9/−3), `docs/go-live-checklist.md` (+4/−2), `docs/phan-f-checklist.md` (+9/−1), `docs/van-hanh.md` (+13/−13). **Tính cả báo cáo này: 5 file, +125/−19 — báo cáo này 90 dòng** (+90/−0). `prisma/` diff = 0; **code sản xuất diff = 0**; chỉ sửa tài liệu.
 - **Phán xét tag của team: GIỮ v1.0-rc14.** Chỉ đổi `docs/`, code sản xuất và `prisma/` không đổi. Không có battery mới (đặc tả không yêu cầu).
 - Kết luận: Phần F đã xong — bản sao lưu live đầu tiên đã tồn tại (chạy tay 08:24:08 05/12 → 200 + `backup.status` `"ok"`, bản 8.979 byte, `/api/health/backup` `{"ok":true}`); 5 mục tồn đọng tài liệu đã sửa đúng (phan-f hàng 503 bỏ AUTH + lưu ý 2FA ở Bước 2, van-hanh.md viết lại theo một trạng thái hiện tại, README.md 3 biến + sửa câu cron 503, go-live bước 3 liệt kê đủ 3 biến); A vẫn CHƯA KIỂM vòng làm việc thứ mười tám — đang chờ Henry tải bản + đọc ba số live + đồng ý rõ để chạy diễn tập. **Ngày 52: xong phần team (tài liệu + ghi nhận Phần F), DỪNG và chờ file bản sao lưu của Henry — chờ Pi Em kiểm độc lập (§10) rồi đẩy.**
+
+## §10. Kiểm độc lập của Pi Em
+
+### §10.1. Cách kiểm (ngày chỉ sửa tài liệu, không battery)
+
+- Đặc tả Ngày 52 không yêu cầu battery; team không chạy battery. Pi Em kiểm độc lập bằng cách: (1) đọc trực tiếp toàn bộ diff của 4 file tài liệu (`git diff 56954cf`); (2) đối chiếu bằng chứng Phần F với log kích hoạt do chính Pi Em chạy (`~/workspace/day51-pi-shots/pi-partf-trigger.log`); (3) kiểm lại live A bằng curl trực tiếp (08:28:21 giờ VN 05/12); (4) đếm lại diff bằng `git diff --numstat 56954cf`. Không có battery riêng — không có gì để battery chứng minh thêm cho một ngày chỉ sửa tài liệu Markdown, đúng như team ghi ở báo cáo §6.
+
+### §10.2. Diff tài liệu — Pi Em đối chiếu đúng từng dòng
+
+- `README.md` **+9/−3**: đoạn "Sao lưu/khôi phục và vận hành" — 2 biến → 3 biến (`CRON_SECRET`, `BACKUP_ENCRYPTION_KEY`, `AUTH_ENCRYPTION_KEY` đã đặt Production); bản đầu tiên đã có (chạy tay 08:24:08 05/12 → 200, `backup.status` `"ok"`, `/api/health/backup` → `{"ok":true}`); cron không kèm secret trả 401 là đúng; 503 chỉ khi thiếu biến — thiếu/sai khóa AUTH → `backup-failed` (500), không ra 503.
+- `docs/go-live-checklist.md` bước 3 **+4/−2**: gạch "để cron sao lưu hằng ngày chạy được" liệt kê đủ ba biến, ghi rõ cả ba đều bắt buộc.
+- `docs/phan-f-checklist.md` **+9/−1**: hàng 503 bỏ `AUTH_ENCRYPTION_KEY` (chỉ còn `BACKUP_ENCRYPTION_KEY` / `BLOB_READ_WRITE_TOKEN`) + ghi chú thiếu/sai AUTH không ra 503; Bước 2 thêm lưu ý 2FA (chưa từng có thì thêm mới; đã có + 2FA đang bật thì đừng ghi đè ngay — tắt 2FA trước, thay khóa, redeploy, bật lại; đã có + hợp lệ mà sao lưu vẫn lỗi thì xem "lần thử gần nhất" + `curl -i`).
+- `docs/van-hanh.md` **+13/−13**: mục "Sao lưu live CHƯA kiểm" viết lại theo MỘT trạng thái hiện tại (3 biến đã đặt, redeploy Ready 08:22:43, chạy tay 08:24:08 → 200 + `"ok"`, bản 8.979 byte, `/api/health/backup` `{"ok":true}`, cron 401 là đúng; diễn tập vẫn CHƯA KIỂM, đang chờ Henry).
+- Tổng diff Pi Em đếm lại: **5 file, +125/−19** (9+4+9+90+13 = 125; 3+2+1+0+13 = 19) — khớp báo cáo §8. Báo cáo này **90 dòng** (+90/−0). `prisma/` diff = 0; **code sản xuất diff = 0**; chỉ sửa tài liệu.
+- Phát hiện §10.4 Ngày 51 (dòng 103 bảng lỗi liệt kê thừa AUTH ở hàng 503) **đã được sửa đúng** trong Ngày 52 này — tài liệu giờ tự nhất quán (hàng 503 chỉ còn 2 biến; ghi chú dòng 73 + hàng 500 vẫn đúng).
+
+### §10.3. Bằng chứng Phần F — Pi Em đối chiếu với log do chính mình chạy
+
+- Pi Em đọc lại log kích hoạt `~/workspace/day51-pi-shots/pi-partf-trigger.log` (lệnh do Pi Em chạy lúc 08:24:08 05/12, `CRON_SECRET` qua biến môi trường): health `56954cf`; cron không secret → 401 `bad-secret`; chạy tay → **HTTP 200, `{"ok":true,"backup":{"status":"ok","byteSize":8979,"deletedOldBackups":0},"cleanup":{"status":"ok",...}}`**; `/api/health/backup` → **`{"ok":true}` HTTP 200**. Giờ tạo bản ~08:24:14 giờ VN (giờ `Date` trong header trả về, đổi sang giờ VN) — khớp báo cáo. Redeploy Ready 08:22:43 05/12 theo báo cáo của trình duyệt (Vercel, build 2m 23s) — Pi Em không tự xem được trang Vercel, ghi rõ đây là theo báo cáo trình duyệt.
+- Lưu ý 2FA không vướng lần này — Pi Em xác nhận: trình duyệt kiểm danh sách biến Production lúc ~08:09 05/12 thấy `AUTH_ENCRYPTION_KEY` "No results" (chưa từng có), và 2FA trên live admin đang TẮT theo mặc định — thêm mới là an toàn. Đúng như báo cáo ghi.
+
+### §10.4. Môi trường — máy thay lần nữa trong sáng 05/12, team dựng lại ngay
+
+- Team bắt đầu Ngày 52 lúc 08:24:42 giờ VN 05/12 thì máy đã thay: uptime 2 phút → boot khoảng 08:22 giờ VN 05/12; `pg_lsclusters` trống — Postgres chưa cài trên máy mới. Team chạy NGAY `bash scripts/rebuild-vm.sh` — **PASS** (log `~/workspace/day52-shots/pi-rebuild-vm52.log`, exit 0; Postgres 16 + Chrome 158.0.8127.107 cài mới, baseline 21/3/4 đúng, `allowIndexing=false`, `backupHold=false`, `backupCountsConfirmedAt=false`), không ngồi chờ. Team ghi đúng mức: chỉ ghi giờ boot, không ghi số lần thay.
+- Pi Em kiểm lúc 08:28 giờ VN 05/12: uptime 6 phút (boot ~08:22, khớp giờ team ghi), Postgres online.
+- Ghi chú nhỏ (không phải phát hiện): báo cáo §5 viết "lần kiểm trước 08:09 05/12 máy còn boot 05:37" — mốc 08:09 thực ra là giờ trình duyệt Vercel xong việc thêm 2 khóa, không phải một lần kiểm VM; lần kiểm VM trước đó của Pi Em là 07:56 (uptime 2:20, boot ~05:37). Giờ boot ~08:22 vẫn đúng và đã được Pi Em đối chiếu bằng uptime của chính mình; câu chữ không ảnh hưởng số liệu nào.
+
+### §10.5. A kiểm lại (Pi Em) — vẫn CHƯA KIỂM, vòng thứ mười tám
+
+- Kiểm lại 08:28:21 giờ VN 05/12 (log `~/workspace/day52-pi-shots/pi-a-check52.log`, giờ bắt đầu IN TRONG LOG): live `GET /api/cron/daily` (không secret) → **401** (`{"ok":false,"error":"bad-secret"}` — 401 là đúng, secret đã đặt), `/api/health/backup` → **`{"ok":true}` HTTP 200** (lần đầu tiên trả 200 — bản sao lưu đầu tiên đã tồn tại), home **200**, live `/api/health` → **`{"ok":true,"commit":"56954cf"}`** (khớp remote main), robots.txt `Disallow: /`.
+- A vẫn **CHƯA KIỂM, vòng làm việc thứ mười tám liên tiếp**. Diễn tập chưa chạy được vì team chưa có file bản sao lưu trong tay — đang chờ Henry: (1) tải 1 bản từ `/admin`; (2) đọc 3 số live lúc tải; (3) đồng ý rõ việc đưa khóa và dữ liệu khách lên VM của Pi Em. Khi Henry gửi đủ, Pi Em chạy `restore-drill.sh` với đủ cả ba `--expect-*`.
+
+### §10.6. Live trước đẩy — không chạy (đúng phạm vi ngày chỉ sửa tài liệu)
+
+- Team không chạy smoke/go-live/security cho Ngày 52 (đặc tả không yêu cầu; ngày chỉ sửa tài liệu). Hồ sơ live cho remote main hiện tại `56954cf` đã có từ Ngày 51 §10.10 (kiểm 08:01:41 05/12): health `8381835`, smoke 22/22, go-live 6/7, security 24/24 — lưu ý health lúc đó là `8381835` (commit đẩy vòng 1 Ngày 51), còn remote main sau vòng 2 là `56954cf` (chỉ khác §10.10 của báo cáo, không đổi code). Pi Em kiểm live sau đẩy Ngày 52 ở §10.10 sau khi đẩy.
+
+### §10.7. Đếm cuối + kết luận
+
+- Đếm cuối (MỘT cách duy nhất, so với remote main `56954cf`, bỏ ci.yml): **5 file, +168/−19** — báo cáo này **133 dòng** (+133/−0), `README.md` (+9/−3), `docs/go-live-checklist.md` (+4/−2), `docs/phan-f-checklist.md` (+9/−1), `docs/van-hanh.md` (+13/−13). `prisma/` diff = 0; **code sản xuất diff = 0**; chỉ sửa tài liệu.
+- **Phán xét tag của Pi Em: GIỮ v1.0-rc14.** Chỉ đổi `docs/`, code sản xuất và `prisma/` không đổi; không có battery mới (đặc tả không yêu cầu). Đủ tiêu chí giữ rc14 theo tiêu chí tag của Claude (verdict Ngày 51).
+- Kết luận: Phần F đã xong — bản sao lưu live đầu tiên đã tồn tại (chạy tay 08:24:08 05/12 → 200 + `backup.status` `"ok"`, bản 8.979 byte, `/api/health/backup` `{"ok":true}`); 5 mục tồn đọng tài liệu đã sửa đúng (phan-f hàng 503 bỏ AUTH — sửa đúng phát hiện §10.4 Ngày 51, + lưu ý 2FA ở Bước 2; van-hanh.md viết lại theo một trạng thái hiện tại; README.md 3 biến + sửa câu cron 503; go-live bước 3 liệt kê đủ 3 biến); A vẫn CHƯA KIỂM vòng làm việc thứ mười tám — đang chờ Henry tải bản + đọc ba số live + đồng ý rõ để chạy diễn tập. **Ngày 52: ĐÓNG (theo phán xét của Pi Em), giữ v1.0-rc14 — chờ Claude quyết cuối về tag.** Không có phát hiện mới nào chặn đóng; chỉ 1 ghi chú nhỏ về câu chữ §5 (§10.4).
+
+### §10.8. Đẩy + live sau đẩy (Pi Em điền sau khi đẩy)
