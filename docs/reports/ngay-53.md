@@ -111,7 +111,7 @@
 ## §8. Đếm file Ngày 53 + kết luận
 
 - Diff so với remote main `641dc7c`: 12 file, +997/−189 (7 file sửa: package.json, print page, export route, ExportOrdersDialog, export.ts, export.test.ts, export.db.test.ts; 4 file mới: delivery-slip.ts, delivery-slip.test.ts, delivery-slip.db.test.ts, bulk-hide.db.test.ts; 1 báo cáo).
-- Báo cáo này: 120 dòng, sha256 [TBD — điền sau commit §8-fix].
+- Báo cáo này: 120 dòng, sha256 `60d7729d943990c1f8d70d6bf7bfae08d4b8cd91ef09ff080b5c27cc14e6cc51` (tại commit `a0a4e4a`; commit §8-fix này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: V2 ĐẠT, V3 ĐẠT, V1 CHƯA KIỂM (thiếu token Blob local, chờ Henry tự đặt); A vẫn CHƯA KIỂM (vòng 19, đã hoãn theo quyết định Henry 10:22 05/12); battery EXIT=0, số test tăng; đề xuất tag **v1.0-rc15**, Pi Em quyết định sau kiểm độc lập.
 
 ## §10. Kiểm độc lập của Pi Em [DO PI EM ĐIỀN]
