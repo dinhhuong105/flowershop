@@ -114,7 +114,50 @@
 - Báo cáo này: 120 dòng, sha256 `60d7729d943990c1f8d70d6bf7bfae08d4b8cd91ef09ff080b5c27cc14e6cc51` (tại commit `a0a4e4a`; commit §8-fix này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: V2 ĐẠT, V3 ĐẠT, V1 CHƯA KIỂM (thiếu token Blob local, chờ Henry tự đặt); A vẫn CHƯA KIỂM (vòng 19, đã hoãn theo quyết định Henry 10:22 05/12); battery EXIT=0, số test tăng; đề xuất tag **v1.0-rc15**, Pi Em quyết định sau kiểm độc lập.
 
-## §10. Kiểm độc lập của Pi Em [DO PI EM ĐIỀN]
+## §10. Kiểm độc lập của Pi Em (05/12 ~11:34–11:57 giờ VN)
 
-- [Pi Em kiểm độc lập, đẩy, gửi Claude.]
+### §10.1. Diff đọc trực tiếp — khớp báo cáo
+
+- `git diff 641dc7c e6bb83a --stat`: **12 file, +997/−189**, danh sách file khớp §8 (7 file sửa + 4 file mới + 1 báo cáo). `.github/workflows/` (ci.yml local-only) vẫn untracked, không commit.
+- `package.json`: chỉ thêm `src/lib/admin/delivery-slip.test.ts` vào script `test`, thêm `delivery-slip.db.test.ts` + `bulk-hide.db.test.ts` vào `test:db`. Không đổi gì khác.
+- Không có diff ở `src/lib/backup`, auth, `prisma/`, `src/app/api/cron` — đúng quy tắc đặc tả (không migration, không sửa code sao lưu/khôi phục/xác thực).
+- Báo cáo: 120 dòng ở cả hai commit; sha256 tại `a0a4e4a` = `60d7729d…e6cc51`, tại `e6bb83a` = `28c5bed2…325bc` — khớp §8.
+
+### §10.2. Code đọc trực tiếp — đúng đặc tả
+
+- `delivery-slip.ts`: `getSlipPayment` đúng bảng 4 trạng thái (COD chưa trả → tổng; CK đã xác nhận → 0; CK chưa xác nhận → null + cảnh báo; đã hủy → cancelled).
+- Trang in: `@page { size: 105mm 148mm }`, `max-w-[85mm]`, banner hủy, banner đỏ CK chưa xác nhận, `<noscript>` Ctrl+P, `break-inside-avoid`.
+- `export.ts`: `EXPORT_MAX_DAYS` 90 → 92, 11 cột cố định, `itemsSummary` qua `string_agg(name || ' × ' || quantity, '; ' ORDER BY id)`, `formatPhoneCell` thêm `'` trước SĐT bắt đầu bằng 0; việc thay quyết định cột tối thiểu Ngày 25 C2 được ghi chú trong code (đúng như báo cáo §V2.2).
+- Route export + `ExportOrdersDialog`: bỏ `includeContact` + checkbox "Gồm thông tin liên hệ".
+
+### §10.3. Log đỏ/xanh đọc trực tiếp — red-first có thật
+
+- `pi-red-slip53.log`, `pi-red-export53.log`, `pi-red-export-db53.log` mỗi log đều chứa dòng `✖ failing tests:` (mỗi log 1 lần) — test fail trước khi sửa là có thật.
+- Log xanh `pi-green-export53.log` (25/25 cùng delivery-slip), `pi-green-export-db53.log` (18/18 cùng delivery-slip.db) đã đọc; `pi-red-v3-53.log` chạy lần đầu đã xanh vì hành vi đã có sẵn — báo cáo ghi trung thực, không giả test đỏ.
+- 2 trường hợp đã xanh sẵn (chống `=HYPERLINK`, biên VN 23:59/00:01) được ghi trung thực, không sửa code cho hai trường hợp này.
+
+### §10.4. V1 CHƯA KIỂM — xác nhận độc lập
+
+- `.env` local có **0 dòng BLOB** (kiểm bằng `grep -c BLOB .env` = 0) — `BLOB_READ_WRITE_TOKEN` vắng mặt trong môi trường local, chỉ có trên Vercel Production. Henry đã đồng ý V1 lúc 10:51 nhưng chưa đặt token vào môi trường, nên V1 ở lại CHƯA KIỂM theo đúng đặc tả (mock không tính). Không ai hỏi Henry gửi token qua chat.
+
+### §10.5. Battery độc lập của Pi Em — EXIT=0
+
+- `bash scripts/run-battery.sh ~/workspace/day53-pi-shots/pi-verify-full53-main.log`, **11:34:38 → 11:56:39 giờ VN**, HEAD `e6bb83a`, cây sạch trừ `.github/workflows/` untracked. **EXIT=0.**
+- verify:full: typecheck PASS (11s), lint PASS (28s), unit **765/765 PASS** (65s), og-image **18/18** (10s), test-db **310/310 PASS** (216s), build PASS (173s), test-security PASS (82s). e2e **164/164 PASS** (shop 31, checkout 16, admin 50, totp 13, quality 54; 732s), đếm 418/Hydration = **0**, DB về đường chuẩn 21 SP / 3 đơn / 4 danh mục, allowIndexing=false.
+- Không có dòng `✖ failing tests:` nào trong log battery (đọc cả phần "failing tests" và exit code, theo quy tắc Ngày 37).
+- test:head chạy riêng: **6 PASS + 2 SKIP**, `HEAD_EXIT=0`, log `~/workspace/day53-pi-shots/pi-test-head53.log` (server 3443 khởi bằng `start-standalone.sh`).
+- So với mốc §0 (unit 760, test-db 304, e2e 164, og-image 18, test:head 6+2): unit 765 (+5), test-db 310 (+6), còn lại bằng — số test không giảm ở cổng nào.
+- Ghi chú: runtime ghi nhận 2 lần gọi exec của coordinator bị lỗi trong phiên làm việc, báo cáo team không nêu tên hai lần đó; mọi kết quả Pi Em dựa vào (battery, unit chạy lại, log đỏ/xanh, probe live) đều đã đọc trực tiếp từ log/file, không dựa vào lời team.
+
+### §10.6. A kiểm lại (live, 05/12 ~11:57 giờ VN)
+
+- `/api/cron/daily` không secret → **401** (đúng). `/api/health/backup` → `{"ok":true}` HTTP **200**. `/api/health` → `{"ok":true,"commit":"641dc7c"}` (live vẫn ở commit trước đẩy, đúng vì chưa đẩy). Trang chủ **200**.
+- A vẫn **CHƯA KIỂM, vòng 19** (Henry hoãn 10:22 05/12).
+
+### §10.7. Kết luận tag: v1.0-rc15
+
+- Đủ điều kiện theo đặc tả: mọi cổng kiểm xanh, số test tăng so với mốc §0, code sản xuất có đổi (V2), V1 CHƯA KIỂM không chặn tag (đặc tả chỉ yêu cầu cổng xanh + số test không giảm).
+- **Tag v1.0-rc15** trên commit sau khi đẩy vòng 2 (xem §10.8).
+
+### §10.8. Đẩy + live sau đẩy [Pi Em điền sau khi đẩy]
 
