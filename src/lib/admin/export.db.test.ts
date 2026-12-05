@@ -326,6 +326,36 @@ describe("exportOrders", () => {
     assert.ok(csv.includes("'=Kẻ Tấn Công"), "tên độc hại chưa bị vô hiệu");
     assert.ok(!csv.includes(",=Kẻ Tấn Công"), "công thức độc hại còn nguyên");
   });
+
+  // Ngày 54 P1.2 — đơn có phụ phí giao > 0: cột "Phí ship" phải bằng
+  // phí ship + phụ phí, để tiền hàng + phí ship = tổng tiền, vẫn 11 cột.
+  // Đơn B: deliverySurcharge 5000, shippingFee 25000, total = tiền hàng + 30000.
+  it("CSV đơn có phụ phí > 0: tiền hàng + phí ship = tổng tiền, đúng 11 cột", async () => {
+    const { rows } = await exportOrders({ q: SENDER, tab: "all" });
+    const b = rows.find((r) => r.code === CODE_B);
+    assert.ok(b, "thiếu đơn B (có phụ phí)");
+    assert.equal(b.subtotal + b.shippingFee, b.total, "tiền hàng + phí ship phải bằng tổng (phụ phí đã gộp vào phí ship)");
+    assert.equal(b.shippingFee, 30000, "cột phí ship phải = phí ship 25000 + phụ phí 5000");
+    const csv = buildExportOrdersCsv(rows);
+    const line = csv.split(/\r?\n/).find((l) => l.startsWith(`${CODE_B},`));
+    assert.ok(line, "thiếu dòng CSV của đơn B");
+    // Tách cột có tôn trọng dấu ngoặc kép (địa chỉ/tóm tắt có thể chứa dấu phẩy).
+    const cols: string[] = [];
+    let cur = "";
+    let inQuotes = false;
+    for (const ch of line) {
+      if (ch === '"') inQuotes = !inQuotes;
+      else if (ch === "," && !inQuotes) { cols.push(cur); cur = ""; }
+      else cur += ch;
+    }
+    cols.push(cur);
+    assert.equal(cols.length, 11, "dòng CSV phải đúng 11 cột");
+    const csvSubtotal = Number(cols[8]);
+    const csvShipping = Number(cols[9]);
+    const csvTotal = Number(cols[10]);
+    assert.equal(csvSubtotal + csvShipping, csvTotal, "CSV: tiền hàng + phí ship phải bằng tổng tiền");
+    assert.equal(csvShipping, 30000, "CSV: cột phí ship phải = 25000 + 5000 phụ phí");
+  });
 });
 
 describe("exportProducts", () => {

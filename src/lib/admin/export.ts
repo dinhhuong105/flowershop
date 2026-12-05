@@ -340,7 +340,7 @@ export type ExportOrderRow = {
   receiverPhone: string;
   address: string;
   subtotal: number;
-  shippingFee: number;
+  shippingFee: number; // Ngày 54 P1.2: phí ship + phụ phí giao (đã gộp)
   itemsSummary: string;
   total: number;
 };
@@ -442,6 +442,7 @@ export async function exportOrders(
       address: string;
       subtotal: number;
       shippingFee: number;
+      deliverySurcharge: number;
       itemsSummary: string | null;
       total: number;
     }>
@@ -449,7 +450,7 @@ export async function exportOrders(
     SELECT o."code", o."createdAt", o."status",
       o."paymentMethod", o."receiverName",
       o."receiverPhone", o."address",
-      o."subtotal", o."shippingFee",
+      o."subtotal", o."shippingFee", o."deliverySurcharge",
       (SELECT string_agg(oi."name" || ' × ' || oi."quantity", '; ' ORDER BY oi."id")
         FROM "order_items" AS oi WHERE oi."orderId" = o."id") AS "itemsSummary",
       o."total"
@@ -461,7 +462,22 @@ export async function exportOrders(
   const truncated = rows.length > maxRows;
   const page = truncated ? rows.slice(0, maxRows) : rows;
   return {
-    rows: page.map((r) => ({ ...r, itemsSummary: r.itemsSummary ?? "" })),
+    // Ngày 54 P1.2 — cột "Phí ship" gộp phụ phí giao vào phí ship
+    // (total = subtotal + shippingFee + deliverySurcharge) để tiền
+    // hàng + phí ship = tổng tiền; vẫn 11 cột, không thêm cột phụ phí.
+    rows: page.map((r) => ({
+      code: r.code,
+      createdAt: r.createdAt,
+      status: r.status,
+      paymentMethod: r.paymentMethod,
+      receiverName: r.receiverName,
+      receiverPhone: r.receiverPhone,
+      address: r.address,
+      subtotal: r.subtotal,
+      shippingFee: r.shippingFee + r.deliverySurcharge,
+      itemsSummary: r.itemsSummary ?? "",
+      total: r.total,
+    })),
     total: page.length,
     truncated,
   };

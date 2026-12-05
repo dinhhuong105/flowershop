@@ -195,6 +195,22 @@ describe("buildExportOrdersCsv (Ngày 53 V2)", () => {
     const plus = buildExportOrdersCsv([{ ...row, receiverPhone: "+84901234567" }]);
     assert.ok(plus.includes("'+84901234567"), "SĐT bắt đầu + chưa bị vô hiệu");
   });
+  // Ngày 54 P1.3 — SĐT bắt đầu bằng ký tự công thức vẫn phải bị vô
+  // hiệu trong cột Điện thoại (không chỉ tên người nhận): "=...", "-...",
+  // "@...", tab, CR đều phải có "'" ở đầu và không còn dạng thô ",=..."
+  // trong CSV. SĐT "0..." vẫn chỉ có MỘT dấu "'" (formatPhoneCell +
+  // neutralize không được thêm đôi).
+  it("SĐT bắt đầu bằng ký tự công thức bị vô hiệu, SĐT 0... chỉ một dấu '", () => {
+    const phones = ["=2+5+cmd", "-0900000054", "@SUM(A1:A2)", "\t=cmd", "\r=cmd"];
+    for (const phone of phones) {
+      const csv = buildExportOrdersCsv([{ ...row, receiverPhone: phone }]);
+      assert.ok(csv.includes(`'${phone}`), `SĐT ${JSON.stringify(phone)} chưa bị vô hiệu`);
+      assert.ok(!csv.includes(`,${phone}`), `SĐT ${JSON.stringify(phone)} còn nguyên dạng công thức`);
+    }
+    const zero = buildExportOrdersCsv([{ ...row, receiverPhone: "0900000054" }]);
+    assert.ok(zero.includes("'0900000054"), "SĐT 0900000054 chưa có ' giữ số 0 đầu");
+    assert.ok(!zero.includes("''0900000054"), "SĐT 090... bị thêm đôi dấu '");
+  });
   it("tên người nhận bắt đầu bằng '=' bị vô hiệu", () => {
     const csv = buildExportOrdersCsv([{ ...row, receiverName: "=HYPERLINK(\"http://x\", \"bấm\")" }]);
     assert.ok(csv.includes("'=HYPERLINK"), "tên độc hại chưa bị vô hiệu");

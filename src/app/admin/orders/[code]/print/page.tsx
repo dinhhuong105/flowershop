@@ -14,11 +14,18 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Phiếu giao hàng (Ngày 8 §2.2, sửa Ngày 53 V2): HTML + CSS
-// @media print, khổ A6 dọc (mặc định Ngày 53 — Henry chưa chọn khổ
-// khác), mỗi đơn một trang, không JS thư viện. Nội dung phiếu render
-// phía server nên xem được khi tắt JS; nút "In" gọi window.print(),
-// tắt JS thì dùng lệnh in của trình duyệt (Ctrl+P).
+// Phiếu giao hàng (Ngày 8 §2.2, sửa Ngày 53 V2, Ngày 54 P1.4):
+// HTML + CSS @media print, khổ A6 dọc (mặc định Ngày 53 — Henry
+// chưa chọn khổ khác), mỗi đơn một trang, không JS thư viện. Nội
+// dung phiếu render phía server nên xem được khi tắt JS; nút "In"
+// gọi window.print(), tắt JS thì dùng lệnh in của trình duyệt
+// (Ctrl+P).
+// Ngày 54 P1.4: (1) tiêu đề phiếu (tên shop + "Phiếu giao hàng" +
+// mã đơn + ngày đặt) nằm trong <thead> của bảng phiếu nên Chrome
+// lặp lại ở MỌI trang in — đơn dài sang trang vẫn có mã đơn;
+// (2) thu gọn khoảng cách/cỡ chữ CHỈ khi in (print:) để đơn ≤3 SP,
+// địa chỉ + ghi chú ngắn vừa đúng 1 trang A6 (khổ @page giữ nguyên
+// `105mm 148mm` tường minh, không dùng tên A6); màn hình không đổi.
 // "Thu hộ" theo getSlipPayment: COD chưa thanh toán = tổng tiền; đã
 // thanh toán = 0 ₫; chuyển khoản đã xác nhận = 0 ₫; chuyển khoản
 // CHƯA xác nhận → cảnh báo, KHÔNG in số thu; đơn đã hủy → không in
@@ -141,15 +148,25 @@ export default async function AdminOrderPrintPage({
             CHƯA XÁC NHẬN THANH TOÁN — CHƯA GIAO
           </p>
         ) : null}
-        <p className="text-base font-bold">{settings.siteName}</p>
-        <h1 className="mt-1 font-display text-2xl font-semibold">Phiếu giao hàng</h1>
-        <p className="mt-1 text-sm">
-          Mã đơn: <strong data-testid="print-order-code">{order.code}</strong>
-        </p>
-        <p className="mt-1 text-sm">
-          Ngày đặt: <strong>{formatVnDateTime(order.createdAt)}</strong>
-        </p>
-        <dl className="mt-4 space-y-2 text-sm">
+        <table className="w-full border-collapse">
+          <thead className="print:table-header-group">
+            <tr>
+              <td className="p-0 text-left align-top">
+                <p className="text-base font-bold print:text-sm">{settings.siteName}</p>
+                <h1 className="mt-1 font-display text-2xl font-semibold print:text-xl">Phiếu giao hàng</h1>
+                <p className="mt-1 text-sm print:text-xs">
+                  Mã đơn: <strong data-testid="print-order-code">{order.code}</strong>
+                </p>
+                <p className="mt-1 text-sm print:text-xs">
+                  Ngày đặt: <strong>{formatVnDateTime(order.createdAt)}</strong>
+                </p>
+              </td>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td className="p-0 text-left align-top">
+        <dl className="mt-4 space-y-2 text-sm print:mt-2 print:space-y-1 print:text-xs">
           <div className="flex justify-between gap-3">
             <dt className="text-ink-soft">Người nhận</dt>
             <dd className="text-right font-bold">{order.receiverName}</dd>
@@ -186,8 +203,8 @@ export default async function AdminOrderPrintPage({
           ) : null}
         </dl>
 
-        <h2 className="mt-5 text-base font-bold">Sản phẩm</h2>
-        <ul className="mt-2 space-y-1 text-sm">
+        <h2 className="mt-5 text-base font-bold print:mt-2 print:text-sm">Sản phẩm</h2>
+        <ul className="mt-2 space-y-1 text-sm print:mt-1 print:text-xs">
           {order.items.map((item, i) => (
             <li key={i} className="flex justify-between gap-3 break-inside-avoid">
               <span>
@@ -197,7 +214,7 @@ export default async function AdminOrderPrintPage({
             </li>
           ))}
         </ul>
-        <dl className="mt-4 space-y-2 border-t border-line pt-3 text-sm break-inside-avoid">
+        <dl className="mt-4 space-y-2 border-t border-line pt-3 text-sm break-inside-avoid print:mt-2 print:space-y-1 print:pt-2 print:text-xs">
           <div className="flex justify-between gap-3">
             <dt className="text-ink-soft">Tạm tính</dt>
             <dd className="font-bold">{formatVND(order.subtotal)}</dd>
@@ -212,14 +229,14 @@ export default async function AdminOrderPrintPage({
               <dd className="font-bold">{formatVND(order.deliverySurcharge)}</dd>
             </div>
           ) : null}
-          <div className="flex justify-between gap-3 border-t border-line pt-3 text-base">
+          <div className="flex justify-between gap-3 border-t border-line pt-3 text-base print:pt-2 print:text-sm">
             <dt className="font-bold">Tổng cộng</dt>
             <dd className="font-bold">{formatVND(order.total)}</dd>
           </div>
           {/* Số thu chỉ in khi getSlipPayment trả số (collect !==
               null): chuyển khoản chưa xác nhận không in hàng này. */}
           {slip.collect !== null ? (
-            <div className="flex justify-between gap-3 border-t border-line pt-3 text-base">
+            <div className="flex justify-between gap-3 border-t border-line pt-3 text-base print:pt-2 print:text-sm">
               <dt className="font-bold">Thu hộ</dt>
               <dd data-testid="print-cod" className="font-bold">
                 {formatVND(slip.collect)}
@@ -227,11 +244,15 @@ export default async function AdminOrderPrintPage({
             </div>
           ) : null}
         </dl>
-        <p className="mt-5 text-sm text-ink-soft">
+        <p className="mt-5 text-sm text-ink-soft print:mt-2 print:text-xs">
           {order.paymentMethod === "COD"
             ? "Thanh toán khi nhận hàng (COD)."
             : "Chuyển khoản ngân hàng."}
         </p>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </section>
     </div>
   );
