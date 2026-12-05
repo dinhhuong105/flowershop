@@ -33,8 +33,12 @@ không bật sớm hơn.
   (27/11), nên không bắt buộc.
   - `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY`: để cron sao lưu hằng
     ngày chạy được (Phần F — xem `docs/phan-f-checklist.md`).
-  - `AUTH_ENCRYPTION_KEY`: để bật 2FA cho tài khoản admin (bước 6);
-    phải khác khóa local, đặt trước khi quét mã QR.
+  - `AUTH_ENCRYPTION_KEY`: **cần cho cả sao lưu lẫn 2FA** — hàm
+    `getBackupKey()` bắt buộc có khóa AUTH hợp lệ và khác khóa sao lưu,
+    nếu không sao lưu không chạy được (thiếu/sai khóa AUTH → lần sao lưu
+    lỗi `backup-failed`, xem Phần F Bước 4); đồng thời để bật 2FA cho
+    tài khoản admin (bước 6); phải khác khóa local, đặt trước khi quét
+    mã QR.
 - Không đặt `BANK_*` nếu đã dùng trang Ngân hàng & QR (thông tin
   ngân hàng nhập trong admin, không để trong env).
 - Kiểm: mỗi biến hiện ở cột Production; redeploy sau khi thêm/sửa.

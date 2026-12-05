@@ -17,8 +17,8 @@
 | Hạng mục | Trạng thái mới nhất đã biết |
 |---|---|
 | Mục `/admin/readiness` | `auto-backup` — "Sao lưu tự động" |
-| Trạng thái | **CHƯA** — live `GET /api/cron/daily` → 503 (`missing-secret-env`), `/api/health/backup` → 503 (kiểm live 20:04 04/12/2026, Ngày 49 §10.8) |
-| Làm gì | Xem `docs/phan-f-checklist.md`: tạo `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY`, đặt Production trên Vercel, redeploy, chạy tay hoặc chờ khung cron **02:00–02:59 giờ VN**, tải 1 bản, báo Pi Em chạy diễn tập khôi phục |
+| Trạng thái | **CHƯA** — live `GET /api/cron/daily` → 401 (`bad-secret`, secret đã đặt — kiểm 07:45 05/12/2026, Ngày 50 §10.12), `/api/health/backup` → 503 (chưa có bản sao lưu nào). **Thiếu `AUTH_ENCRYPTION_KEY`**: sao lưu không chạy được nếu Production chỉ có `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` (verdict Ngày 50 của Claude — hàm `getBackupKey()` bắt buộc có khóa AUTH hợp lệ và khác khóa sao lưu). Henry đang xoay lại cả ba khóa (làm mất 2 khóa tạo 04/12 — xoay lúc này không mất gì vì chưa có bản sao lưu nào). |
+| Làm gì | Xem `docs/phan-f-checklist.md`: tạo `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` + **`AUTH_ENCRYPTION_KEY` (bắt buộc cho cả sao lưu, không chỉ 2FA — phải khác khóa sao lưu)**, đặt Production trên Vercel, redeploy, chạy tay hoặc chờ khung cron **02:00–02:59 giờ VN**, tải 1 bản, báo Pi Em chạy diễn tập khôi phục |
 | Hỏi Henry | **"Tôi làm Phần F vào ngày ___ lúc ___ giờ."** (Claude hỏi, Ngày 49) |
 
 ## 2. Tạo snapshot Neon trước khi nhập thêm dữ liệu thật

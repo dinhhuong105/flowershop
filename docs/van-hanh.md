@@ -363,11 +363,19 @@ Lưu ý:
   lưu tự động thành công gần nhất VÀ lần thử gần nhất (kể cả
   bỏ qua/lỗi, Ngày 28 B2); trang **Sẵn sàng chạy thật**
   cảnh báo khi lần đó đã quá 36 giờ.
-- **Sao lưu live CHƯA kiểm (30/11):** `CRON_SECRET` và
-  `BACKUP_ENCRYPTION_KEY` chưa được đặt trên Vercel nên cron live
-  kỳ vọng trả 503 và chưa có bản sao lưu tự động nào trên live.
-  Đặt hai biến này (Henry làm, xem mục "Cần Henry" trong đặc tả
-  Ngày 27) rồi kiểm một lần chạy thật.
+- **Sao lưu live CHƯA kiểm (30/11, đính chính Ngày 51):**
+  `CRON_SECRET`, `BACKUP_ENCRYPTION_KEY` và `AUTH_ENCRYPTION_KEY`
+  chưa được đặt trên Vercel nên cron live kỳ vọng trả 503 và chưa có
+  bản sao lưu tự động nào trên live. **Chỉ nêu hai biến đầu là thiếu
+  sót (Ngày 51):** sao lưu không chạy được nếu thiếu
+  `AUTH_ENCRYPTION_KEY` (hàm `getBackupKey()` bắt buộc có khóa AUTH
+  hợp lệ và khác khóa sao lưu — thiếu/sai khóa AUTH thì lần sao lưu
+  lỗi `backup-failed`, không ra 503). Đặt cả ba biến này (Henry làm,
+  xem mục "Cần Henry" trong đặc tả Ngày 27 và `docs/phan-f-checklist.md`)
+  rồi kiểm một lần chạy thật. (Tình hình 05/12: `CRON_SECRET` +
+  `BACKUP_ENCRYPTION_KEY` đã đặt ngày 04/12, cron trả 401 đúng, nhưng
+  vẫn chưa có bản sao lưu nào vì thiếu khóa AUTH — Henry đang xoay lại
+  cả ba khóa.)
 
 **Sửa câu sai cũ:** tài liệu trước đây ghi "sao lưu tự động 2h
 sáng + giữ 7 ngày" — **câu "giữ 7 ngày" là SAI**. Gói **Neon
@@ -437,7 +445,12 @@ trường của từng lệnh — biến môi trường thắng `.env` (vì
     nằm TRONG tệp sao lưu (bảng `admin_two_factor`) và được mã
     hóa bằng khóa AUTH, không phải khóa sao lưu. Khôi phục xong
     mà thiếu/sai khóa AUTH thì 2FA cũ không xác minh được nữa
-    (phải bật lại 2FA từ đầu theo mục 3.1).
+    (phải bật lại 2FA từ đầu theo mục 3.1). **Ngoài ra khóa AUTH
+    còn là điều kiện để sao lưu chạy được:** hàm `getBackupKey()`
+    từ chối chạy nếu thiếu/sai khóa AUTH hoặc nếu nó trùng khóa sao
+    lưu (thiếu/sai khóa AUTH → lần sao lưu lỗi `backup-failed`,
+    xem `docs/phan-f-checklist.md` Bước 4) — nên trên Production
+    phải đặt cả hai khóa, không chỉ khóa sao lưu.
 - **MẤT KHÓA LÀ MẤT MỌI BẢN SAO LƯU — không có đường khôi phục
   nào.** Sai khóa, tệp bị sửa hay bị cụt thì lệnh khôi phục từ
   chối ngay, không ghi gì. Trên máy khôi phục, đặt cả hai khóa
@@ -737,8 +750,9 @@ giám sát thay Henry; các bước dưới đây Henry tự làm một lần:
 
 ### 7.1. Monitor thứ hai: sao lưu tự động (Ngày 28 B5)
 
-Sau khi đã đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` trên
-Vercel và redeploy (xem mục 3.1), tạo thêm một monitor Keyword
+Sau khi đã đặt `CRON_SECRET` + `BACKUP_ENCRYPTION_KEY` +
+`AUTH_ENCRYPTION_KEY` trên Vercel và redeploy (xem mục 3.1 — cả ba
+biến đều bắt buộc cho sao lưu, không chỉ hai biến đầu), tạo thêm một monitor Keyword
 nữa giống hệt các bước trên, chỉ khác:
 
 - **Friendly Name:** `Hoa Tươi Demo — Sao lưu`.
