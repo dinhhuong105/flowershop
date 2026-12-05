@@ -94,8 +94,8 @@
 
 ## §8. Đếm file Ngày 56 + kết luận
 
-- Diff so với `d73e4dd` (1 commit team `598b48f` + báo cáo này): **10 file, +XXX/−XXX** (9 file team +715/−156; báo cáo này +NN dòng).
-- Báo cáo này: NN dòng, sha256 `PLACEHOLDER_SHA256` (tại commit PLACEHOLDER_COMMIT; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
+- Diff so với `d73e4dd` (1 commit team `598b48f` + báo cáo này): **10 file, +816/−156** (9 file team +715/−156; báo cáo này +101 dòng).
+- Báo cáo này: 101 dòng, sha256 `680749b22325c73ae59d80fb8123dd2a3b4d051f93984504d0a81184ed12ab50` (tại commit `0554e09`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: P1 chốt chặn store ĐẠT (mock; red-first có thật — đỏ 2 fail delCalls=2, xanh 4/4, Tét Tơ tái tạo đỏ độc lập), P2 assert `<img>` src ĐẠT (mock + dry-run mock; meta/JSON-LD/link/text/srcset-only/comment đều FAIL), P3 dry-run với store giả trong repo ĐẠT (mock 9/9, SKIP 1/1, không còn script ngoài repo); B9 đã kiểm — sửa chỉ chạm harness, DB sạch 0 lô v1- / 0 SP V1-, giới hạn 5 lô/giờ ghi rõ cho lần LIVE; mock không chứng minh phục vụ CDN công khai; P1.3 CHƯA KIỂM (chờ Henry mở CSV), P2 LIVE CHƯA KIỂM (chờ Henry đồng ý store + đặt token), A vẫn CHƯA KIỂM (vòng 22); battery 2 lần EXIT=0, số test không giảm; tag theo §0 do Pi Em quyết định ở §10.
 
 ## §10. Kiểm độc lập của Pi Em (chờ Pi Em điền)
