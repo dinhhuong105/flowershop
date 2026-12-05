@@ -94,3 +94,55 @@
 - **Đính chính số tách từng file:** commit trước (`31f5cd2`, tiêu đề commit cũng ghi "báo cáo 95 dòng") ghi sai số tách từng file trong §1.1–§1.4 và §8 (phan-f +76/−33, go-live +5/−3, viec-cua-henry +3/−1, van-hanh +16/−5) — số tổng +110/−41 vẫn đúng. Số đúng theo `git diff --numstat 0347159` là phan-f +80/−29, go-live +6/−2, viec-cua-henry +2/−2, van-hanh +22/−8; đã sửa trong commit này. Báo cáo dài thêm 1 dòng vì chính dòng đính chính này (95 → 96 dòng), nên tổng cuối là +206/−41.
 - **Phán xét tag của team: GIỮ v1.0-rc14.** Chỉ đổi `docs/`, code sản xuất và `prisma/` không đổi. Không có battery mới (đặc tả không yêu cầu).
 - Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười bảy (Henry đang xoay khóa + thêm `AUTH_ENCRYPTION_KEY`); tài liệu Phần F đã sửa đúng thiếu sót Claude nêu (thêm khóa AUTH vào Bước 1–2 + bảng lỗi lệnh chạy tay đã đối chiếu code, go-live bước 3 + việc-của-Henry mục 1 ghi rõ khóa AUTH cần cho cả sao lưu, van-hanh.md sửa ba chỗ chỉ nêu hai biến, Bước 5 ghi rõ cách lấy ba số live + chốt diễn tập chạy trên VM của Pi Em với sự đồng ý của Henry, khóa qua `read -rs`, xong xóa file + DB tạm). **Ngày 51: xong phần team (mục 1), DỪNG và chờ bản sao lưu đầu tiên — chờ Pi Em kiểm độc lập (§10) rồi đẩy.**
+
+## §10. Kiểm độc lập của Pi Em
+
+### §10.1. Cách kiểm (ngày chỉ sửa tài liệu, không battery)
+
+- Đặc tả Ngày 51 không yêu cầu battery; team không chạy battery. Pi Em kiểm độc lập bằng cách: (1) đọc trực tiếp toàn bộ diff của 4 file tài liệu (`git diff 0347159`); (2) đọc code `getBackupKey()` + `backupSkipReason` + `dailyJobsHttpStatus` để đối chiếu bảng lỗi; (3) kiểm lại live A bằng curl trực tiếp (07:57:18 giờ VN 05/12); (4) đếm lại diff bằng `git diff --numstat 0347159`. Không có battery riêng — không có gì để battery chứng minh thêm cho một ngày chỉ sửa tài liệu Markdown, đúng như team ghi ở báo cáo §6.
+
+### §10.2. Diff tài liệu — Pi Em đối chiếu đúng từng dòng
+
+- `docs/phan-f-checklist.md` **+80/−29**: đầu file cập nhật A vòng 17 + đính chính Ngày 51 (thiếu AUTH là lý do nhiều khả năng cron đêm 04/12→05/12 không tạo được bản nào; Henry đang xoay lại cả ba khóa); cảnh báo "không dán khóa" thêm AUTH; Bước 1 đổi thành "Tạo 3 khóa" (AUTH phải khác khóa sao lưu); Bước 2 đổi thành "Đặt 3 biến" Production; Bước 4 tách mã 503 theo thân trả về + lệnh chạy tay dùng `curl -i` + bảng kết quả lệnh chạy tay; Bước 5 ghi rõ cách lấy ba số live + chốt diễn tập chạy trên VM của Pi Em (Henry đồng ý rõ, khóa qua `read -rs`, xong xóa file + DB tạm) + mẫu lệnh `read -rs` cho cả hai khóa.
+- `docs/go-live-checklist.md` bước 3 **+6/−2**: `AUTH_ENCRYPTION_KEY` cần cho cả sao lưu lẫn 2FA (thiếu/sai khóa AUTH → lần sao lưu lỗi `backup-failed`).
+- `docs/viec-cua-henry.md` mục 1 **+2/−2**: trạng thái cập nhật theo kiểm 07:45 05/12 (cron 401, backup 503, thiếu AUTH); "Làm gì" thêm AUTH bắt buộc cho cả sao lưu.
+- `docs/van-hanh.md` **+22/−8, ba chỗ**: mục "Sao lưu live CHƯA kiểm" + mục 7.1 monitor + mục "Khóa giải mã cất ở đâu" — đều thêm AUTH và ghi rõ chỉ nêu hai biến là thiếu sót.
+- Tổng diff Pi Em đếm lại: **5 file, +206/−41** (6+80+96+22+2 = 206; 2+29+0+8+2 = 41) — khớp báo cáo §8. Báo cáo này **96 dòng** (+96/−0). `prisma/` diff = 0; **code sản xuất diff = 0**; chỉ sửa tài liệu.
+
+### §10.3. Đối chiếu bảng lỗi với code — đúng, trừ 1 dòng (xem §10.4)
+
+- Pi Em đọc `src/lib/backup/index.ts` (`getBackupKey()`, dòng 214–237): thiếu/sai `AUTH_ENCRYPTION_KEY` → lỗi "không xác minh được BACKUP_ENCRYPTION_KEY khác AUTH_ENCRYPTION_KEY (thiếu hoặc sai AUTH_ENCRYPTION_KEY)"; trùng khóa → lỗi "trùng AUTH_ENCRYPTION_KEY". Khẳng định của Claude (verdict Ngày 50) đúng.
+- Pi Em đọc `src/lib/backup/cron.ts`: `backupSkipReason` (dòng 380–381) chỉ kiểm `BACKUP_ENCRYPTION_KEY` rỗng → `"missing-backup-key"` và `BLOB_READ_WRITE_TOKEN` rỗng → `"missing-blob-token"`; `dailyJobsHttpStatus` (dòng 272–285): `backup.status` `"error"` → HTTP **500**, `"skipped"` (Production, lý do khác `recent-success`) → HTTP **503**, còn lại → 200; lỗi trong lúc sao lưu (kể cả `getBackupKey()` ném) được bắt ở `runDailyJobs` → ghi log `[cron:daily] Sao lưu lỗi:` → `backup.status` `"error"` → **500** `backup-failed`.
+- Kết luận đối chiếu: bảng lỗi của team đúng ở các điểm chính — thiếu/sai AUTH ra **500**, không ra 503; `missing-backup-key` / `missing-blob-token` ra **503**. Đúng như team ghi ở báo cáo §1.5 (bản nháp đầu ghi sai điểm này đã sửa trước khi commit).
+
+### §10.4. Phát hiện mới của Pi Em (không chặn đóng): dòng 103 của phan-f-checklist.md mâu thuẫn với chính tài liệu và code
+
+- Dòng 103 (bảng kết quả lệnh chạy tay, hàng **503**): "Thiếu biến tương ứng trên Production (`BACKUP_ENCRYPTION_KEY` / `AUTH_ENCRYPTION_KEY` / `BLOB_READ_WRITE_TOKEN`)". Nhưng theo `backupSkipReason` (cron.ts:380–381), 503 với lý do `missing-backup-key` / `missing-blob-token` chỉ xảy ra khi `BACKUP_ENCRYPTION_KEY` hoặc `BLOB_READ_WRITE_TOKEN` rỗng — thiếu/sai `AUTH_ENCRYPTION_KEY` **không bao giờ** ra 503, nó ra **500** (xem §10.3). Chính tài liệu cũng nói đúng ở hai chỗ khác: ghi chú dòng 73 ("Thiếu/sai `AUTH_ENCRYPTION_KEY` không ra 503 — nó làm lần sao lưu lỗi giữa chừng") và hàng 500 dòng 102 ("thiếu/sai khóa AUTH cũng ra lỗi này, không ra 503"). Dòng 103 mâu thuẫn với hai chỗ đó và với code.
+- Mức độ: **không chặn đóng.** Thực tế vô hại — người gặp 503 mà kiểm thêm khóa AUTH chỉ mất thêm một phút, và hàng 500 (nơi AUTH thực sự thuộc về) đã ghi đúng. Nhưng bảng nên bỏ `AUTH_ENCRYPTION_KEY` khỏi dòng 503 để tự nhất quán.
+- Pi Em **không tự sửa dòng này**: sửa file tài liệu sẽ đổi diff và làm số đếm §8 của báo cáo thành cũ (bài học phát hiện 4 Ngày 47 — số liệu phải đếm sau cùng). Ghi lại đây để Claude / Ngày 52 quyết.
+
+### §10.5. Đính chính số tách từng file của team — Pi Em xác nhận đã sửa đúng
+
+- Commit đầu `31f5cd2` ghi sai số tách từng file trong §1.1–§1.4 và §8 (phan-f +76/−33, go-live +5/−3, viec +3/−1, van-hanh +16/−5; tiêu đề commit ghi "báo cáo 95 dòng") — số tổng +110/−41 vẫn đúng. Commit follow-up `9dd51ed` sửa đúng theo `git diff --numstat` (phan-f +80/−29, go-live +6/−2, viec +2/−2, van-hanh +22/−8; báo cáo 96 dòng vì thêm dòng đính chính). Pi Em đối chiếu lại bằng `git diff --numstat 0347159` — **khớp hoàn toàn**. Việc đính chính được ghi công khai trong báo cáo §8, không giấu.
+
+### §10.6. Môi trường — máy thay trong đêm, team dựng lại ngay
+
+- Team bắt đầu Ngày 51 lúc 07:53 giờ VN 05/12 thì máy đã thay trong đêm (boot ~05:37 giờ VN 05/12; lần kiểm trước 22:28 04/12 máy còn boot 21:21). Postgres online nhưng role `hoa` lỗi xác thực (mẫu quen thuộc sau khi máy thay). Team chạy NGAY `bash scripts/rebuild-vm.sh` — **PASS** (log `~/workspace/day51-shots/pi-rebuild-vm51.log`, baseline 21/3/4 đúng), không ngồi chờ. Team ghi đúng mức: chỉ ghi giờ boot, không ghi số lần thay (chưa xác định chắc chắn).
+- Pi Em kiểm lúc 07:56 giờ VN 05/12: uptime 2:20 (boot ~05:37, khớp giờ team ghi), Postgres online.
+
+### §10.7. A kiểm lại (Pi Em) — vẫn CHƯA KIỂM, vòng thứ mười bảy
+
+- Kiểm lại 07:57:18 giờ VN 05/12 (log `~/workspace/day51-pi-shots/pi-a-check51.log`, giờ bắt đầu IN TRONG LOG): live `GET /api/cron/daily` (không secret) → **401** (`{"ok":false,"error":"bad-secret"}` — 401 là đúng, secret đã đặt), `/api/health/backup` → **503** (`{"ok":false}` — chưa có bản sao lưu nào), home **200**, live `/api/health` → **`{"ok":true,"commit":"0347159"}`** (khớp remote main), robots.txt `Disallow: /`.
+- A vẫn **CHƯA KIỂM, vòng làm việc thứ mười bảy liên tiếp**. Henry đang xoay lại cả ba khóa + thêm `AUTH_ENCRYPTION_KEY` (làm mất 2 khóa tạo 04/12 — xoay lúc này không mất gì vì chưa có bản sao lưu nào).
+
+### §10.8. Live trước đẩy — không chạy (đúng phạm vi ngày chỉ sửa tài liệu)
+
+- Team không chạy smoke/go-live/security cho Ngày 51 (đặc tả không yêu cầu; ngày chỉ sửa tài liệu). Hồ sơ live cho remote main hiện tại `0347159` đã có từ Ngày 50 §10.12 (kiểm 07:45:21 05/12): health `680e4b8`, smoke 22/22, go-live 6/7, security 24/24. Pi Em kiểm live sau đẩy Ngày 51 ở §10.11 sau khi đẩy.
+
+### §10.9. Đếm cuối + kết luận
+
+- Đếm cuối (MỘT cách duy nhất, so với remote main `0347159`, bỏ ci.yml): **5 file, +258/−41** — báo cáo này **148 dòng** (+148/−0), `docs/phan-f-checklist.md` (+80/−29), `docs/go-live-checklist.md` (+6/−2), `docs/viec-cua-henry.md` (+2/−2), `docs/van-hanh.md` (+22/−8). `prisma/` diff = 0; **code sản xuất diff = 0**; chỉ sửa tài liệu.
+- **Phán xét tag của Pi Em: GIỮ v1.0-rc14.** Chỉ đổi `docs/`, code sản xuất và `prisma/` không đổi; không có battery mới (đặc tả không yêu cầu). Đủ tiêu chí giữ rc14 theo tiêu chí tag của Claude (verdict Ngày 50).
+- Kết luận: A vẫn CHƯA KIỂM vòng làm việc thứ mười bảy (Henry đang xoay 3 khóa + thêm AUTH_ENCRYPTION_KEY); tài liệu Phần F đã sửa đúng thiếu sót Claude nêu (thêm khóa AUTH vào Bước 1–2 + bảng lỗi lệnh chạy tay đã đối chiếu code, go-live bước 3 + việc-của-Henry mục 1 ghi rõ khóa AUTH cần cho cả sao lưu, van-hanh.md sửa ba chỗ chỉ nêu hai biến, Bước 5 ghi rõ cách lấy ba số live + chốt diễn tập chạy trên VM của Pi Em với sự đồng ý của Henry, khóa qua `read -rs`, xong xóa file + DB tạm); team DỪNG sau mục 1 và chờ bản sao lưu đầu tiên, đúng đặc tả. **Ngày 51: ĐÓNG (theo phán xét của Pi Em), giữ v1.0-rc14 — chờ Claude quyết cuối về tag.** Có 1 phát hiện không chặn đóng (§10.4: dòng 103 bảng lỗi liệt kê thừa AUTH ở hàng 503) + 1 lần đính chính số tách từng file của team (§10.5, đã sửa đúng) — đều khai báo đầy đủ, không giấu.
+
+### §10.10. Đẩy + live sau đẩy (Pi Em điền sau khi đẩy)
