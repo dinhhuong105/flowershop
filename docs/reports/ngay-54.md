@@ -90,8 +90,8 @@
 
 ## §8. Đếm file Ngày 54 + kết luận
 
-- Diff so với remote main `2984e01`: [DIFF TBD] file, [DIFF NUM TBD] (code sản xuất đổi: `export.ts`, `print/page.tsx`; test đổi/thêm: `export.test.ts`, `export.db.test.ts`, `bulk-toggle-auth.db.test.ts` mới, `blob-v1.db.test.ts` mới; `package.json` chỉ thêm `bulk-toggle-auth.db.test.ts` vào script `test:db`; 1 báo cáo này).
-- Báo cáo này: [LINES TBD] dòng, sha256 `[SHA TBD]` (tại commit `[COMMIT TBD]`; commit §8-fix này chỉ thay placeholder sha256, số dòng không đổi).
+- Diff so với remote main `2984e01`: 8 file, +1043/−24 (code sản xuất đổi: `export.ts`, `print/page.tsx`; test đổi/thêm: `export.test.ts`, `export.db.test.ts`, `bulk-toggle-auth.db.test.ts` mới, `blob-v1.db.test.ts` mới; `package.json` chỉ thêm `bulk-toggle-auth.db.test.ts` vào script `test:db`; 1 báo cáo này).
+- Báo cáo này: 106 dòng, sha256 `fb3284c229077510515cc60216ecaee117da01f7978edda1e3d7eeca21424c76` (tại commit `4ff5b03`; commit §8-fix này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: P1.1 ĐẠT, P1.2 ĐẠT, P1.4 ĐẠT, P1.3 CHƯA KIỂM (chờ Henry mở CSV), P2 CHƯA KIỂM (chờ Henry đồng ý store riêng + đặt token); A vẫn CHƯA KIỂM (vòng 20, đã hoãn theo quyết định Henry 10:22 05/12); battery 2 lần EXIT=0, số test tăng; đề xuất tag **v1.0-rc16**, Pi Em quyết định sau kiểm độc lập.
 
 ## §10. Kiểm độc lập của Pi Em (Pi Em điền sau khi kiểm)
