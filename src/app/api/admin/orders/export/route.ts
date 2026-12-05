@@ -5,12 +5,12 @@
 // link; mật khẩu không bao giờ đi qua URL).
 // Bộ lọc theo đúng danh sách (tab, q, thanh toán, phương thức, loại
 // trạng thái, ngày giao, quá hạn) + khoảng ngày tạo (from/to, BẮT
-// BUỘC, tối đa 90 ngày). Tối đa 5.000 hàng/lần — vượt thì trả 400
-// bảo thu hẹp bộ lọc (không cắt lặng).
-// Chỉ 8 cột cần thiết; SĐT + địa chỉ chỉ khi tick "Gồm thông tin
-// liên hệ" (mặc định không). Ghi nhật ký mỗi lần xuất (khoảng ngày +
-// số hàng + có/không cột liên hệ, không ghi nội dung); thất bại xác
-// thực lại cũng ghi.
+// BUỘC, tối đa 92 ngày — Ngày 53 V2). Tối đa 5.000 hàng/lần — vượt
+// thì trả 400 bảo thu hẹp bộ lọc (không cắt lặng).
+// 11 cột cố định (Ngày 53 V2): mã, thời điểm đặt, trạng thái, thanh
+// toán, người nhận, điện thoại, địa chỉ, tóm tắt sản phẩm, tiền
+// hàng, phí ship, tổng. Ghi nhật ký mỗi lần xuất (khoảng ngày +
+// số hàng, không ghi nội dung); thất bại xác thực lại cũng ghi.
 
 import {
   authorizeExportDownload,
@@ -81,7 +81,6 @@ export async function GET(): Promise<Response> {
 type ExportBody = {
   password?: unknown;
   totpCode?: unknown;
-  includeContact?: unknown;
   from?: unknown;
   to?: unknown;
   tab?: unknown;
@@ -116,7 +115,6 @@ export async function POST(request: Request): Promise<Response> {
   const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
   const password = typeof body.password === "string" ? body.password : "";
   const totpCode = str(body.totpCode);
-  const includeContact = body.includeContact === true || body.includeContact === "on";
   const from = str(body.from) || undefined;
   const to = str(body.to) || undefined;
 
@@ -158,7 +156,7 @@ export async function POST(request: Request): Promise<Response> {
     return new Response(reauth.message, { status: reauth.status, headers });
   }
 
-  // C2: khoảng ngày bắt buộc, tối đa 90 ngày.
+  // C2: khoảng ngày bắt buộc, tối đa 92 ngày (Ngày 53 V2).
   const range = validateExportDateRange(from, to);
   if (!range.ok) {
     return new Response(range.error, {
@@ -194,7 +192,7 @@ export async function POST(request: Request): Promise<Response> {
       "orders",
       filterSummary,
       total,
-      `khoảng ngày: ${range.from} → ${range.to}; gồm thông tin liên hệ: ${includeContact ? "có" : "không"}`,
+      `khoảng ngày: ${range.from} → ${range.to}`,
     );
   } catch {
     return new Response("Không ghi được nhật ký xuất — thử lại sau.", {
@@ -203,7 +201,7 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  return new Response(buildExportOrdersCsv(rows, includeContact), {
+  return new Response(buildExportOrdersCsv(rows), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${exportFileName("orders")}"`,

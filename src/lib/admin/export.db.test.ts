@@ -41,9 +41,12 @@ import { encryptTotpSecret } from "./totp-crypto";
 import { createHash } from "node:crypto";
 
 const SENDER = "Xuất CSV Test";
+const SENDER_BOUNDARY = "Xuất CSV Biên VN";
 const CODE_A = "DBEXP00001"; // NEW, COD, UNPAID, ghi chú "=cmd" độc hại
 const CODE_B = "DBEXP00002"; // CONFIRMED, BANK_TRANSFER, PAID
 const CODE_C = "DBEXP00003"; // NEW, COD — tên/SĐT/địa chỉ người nhận độc hại (công thức)
+const CODE_D = "DBEXP00004"; // NEW, COD — tạo 23:59 giờ VN 29/11/2026 (16:59 UTC)
+const CODE_E = "DBEXP00005"; // NEW, COD — tạo 00:01 giờ VN 30/11/2026 (17:01 UTC 29/11)
 const SKU_A = "DBEXP-P01"; // nổi bật, đang bán, 1 ảnh
 const SKU_B = "DBEXP-P02"; // chờ duyệt, đã ẩn
 const AUDIT_MARKER = "test-db-xuat-csv";
@@ -147,6 +150,56 @@ before(async () => {
       items: { create: [{ productId: product.id, name: product.name, price: unitPrice, quantity: 1 }] },
     },
   });
+  await db.order.create({
+    data: {
+      code: CODE_D,
+      senderName: SENDER_BOUNDARY,
+      senderPhone: "0900000091",
+      senderEmail: null,
+      receiverName: "Người Nhận Biên VN",
+      receiverPhone: "0900000094",
+      address: "1 đường Biên VN",
+      area: "Khu vực trung tâm",
+      deliveryDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      deliverySlot: "08:00 – 10:00",
+      deliveryMethod: "SCHEDULED",
+      deliverySurcharge: 0,
+      subtotal: unitPrice,
+      shippingFee: 25000,
+      total: unitPrice + 25000,
+      paymentMethod: "COD",
+      paymentStatus: "UNPAID",
+      status: "NEW",
+      note: null,
+      createdAt: new Date("2026-11-29T16:59:00Z"), // 23:59 giờ VN 29/11
+      items: { create: [{ productId: product.id, name: product.name, price: unitPrice, quantity: 1 }] },
+    },
+  });
+  await db.order.create({
+    data: {
+      code: CODE_E,
+      senderName: SENDER_BOUNDARY,
+      senderPhone: "0900000091",
+      senderEmail: null,
+      receiverName: "Người Nhận Biên VN",
+      receiverPhone: "0900000095",
+      address: "1 đường Biên VN",
+      area: "Khu vực trung tâm",
+      deliveryDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      deliverySlot: "08:00 – 10:00",
+      deliveryMethod: "SCHEDULED",
+      deliverySurcharge: 0,
+      subtotal: unitPrice,
+      shippingFee: 25000,
+      total: unitPrice + 25000,
+      paymentMethod: "COD",
+      paymentStatus: "UNPAID",
+      status: "NEW",
+      note: null,
+      createdAt: new Date("2026-11-29T17:01:00Z"), // 00:01 giờ VN 30/11
+      items: { create: [{ productId: product.id, name: product.name, price: unitPrice, quantity: 1 }] },
+    },
+  });
   await db.product.create({
     data: {
       name: "Xuất CSV Hoa Test 1",
@@ -182,7 +235,7 @@ before(async () => {
 });
 
 after(async () => {
-  await db.order.deleteMany({ where: { code: { in: [CODE_A, CODE_B, CODE_C] } } });
+  await db.order.deleteMany({ where: { code: { in: [CODE_A, CODE_B, CODE_C, CODE_D, CODE_E] } } });
   await db.product.deleteMany({ where: { sku: { in: [SKU_A, SKU_B] } } });
   await db.settingsAudit.deleteMany({ where: { newValue: { contains: AUDIT_MARKER } } });
   await db.$disconnect();
@@ -203,6 +256,10 @@ describe("exportOrders", () => {
     assert.ok(!("items" in a), "hàng xuất không được chứa items");
     assert.ok(!("note" in a), "hàng xuất không được chứa ghi chú");
     assert.ok(!("senderPhone" in a), "hàng xuất không được chứa SĐT người đặt");
+    // Ngày 53 V2: hàng xuất có tiền hàng, phí ship, tóm tắt sản phẩm.
+    assert.equal(a.subtotal, a.total - a.shippingFee, "tiền hàng + phí ship phải bằng tổng");
+    assert.equal(a.shippingFee, 25000, "thiếu phí ship");
+    assert.ok(a.itemsSummary.includes("× 2"), "thiếu tóm tắt sản phẩm (× 2)");
   });
 
   it("tab NEW chỉ lấy đơn NEW, tab CONFIRMED chỉ lấy đơn CONFIRMED", async () => {
@@ -228,6 +285,14 @@ describe("exportOrders", () => {
     assert.equal(untilToday.total, 3);
   });
 
+  // Ngày 53 V2 — test 3: đơn lúc 23:59 và 00:01 giờ VN rơi đúng ngày.
+  it("biên ngày VN: 23:59 thuộc ngày cũ, 00:01 thuộc ngày mới", async () => {
+    const day29 = await exportOrders({ q: SENDER_BOUNDARY, tab: "all", from: "2026-11-29", to: "2026-11-29" });
+    assert.deepEqual(day29.rows.map((r) => r.code), [CODE_D]);
+    const day30 = await exportOrders({ q: SENDER_BOUNDARY, tab: "all", from: "2026-11-30", to: "2026-11-30" });
+    assert.deepEqual(day30.rows.map((r) => r.code), [CODE_E]);
+  });
+
   it("giới hạn hàng: maxRows=1 → truncated, chỉ 1 hàng", async () => {
     const r = await exportOrders({ q: SENDER, tab: "all" }, 1);
     assert.equal(r.truncated, true);
@@ -235,39 +300,31 @@ describe("exportOrders", () => {
     assert.equal(r.rows.length, 1);
   });
 
-  it("CSV đơn (Ngày 25 C2): BOM + 8 cột tối thiểu, không PII khi không tick", async () => {
+  it("CSV đơn (Ngày 53 V2): BOM + 11 cột cố định, SĐT/địa chỉ luôn gồm", async () => {
     const { rows } = await exportOrders({ q: SENDER, tab: "all" });
     const csv = buildExportOrdersCsv(rows);
     assert.ok(csv.startsWith("\uFEFF"), "thiếu BOM");
     assert.ok(
-      csv.includes("Mã đơn,Ngày tạo,Ngày giao,Trạng thái,Phương thức,Tổng tiền,Tên người nhận,Khu vực"),
-      "thiếu tiêu đề tối thiểu",
+      csv.includes("Mã đơn,Thời điểm đặt,Trạng thái,Thanh toán,Người nhận,Điện thoại,Địa chỉ,Tóm tắt sản phẩm,Tiền hàng,Phí ship,Tổng tiền"),
+      "thiếu tiêu đề 11 cột",
     );
     assert.ok(csv.includes(CODE_A), "thiếu đơn A");
     // Ghi chú "=2+5+cmd" không còn cột nào chứa → không xuất hiện.
     assert.ok(!csv.includes("=2+5+cmd"), "ghi chú độc hại không được xuất");
-    // SĐT/địa chỉ không xuất hiện khi không tick (cả 3 đơn).
+    // SĐT người đặt không phải cột xuất → không xuất hiện.
     assert.ok(!csv.includes("0900000091"), "rò SĐT người đặt");
-    assert.ok(!csv.includes("0900000092"), "rò SĐT người nhận");
-    assert.ok(!csv.includes("+84900000093"), "rò SĐT độc hại");
-    assert.ok(!csv.includes("1 đường Xuất CSV"), "rò địa chỉ");
-    assert.ok(!csv.includes("@địa chỉ độc"), "rò địa chỉ độc hại");
+    // SĐT người nhận + địa chỉ LUÔN gồm (Ngày 53 V2); SĐT 090... và
+    // +84... đều có "'" ở đầu để Excel giữ số 0 đầu / không chạy công thức.
+    assert.ok(csv.includes("'0900000092"), "thiếu SĐT người nhận 090... (hoặc chưa có ')");
+    assert.ok(csv.includes("'+84900000093"), "SĐT bắt đầu + chưa bị vô hiệu");
+    assert.ok(csv.includes("1 đường Xuất CSV"), "thiếu địa chỉ");
+    assert.ok(csv.includes("'@địa chỉ độc"), "địa chỉ @ chưa bị vô hiệu");
+    // Tóm tắt sản phẩm + tiền hàng + phí ship của đơn A (1 SP × 2).
+    assert.ok(csv.includes("× 2"), "thiếu tóm tắt sản phẩm");
     // Tên người nhận độc hại "=Kẻ Tấn Công" vẫn xuất (cột cần thiết)
     // nhưng đã vô hiệu công thức.
     assert.ok(csv.includes("'=Kẻ Tấn Công"), "tên độc hại chưa bị vô hiệu");
     assert.ok(!csv.includes(",=Kẻ Tấn Công"), "công thức độc hại còn nguyên");
-  });
-
-  it("CSV đơn khi tick gồm liên hệ: thêm 2 cột, SĐT '+' bị vô hiệu", async () => {
-    const { rows } = await exportOrders({ q: SENDER, tab: "all" });
-    const csv = buildExportOrdersCsv(rows, true);
-    assert.ok(
-      csv.includes("Mã đơn,Ngày tạo,Ngày giao,Trạng thái,Phương thức,Tổng tiền,Tên người nhận,Khu vực,SĐT người nhận,Địa chỉ"),
-      "thiếu 2 cột liên hệ",
-    );
-    assert.ok(csv.includes("'+84900000093"), "SĐT bắt đầu + chưa bị vô hiệu");
-    assert.ok(csv.includes("1 đường Xuất CSV"), "thiếu địa chỉ khi đã tick");
-    assert.ok(csv.includes("'@địa chỉ độc"), "địa chỉ @ chưa bị vô hiệu");
   });
 });
 

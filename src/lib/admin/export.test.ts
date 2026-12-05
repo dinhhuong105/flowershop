@@ -23,11 +23,11 @@ import {
   type ExportOrderRow,
 } from "./export";
 
-// Ngày 25 delta B1 — giới hạn xuất đơn theo bản retry (90 ngày /
-// 5.000 hàng); route trả 400 khi vượt (dùng đúng 2 hằng này).
-describe("giới hạn xuất đơn (delta B1)", () => {
-  it("tối đa 90 ngày, tối đa 5.000 hàng mỗi lần xuất", () => {
-    assert.equal(EXPORT_MAX_DAYS, 90);
+// Ngày 53 V2 — giới hạn xuất đơn (92 ngày / 5.000 hàng); route trả
+// 400 khi vượt (dùng đúng 2 hằng này).
+describe("giới hạn xuất đơn (Ngày 53 V2)", () => {
+  it("tối đa 92 ngày, tối đa 5.000 hàng mỗi lần xuất", () => {
+    assert.equal(EXPORT_MAX_DAYS, 92);
     assert.equal(EXPORT_ORDERS_MAX_ROWS, 5000);
   });
 });
@@ -136,13 +136,13 @@ describe("exportFilterSummary", () => {
   });
 });
 
-// Ngày 25 delta B1 — khoảng ngày xuất đơn bắt buộc, tối đa 90 ngày.
+// Ngày 53 V2 — khoảng ngày xuất đơn bắt buộc, tối đa 92 ngày.
 describe("validateExportDateRange", () => {
-  it("90 ngày dương lịch (chênh 89 ngày) → ok; 91 ngày → lỗi", () => {
-    assert.equal(validateExportDateRange("2026-11-01", "2027-01-29").ok, true);
-    const over = validateExportDateRange("2026-11-01", "2027-01-30");
+  it("92 ngày dương lịch (chênh 91 ngày) → ok; 93 ngày → lỗi", () => {
+    assert.equal(validateExportDateRange("2026-11-01", "2027-01-31").ok, true);
+    const over = validateExportDateRange("2026-11-01", "2027-02-01");
     assert.equal(over.ok, false);
-    if (!over.ok) assert.ok(over.error.includes("90 ngày"));
+    if (!over.ok) assert.ok(over.error.includes("92 ngày"));
   });
   it("thiếu from/to → lỗi; sai định dạng → lỗi; từ ngày sau đến ngày → lỗi", () => {
     assert.equal(validateExportDateRange(undefined, "2026-11-30").ok, false);
@@ -154,42 +154,50 @@ describe("validateExportDateRange", () => {
   });
 });
 
-// Ngày 25 C2 — cột tối thiểu: mặc định không có SĐT/địa chỉ; tick
-// mới gồm, và SĐT bắt đầu bằng "+" vẫn bị vô hiệu công thức.
-describe("buildExportOrdersCsv (Ngày 25 C2)", () => {
+// Ngày 53 V2 — 11 cột cố định theo đặc tả (mã, thời điểm đặt, trạng
+// thái, thanh toán, người nhận, điện thoại, địa chỉ, tóm tắt sản
+// phẩm, tiền hàng, phí ship, tổng). SĐT + địa chỉ luôn gồm; SĐT bắt
+// đầu bằng "0" được thêm "'" để Excel giữ số 0 đầu (cùng quy ước
+// "'" đã dùng cho SĐT bắt đầu "+").
+describe("buildExportOrdersCsv (Ngày 53 V2)", () => {
   const row: ExportOrderRow = {
     code: "TEST000001",
     createdAt: new Date("2026-11-29T10:00:00Z"),
     status: "NEW",
     paymentMethod: "COD",
     receiverName: "Người Nhận",
-    receiverPhone: "+84901234567",
+    receiverPhone: "0901234567",
     address: "1 Đường Hoa",
-    area: "Quận 1",
-    deliveryDate: new Date("2026-11-30T00:00:00Z"),
-    total: 250000,
+    subtotal: 200000,
+    shippingFee: 25000,
+    itemsSummary: "Hoa hồng × 2; Hoa cúc × 1",
+    total: 225000,
   };
-  it("mặc định: 8 cột, không SĐT/địa chỉ, không tên người đặt/ghi chú", () => {
+  const HEADERS_11 =
+    "Mã đơn,Thời điểm đặt,Trạng thái,Thanh toán,Người nhận,Điện thoại,Địa chỉ,Tóm tắt sản phẩm,Tiền hàng,Phí ship,Tổng tiền";
+  it("11 cột cố định, đủ SĐT/địa chỉ/tóm tắt SP/tiền hàng/phí ship", () => {
     const csv = buildExportOrdersCsv([row]);
-    assert.ok(
-      csv.includes("Mã đơn,Ngày tạo,Ngày giao,Trạng thái,Phương thức,Tổng tiền,Tên người nhận,Khu vực"),
-      "thiếu tiêu đề tối thiểu",
-    );
-    assert.ok(!csv.includes("0901234567"), "rò SĐT khi không tick");
-    assert.ok(!csv.includes("+84901234567"), "rò SĐT khi không tick");
-    assert.ok(!csv.includes("1 Đường Hoa"), "rò địa chỉ khi không tick");
+    assert.ok(csv.includes(HEADERS_11), "thiếu tiêu đề 11 cột");
+    assert.ok(!csv.includes("Ngày giao"), "còn cột Ngày giao đã bỏ");
+    assert.ok(!csv.includes("Khu vực"), "còn cột Khu vực đã bỏ");
     assert.ok(csv.includes("TEST000001"), "thiếu mã đơn");
     assert.ok(csv.includes("Người Nhận"), "thiếu tên người nhận");
+    assert.ok(csv.includes("1 Đường Hoa"), "thiếu địa chỉ");
+    assert.ok(csv.includes("Hoa hồng × 2; Hoa cúc × 1"), "thiếu tóm tắt sản phẩm");
+    assert.ok(csv.includes("200000"), "thiếu tiền hàng");
+    assert.ok(csv.includes("25000"), "thiếu phí ship");
+    assert.ok(csv.includes("225000"), "thiếu tổng tiền");
+    assert.ok(csv.includes("29/11/2026 17:00"), "thiếu thời điểm đặt giờ VN");
   });
-  it("tick gồm liên hệ: thêm 2 cột cuối, SĐT '+' bị vô hiệu công thức", () => {
-    const csv = buildExportOrdersCsv([row], true);
-    assert.ok(csv.includes("Mã đơn,Ngày tạo,Ngày giao,Trạng thái,Phương thức,Tổng tiền,Tên người nhận,Khu vực,SĐT người nhận,Địa chỉ"));
-    assert.ok(csv.includes("'+84901234567"), "SĐT bắt đầu + chưa bị vô hiệu");
-    assert.ok(csv.includes("1 Đường Hoa"), "thiếu địa chỉ khi đã tick");
+  it("SĐT bắt đầu bằng 0 được thêm nháy đơn để Excel giữ số 0 đầu", () => {
+    const csv = buildExportOrdersCsv([row]);
+    assert.ok(csv.includes("'0901234567"), "SĐT 0... chưa được bảo vệ số 0 đầu");
+    const plus = buildExportOrdersCsv([{ ...row, receiverPhone: "+84901234567" }]);
+    assert.ok(plus.includes("'+84901234567"), "SĐT bắt đầu + chưa bị vô hiệu");
   });
-  it("tên người nhận bắt đầu bằng '=' bị vô hiệu cả khi không tick", () => {
-    const csv = buildExportOrdersCsv([{ ...row, receiverName: "=Kẻ Tấn Công" }]);
-    assert.ok(csv.includes("'=Kẻ Tấn Công"), "tên độc hại chưa bị vô hiệu");
-    assert.ok(!csv.includes(",=Kẻ Tấn Công"), "công thức độc hại còn nguyên");
+  it("tên người nhận bắt đầu bằng '=' bị vô hiệu", () => {
+    const csv = buildExportOrdersCsv([{ ...row, receiverName: "=HYPERLINK(\"http://x\", \"bấm\")" }]);
+    assert.ok(csv.includes("'=HYPERLINK"), "tên độc hại chưa bị vô hiệu");
+    assert.ok(!csv.includes(",=HYPERLINK"), "công thức độc hại còn nguyên");
   });
 });

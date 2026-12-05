@@ -1,9 +1,8 @@
-// Hộp thoại xuất CSV đơn hàng (Ngày 25 C): mỗi lần xuất phải nhập
-// lại mật khẩu admin (và mã TOTP khi 2FA đang bật). Tệp mặc định chỉ
-// 8 cột cần thiết; tick "Gồm thông tin liên hệ" mới thêm SĐT + địa
-// chỉ người nhận. Khoảng ngày tạo bắt buộc, tối đa 90 ngày, tối đa
-// 5.000 dòng (delta B1 + fixup Ngày 25: dòng giới hạn 5.000 thêm sau
-// verdict Claude 30/11).
+// Hộp thoại xuất CSV đơn hàng (Ngày 25 C, cột Ngày 53 V2): mỗi lần
+// xuất phải nhập lại mật khẩu admin (và mã TOTP khi 2FA đang bật).
+// Tệp gồm 11 cột cố định (kể cả SĐT + địa chỉ người nhận, tóm tắt
+// sản phẩm, tiền hàng, phí ship). Khoảng ngày tạo bắt buộc, tối đa
+// 92 ngày, tối đa 5.000 dòng.
 // Dùng <dialog> gốc (mẫu ConfirmDialog Ngày 22 A1): showModal khóa
 // cuộn nền + Esc đóng; mật khẩu bị xóa khỏi state sau mỗi lần gửi
 // (đúng hay sai).
@@ -36,7 +35,6 @@ export default function ExportOrdersDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(defaultTo);
-  const [includeContact, setIncludeContact] = useState(false);
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,7 +53,6 @@ export default function ExportOrdersDialog({
         body: JSON.stringify({
           password,
           totpCode: totpRequired ? totpCode : undefined,
-          includeContact,
           from,
           to,
           tab: filters.tab,
@@ -122,8 +119,8 @@ export default function ExportOrdersDialog({
         <p className="text-base font-bold text-slate-900">Xuất CSV đơn hàng</p>
         <p className="mt-1 text-sm text-slate-600">
           Mỗi lần xuất cần nhập lại mật khẩu quản trị
-          {totpRequired ? " và mã xác thực hai bước" : ""}. Tệp mặc định không gồm SĐT và địa
-          chỉ khách hàng.
+          {totpRequired ? " và mã xác thực hai bước" : ""}. Tệp gồm 11 cột, kể cả SĐT
+          và địa chỉ người nhận.
         </p>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div className="grid grid-cols-2 gap-3">
@@ -154,22 +151,7 @@ export default function ExportOrdersDialog({
               />
             </div>
           </div>
-          <p className="text-xs text-slate-500">Khoảng ngày tạo, tối đa 90 ngày; tối đa 5.000 dòng.</p>
-          <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-900">
-            <input
-              type="checkbox"
-              checked={includeContact}
-              onChange={(e) => setIncludeContact(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-blue-600"
-            />
-            <span>
-              Gồm thông tin liên hệ (SĐT + địa chỉ người nhận)
-              <span className="block text-xs text-slate-500">
-                Không tick thì tệp chỉ có mã đơn, ngày, trạng thái, phương thức, tổng tiền, tên
-                người nhận và khu vực.
-              </span>
-            </span>
-          </label>
+          <p className="text-xs text-slate-500">Khoảng ngày tạo, tối đa 92 ngày; tối đa 5.000 dòng.</p>
           <div>
             <label htmlFor="export-password" className="block text-sm font-semibold text-slate-900">
               Mật khẩu quản trị

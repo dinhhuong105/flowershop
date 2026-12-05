@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getAdminOrder } from "@/lib/admin/orders";
+import { getSlipPayment } from "@/lib/admin/delivery-slip";
+import { getSettings } from "@/lib/settings-cache";
 import { formatVND } from "@/lib/format";
 import PrintButton from "@/components/admin/PrintButton";
 
@@ -12,11 +14,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Phiếu giao hàng (Ngày 8 §2.2): HTML + CSS @media print, khổ A5
-// dọc, không JS thư viện. "Thu hộ": COD chưa thanh toán = tổng tiền;
-// đã thanh toán = 0 ₫; chuyển khoản = 0 ₫ (khách trả bằng chuyển
-// khoản, không thu tiền mặt — quyết định của Henry, xem "Khác đặc
-// tả" báo cáo Ngày 8). Nav quản trị và nút "In" ẩn khi in.
+// Phiếu giao hàng (Ngày 8 §2.2, sửa Ngày 53 V2): HTML + CSS
+// @media print, khổ A6 dọc (mặc định Ngày 53 — Henry chưa chọn khổ
+// khác), mỗi đơn một trang, không JS thư viện. Nội dung phiếu render
+// phía server nên xem được khi tắt JS; nút "In" gọi window.print(),
+// tắt JS thì dùng lệnh in của trình duyệt (Ctrl+P).
+// "Thu hộ" theo getSlipPayment: COD chưa thanh toán = tổng tiền; đã
+// thanh toán = 0 ₫; chuyển khoản đã xác nhận = 0 ₫; chuyển khoản
+// CHƯA xác nhận → cảnh báo, KHÔNG in số thu; đơn đã hủy → không in
+// phiếu, chỉ báo đơn đã hủy. Nav quản trị và nút "In" ẩn khi in.
 
 function formatVnDate(date: Date): string {
   return new Intl.DateTimeFormat("vi-VN", {
@@ -24,6 +30,18 @@ function formatVnDate(date: Date): string {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
+  }).format(date);
+}
+
+function formatVnDateTime(date: Date): string {
+  return new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
   }).format(date);
 }
 
@@ -36,20 +54,45 @@ export default async function AdminOrderPrintPage({
   const { code } = await params;
   const order = await getAdminOrder(code);
   if (!order) notFound();
-  // "Thu hộ": COD chưa thanh toán = tổng tiền; đã thanh toán = 0 ₫;
-  // chuyển khoản = 0 ₫. Đơn đã hủy → 0 ₫ (Ngày 9 D9-4: trước sửa,
-  // đơn hủy COD chưa trả vẫn hiện "Thu hộ" bằng tổng tiền).
-  const cod =
-    order.status === "CANCELLED"
-      ? 0
-      : order.paymentMethod === "COD" && order.paymentStatus === "UNPAID"
-        ? order.total
-        : 0;
+  const slip = getSlipPayment(order);
+  const settings = await getSettings();
+
+  // Đơn đã hủy: KHÔNG in phiếu, chỉ báo đơn đã hủy (Ngày 53 V2).
+  if (slip.cancelled) {
+    return (
+      <div>
+        <div className="mb-4 flex flex-wrap items-center gap-3 print:hidden">
+          <PrintButton />
+          <noscript>
+            <p className="text-sm text-ink-soft">
+              Trình duyệt đã tắt JavaScript — bấm Ctrl+P để in.
+            </p>
+          </noscript>
+        </div>
+        <section
+          aria-label="Đơn đã hủy"
+          className="mx-auto w-full max-w-[85mm] rounded-[3px] border border-line bg-white p-6 text-ink print:rounded-none print:border-0 print:p-0"
+        >
+          <p
+            role="alert"
+            data-testid="print-cancelled-banner"
+            className="mb-4 rounded-[3px] border border-danger bg-danger px-4 py-3 text-center text-base font-bold text-white print:[print-color-adjust:exact]"
+          >
+            ĐƠN ĐÃ HỦY — KHÔNG GIAO
+          </p>
+          <p className="mt-1 text-sm">
+            Mã đơn: <strong data-testid="print-order-code">{order.code}</strong>
+          </p>
+          <p className="mt-5 text-sm text-ink-soft">Đơn đã hủy — không thu tiền, không giao hàng.</p>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div>
       <style>{`
-        @page { size: A5 portrait; margin: 12mm; }
+        @page { size: 105mm 148mm; margin: 10mm; }
         @media print {
           header, .no-print { display: none !important; }
           body { background: #fff !important; }
@@ -70,8 +113,13 @@ export default async function AdminOrderPrintPage({
       <div className="mb-4 flex flex-wrap items-center gap-3 print:hidden">
         <PrintButton />
         <p className="no-print text-sm text-ink-soft">
-          Phiếu in khổ A5 dọc — bấm “In” rồi chọn máy in hoặc lưu thành PDF.
+          Phiếu in khổ A6 dọc — bấm “In” rồi chọn máy in hoặc lưu thành PDF.
         </p>
+        <noscript>
+          <p className="text-sm text-ink-soft">
+            Trình duyệt đã tắt JavaScript — bấm Ctrl+P để in.
+          </p>
+        </noscript>
       </div>
 
       {/* Khung phiếu (Ngày 10 D10-4): trên màn hình vẫn bo góc +
@@ -80,24 +128,26 @@ export default async function AdminOrderPrintPage({
           trắng, không còn khung thừa. */}
       <section
         aria-label="Phiếu giao hàng"
-        className="mx-auto max-w-[148mm] rounded-[3px] border border-line bg-white p-6 text-ink print:rounded-none print:border-0 print:p-0"
+        className="mx-auto w-full max-w-[85mm] rounded-[3px] border border-line bg-white p-6 text-ink print:rounded-none print:border-0 print:p-0"
       >
-        {/* Dải đỏ in được (sửa 12 mục verdict Ngày 9, mục 3):
-            print-color-adjust: exact — trình duyệt mặc định không in
-            màu nền, không có dòng này thì dải đỏ + chữ trắng biến mất
-            trên giấy. */}
-        {order.status === "CANCELLED" ? (
+        {/* Cảnh báo chuyển khoản chưa xác nhận (Ngày 53 V2): in được
+            nhờ print-color-adjust: exact như dải hủy bên dưới. */}
+        {slip.warnUnconfirmedBank ? (
           <p
             role="alert"
-            data-testid="print-cancelled-banner"
+            data-testid="print-payment-warning"
             className="mb-4 rounded-[3px] border border-danger bg-danger px-4 py-3 text-center text-base font-bold text-white print:[print-color-adjust:exact]"
           >
-            ĐƠN ĐÃ HỦY — KHÔNG GIAO
+            CHƯA XÁC NHẬN THANH TOÁN — CHƯA GIAO
           </p>
         ) : null}
-        <h1 className="font-display text-2xl font-semibold">Phiếu giao hàng</h1>
+        <p className="text-base font-bold">{settings.siteName}</p>
+        <h1 className="mt-1 font-display text-2xl font-semibold">Phiếu giao hàng</h1>
         <p className="mt-1 text-sm">
           Mã đơn: <strong data-testid="print-order-code">{order.code}</strong>
+        </p>
+        <p className="mt-1 text-sm">
+          Ngày đặt: <strong>{formatVnDateTime(order.createdAt)}</strong>
         </p>
         <dl className="mt-4 space-y-2 text-sm">
           <div className="flex justify-between gap-3">
@@ -122,6 +172,12 @@ export default async function AdminOrderPrintPage({
               {formatVnDate(order.deliveryDate)} — {order.deliverySlot}
             </dd>
           </div>
+          {order.note ? (
+            <div className="flex justify-between gap-3">
+              <dt className="text-ink-soft">Ghi chú</dt>
+              <dd className="text-right font-bold">{order.note}</dd>
+            </div>
+          ) : null}
           {order.cardMessage ? (
             <div className="flex justify-between gap-3">
               <dt className="text-ink-soft">Lời nhắn trên thiệp</dt>
@@ -133,7 +189,7 @@ export default async function AdminOrderPrintPage({
         <h2 className="mt-5 text-base font-bold">Sản phẩm</h2>
         <ul className="mt-2 space-y-1 text-sm">
           {order.items.map((item, i) => (
-            <li key={i} className="flex justify-between gap-3">
+            <li key={i} className="flex justify-between gap-3 break-inside-avoid">
               <span>
                 {item.name} × {item.quantity}
               </span>
@@ -141,7 +197,7 @@ export default async function AdminOrderPrintPage({
             </li>
           ))}
         </ul>
-        <dl className="mt-4 space-y-2 border-t border-line pt-3 text-sm">
+        <dl className="mt-4 space-y-2 border-t border-line pt-3 text-sm break-inside-avoid">
           <div className="flex justify-between gap-3">
             <dt className="text-ink-soft">Tạm tính</dt>
             <dd className="font-bold">{formatVND(order.subtotal)}</dd>
@@ -160,22 +216,21 @@ export default async function AdminOrderPrintPage({
             <dt className="font-bold">Tổng cộng</dt>
             <dd className="font-bold">{formatVND(order.total)}</dd>
           </div>
-          <div className="flex justify-between gap-3 border-t border-line pt-3 text-base">
-            <dt className="font-bold">Thu hộ</dt>
-            <dd data-testid="print-cod" className="font-bold">
-              {formatVND(cod)}
-            </dd>
-          </div>
+          {/* Số thu chỉ in khi getSlipPayment trả số (collect !==
+              null): chuyển khoản chưa xác nhận không in hàng này. */}
+          {slip.collect !== null ? (
+            <div className="flex justify-between gap-3 border-t border-line pt-3 text-base">
+              <dt className="font-bold">Thu hộ</dt>
+              <dd data-testid="print-cod" className="font-bold">
+                {formatVND(slip.collect)}
+              </dd>
+            </div>
+          ) : null}
         </dl>
         <p className="mt-5 text-sm text-ink-soft">
-          {order.status === "CANCELLED"
-            ? // Đơn đã hủy thì không thu tiền (sửa 12 mục verdict
-              // Ngày 9, mục 4): trước đây vẫn ghi "Thanh toán khi
-              // nhận hàng (COD)." dù "Thu hộ" đã là 0 ₫ — mâu thuẫn.
-              "Đơn đã hủy — không thu tiền."
-            : order.paymentMethod === "COD"
-              ? "Thanh toán khi nhận hàng (COD)."
-              : "Chuyển khoản ngân hàng."}
+          {order.paymentMethod === "COD"
+            ? "Thanh toán khi nhận hàng (COD)."
+            : "Chuyển khoản ngân hàng."}
         </p>
       </section>
     </div>

@@ -6,10 +6,11 @@
 // - Vô hiệu công thức: ô bắt đầu bằng =, +, -, @, tab, CR được thêm
 //   dấu nháy đơn ở đầu (kẻ tấn công có thể chèn công thức qua tên
 //   khách / ghi chú / tên SP).
-// - Đơn hàng: tối đa 5.000 hàng/lần + tối đa 90 ngày (ngày tạo) mỗi
-//   lần xuất (delta B1 — bản retry đổi từ 2.000 hàng / 31 ngày);
-//   chỉ 8 cột cần thiết, SĐT + địa chỉ chỉ khi tick
-//   "Gồm thông tin liên hệ" (mặc định không). Sản phẩm: 5.000 hàng.
+// - Đơn hàng: tối đa 5.000 hàng/lần + tối đa 92 ngày (ngày tạo) mỗi
+//   lần xuất (Ngày 53 V2 đổi từ 90 ngày); 11 cột cố định (Ngày 53
+//   V2 thay quyết định cột tối thiểu Ngày 25 C2 — nay gồm cả SĐT +
+//   địa chỉ người nhận, tóm tắt sản phẩm, tiền hàng, phí ship).
+//   Sản phẩm: 5.000 hàng.
 // - Bộ lọc xuất DÙNG CHUNG hàm lọc của danh sách (buildOrderFilters /
 //   buildAdminProductConditions) để số hàng xuất khớp đúng danh sách.
 // - Ghi nhật ký mỗi lần xuất vào settings_audit (khóa export:orders /
@@ -49,11 +50,11 @@ export const EXPORT_RATE_LIMIT = 10; // lần/giờ/IP (đã băm)
 export const EXPORT_RATE_WINDOW_MS = 60 * 60 * 1000;
 export const EXPORT_RATE_KEY_PREFIX = "export:ip:";
 
-// Ngày 25 delta B1 (bản retry) — xuất đơn hàng: tối đa 5.000
-// hàng/lần và tối đa 90 ngày (ngày tạo) mỗi lần xuất. Xuất sản phẩm
-// giữ 5.000 hàng như cũ (C4 — không chứa dữ liệu cá nhân).
+// Ngày 53 V2 — xuất đơn hàng: tối đa 5.000 hàng/lần và tối đa 92
+// ngày (ngày tạo) mỗi lần xuất (đổi từ 90 ngày Ngày 25 delta B1).
+// Xuất sản phẩm giữ 5.000 hàng như cũ (C4 — không chứa dữ liệu cá nhân).
 export const EXPORT_ORDERS_MAX_ROWS = 5000;
-export const EXPORT_MAX_DAYS = 90;
+export const EXPORT_MAX_DAYS = 92;
 
 const VN_TZ = "Asia/Ho_Chi_Minh";
 
@@ -325,11 +326,11 @@ export type ExportOrdersOpts = ListAdminOrdersOpts & {
   to?: string; // YYYY-MM-DD, ngày tạo (giờ VN) — đến ngày
 };
 
-// Ngày 25 C2 — chỉ cột cần thiết: mã đơn, ngày tạo/giao, trạng thái,
-// phương thức, tổng tiền, tên người nhận, khu vực. SĐT + địa chỉ
-// CHỈ khi includeContact (người dùng tick "Gồm thông tin liên hệ").
-// Đã bỏ so với Ngày 24: tên/SĐT người đặt, ghi chú (có thể chứa
-// PII), danh sách sản phẩm, tạm tính/phí giao, trạng thái thanh toán.
+// Ngày 53 V2 — 11 cột cố định: mã đơn, thời điểm đặt, trạng thái,
+// phương thức thanh toán, người nhận, SĐT, địa chỉ, tóm tắt sản
+// phẩm ("Tên × SL; Tên × SL"), tiền hàng, phí ship, tổng tiền.
+// Đã bỏ so với Ngày 25 C2: ngày giao, khu vực (không còn cột);
+// SĐT + địa chỉ giờ LUÔN gồm (không còn tùy chọn includeContact).
 export type ExportOrderRow = {
   code: string;
   createdAt: Date;
@@ -338,23 +339,24 @@ export type ExportOrderRow = {
   receiverName: string;
   receiverPhone: string;
   address: string;
-  area: string;
-  deliveryDate: Date;
+  subtotal: number;
+  shippingFee: number;
+  itemsSummary: string;
   total: number;
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // Delta B1 — khoảng ngày xuất đơn: from/to BẮT BUỘC, đúng định dạng
-// YYYY-MM-DD, from ≤ to, tối đa 90 ngày dương lịch (to − from ≤ 89
-// ngày). Không cho xuất không giới hạn ngày: đơn chứa dữ liệu cá
-// nhân nên mỗi lần xuất phải khoanh vùng hẹp.
+// YYYY-MM-DD, from ≤ to, tối đa 92 ngày dương lịch (to − from ≤ 91
+// ngày, Ngày 53 V2 đổi từ 90). Không cho xuất không giới hạn ngày:
+// đơn chứa dữ liệu cá nhân nên mỗi lần xuất phải khoanh vùng hẹp.
 export function validateExportDateRange(
   from?: string,
   to?: string,
 ): { ok: true; from: string; to: string } | { ok: false; error: string } {
   if (from === undefined || from === "" || to === undefined || to === "") {
-    return { ok: false, error: "Chọn khoảng ngày tạo (từ ngày – đến ngày) để xuất, tối đa 90 ngày." };
+    return { ok: false, error: `Chọn khoảng ngày tạo (từ ngày – đến ngày) để xuất, tối đa ${EXPORT_MAX_DAYS} ngày.` };
   }
   if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
     return { ok: false, error: "Ngày không đúng định dạng YYYY-MM-DD." };
@@ -438,14 +440,18 @@ export async function exportOrders(
       receiverName: string;
       receiverPhone: string;
       address: string;
-      area: string;
-      deliveryDate: Date;
+      subtotal: number;
+      shippingFee: number;
+      itemsSummary: string | null;
       total: number;
     }>
   >(Prisma.sql`
     SELECT o."code", o."createdAt", o."status",
       o."paymentMethod", o."receiverName",
-      o."receiverPhone", o."address", o."area", o."deliveryDate",
+      o."receiverPhone", o."address",
+      o."subtotal", o."shippingFee",
+      (SELECT string_agg(oi."name" || ' × ' || oi."quantity", '; ' ORDER BY oi."id")
+        FROM "order_items" AS oi WHERE oi."orderId" = o."id") AS "itemsSummary",
       o."total"
     FROM "orders" AS o
     ${where}
@@ -454,45 +460,52 @@ export async function exportOrders(
   `);
   const truncated = rows.length > maxRows;
   const page = truncated ? rows.slice(0, maxRows) : rows;
-  return { rows: page, total: page.length, truncated };
+  return {
+    rows: page.map((r) => ({ ...r, itemsSummary: r.itemsSummary ?? "" })),
+    total: page.length,
+    truncated,
+  };
 }
 
-// Ngày 25 C2 — tiêu đề tối thiểu. includeContact=true thêm 2 cột
-// cuối "SĐT người nhận" + "Địa chỉ" (mặc định KHÔNG gồm).
+// Ngày 53 V2 — 11 cột cố định, SĐT + địa chỉ luôn gồm.
 export const EXPORT_ORDER_HEADERS = [
   "Mã đơn",
-  "Ngày tạo",
-  "Ngày giao",
+  "Thời điểm đặt",
   "Trạng thái",
-  "Phương thức",
+  "Thanh toán",
+  "Người nhận",
+  "Điện thoại",
+  "Địa chỉ",
+  "Tóm tắt sản phẩm",
+  "Tiền hàng",
+  "Phí ship",
   "Tổng tiền",
-  "Tên người nhận",
-  "Khu vực",
 ];
-export const EXPORT_ORDER_CONTACT_HEADERS = ["SĐT người nhận", "Địa chỉ"];
 
-export function buildExportOrdersCsv(rows: ExportOrderRow[], includeContact = false): string {
-  const headers = includeContact
-    ? [...EXPORT_ORDER_HEADERS, ...EXPORT_ORDER_CONTACT_HEADERS]
-    : EXPORT_ORDER_HEADERS;
+// SĐT giữ được số 0 đầu khi mở bằng Excel: thêm dấu nháy đơn ở đầu
+// ô SĐT bắt đầu bằng "0" (Excel hiểu là chữ, không hiện dấu nháy).
+// SĐT bắt đầu bằng "+" đã được neutralizeFormulaCell thêm "'" khi
+// thoát ô; "'" không phải ký tự công thức nên không bị thêm đôi.
+function formatPhoneCell(phone: string): string {
+  return phone.startsWith("0") ? `'${phone}` : phone;
+}
+
+export function buildExportOrdersCsv(rows: ExportOrderRow[]): string {
   return buildCsv(
-    headers,
-    rows.map((r) => {
-      const base: Array<string | number | null | undefined> = [
-        r.code,
-        formatVnDateTime(r.createdAt),
-        formatVnDate(r.deliveryDate),
-        orderStatusLabel(r.status),
-        r.paymentMethod === "BANK_TRANSFER" ? "Chuyển khoản" : "COD",
-        r.total,
-        r.receiverName,
-        r.area,
-      ];
-      // SĐT bắt đầu bằng "+" (vd +8490...) là ký tự công thức —
-      // escapeCsvCell đã thêm dấu nháy đơn ở đầu.
-      if (includeContact) base.push(r.receiverPhone, r.address);
-      return base;
-    }),
+    EXPORT_ORDER_HEADERS,
+    rows.map((r) => [
+      r.code,
+      formatVnDateTime(r.createdAt),
+      orderStatusLabel(r.status),
+      r.paymentMethod === "BANK_TRANSFER" ? "Chuyển khoản" : "COD",
+      r.receiverName,
+      formatPhoneCell(r.receiverPhone),
+      r.address,
+      r.itemsSummary,
+      r.subtotal,
+      r.shippingFee,
+      r.total,
+    ]),
   );
 }
 
