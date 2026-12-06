@@ -126,6 +126,15 @@ const ICON_EXTERNAL = (
     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
   </Icon>
 );
+// Ngày 57 C: biểu đồ cột cho "Báo cáo doanh thu".
+const ICON_CHART = (
+  <Icon>
+    <path d="M3 3v18h18" />
+    <path d="M7 15v-4" />
+    <path d="M12 17V7" />
+    <path d="M17 13V9" />
+  </Icon>
+);
 
 type NavItem = {
   label: string;
@@ -148,6 +157,7 @@ const ITEMS: NavItem[] = [
   { label: "Trang tĩnh", section: "content", icon: ICON_FILE, href: "/admin/pages", match: (p) => p === "/admin/pages" || p.startsWith("/admin/pages/") },
   { label: "Đơn hàng", section: "sales", icon: ICON_CLIPBOARD, href: "/admin/orders", match: (p) => p === "/admin/orders" || p.startsWith("/admin/orders/") },
   { label: "Mã giảm giá", section: "sales", icon: ICON_TAG, href: "/admin/vouchers", match: (p) => p === "/admin/vouchers" || p.startsWith("/admin/vouchers/") },
+  { label: "Báo cáo doanh thu", section: "sales", icon: ICON_CHART, href: "/admin/revenue", match: (p) => p === "/admin/revenue" },
   { label: "Yêu cầu liên hệ", section: "sales", icon: ICON_MAIL, soon: true },
   { label: "Khách hàng", section: "sales", icon: ICON_USERS, soon: true },
   { label: "Tin nhắn", section: "sales", icon: ICON_MESSAGE, soon: true },
