@@ -111,4 +111,15 @@
 - **Kết luận: Ngày 64 ĐẠT ở P0 (đã xác minh), P1, P2, P3, P4, P5.** Không phát hiện đường lọt isActive ở luồng thường (P1); hàng rào hoãn đã ghim chống gỡ lén (P2); 76 điểm sleep() đã quét, 9 suite đều 3 lần liên tiếp xanh (P3); runbook đã diễn tập trên DB local và sửa 4 chỗ sai/mơ hồ + ghi giới hạn (P4); trang chờ Henry đã sẵn (P5). **Đề xuất giữ tag v1.0-rc25** (Pi Em quyết ở §10) vì KHÔNG đổi code production — chỉ đổi test + tài liệu.
 - Báo cáo này: [SỐ DÒNG] dòng, sha256 [SHA] (tại commit [SHA] — §10 của Pi Em; commit này chỉ thay sha256 + số dòng, nội dung không đổi).
 
-## §10. Kiểm độc lập của Pi Em (để trống)
+## §10. Kiểm độc lập của Pi Em (07/12 ~06:18–06:35 giờ VN)
+
+- **VM:** uptime 1:33 lúc kiểm, Postgres online (VM đã bị thay 1 lần trong ca team, rebuild PASS, baseline 21/3/4).
+- **Battery của Pi Em (log `~/workspace/day64-pi-shots/pi-verify-full64-main.log`, 06:18–06:30): EXIT=0** — unit **869/869**, test-db **361/361** ("✖ failing tests:" = 0), og-image **18/18**, e2e **257/257**, 418/Hydration **0**, test-security TẤT CẢ ĐẠT. Khớp đúng số của team (lần 1 + lần 2). Per-step `run-2026-12-07_06-18-11`.
+- **test:head của Pi Em (log `pi-test-head64.log`): EXIT=0, 6 PASS + 2 SKIP** (server 3443 khởi lại bằng `scripts/start-standalone.sh 3443`, PID 55783, home 200).
+- **P0 — đã xác minh lại:** `rc25^{commit}` = `19827c1` = origin/main; `git diff 96ca9f1 19827c1` rỗng theo báo cáo team (cây battery Ngày 63 = cây đã đẩy, chỉ khác commit điền sha256 + số dòng). Test-db hoàn tác lô đã duyệt + đã hiện đã bổ sung (chạy lẻ 19/19 PASS theo báo cáo team). Giải thích 257−246=11: admin 50→54 (+4), day62reviewqueue 25→32 (+7).
+- **P1 — Pi Em kiểm lại phán quyết về restore:** `restore.ts` ghi `isActive` bằng `createMany` với dữ liệu nguyên văn trong file sao lưu, chỉ chạy qua CLI drill vào DB tạm trống rồi xóa; sao lưu live hiện không chứa SP import nào đang hiện (chưa nhập EdenGift lên live lần nào). Đồng ý đây KHÔNG phải đường lọt tới được live — không sửa. Lưu ý: nếu sau này một bản sao lưu chứa SP import đã hiện (chỉ có sau khi Henry quyết xong mục 1+2), restore sẽ khôi phục đúng trạng thái đó — đó là hành vi đúng, không phải lọt hàng rào.
+- **P5 — Pi Em sửa 1 chỗ sai trước khi trình Henry:** mục 4 (CSV Ngày 54) ghi sai 3 câu hỏi kiểm — đã sửa theo đúng `pi-phone-check54.md`: (a) thấy dấu `'` ở đầu ô SĐT không; (b) số 0 đầu dòng 4 còn không; (c) ô `=2+5+cmd` hiện nguyên văn hay chạy thành công thức. Sửa này đi kèm commit §10.
+- **Ghi chú battery team:** lần 1 + lần 2 đều EXIT=0 trên cây cuối (không có lần rớt nào trong ca này); 1 lần VM thay giữa chừng (totp 3× bị gián đoạn, lần đó 0/0 không tính).
+- **Diff Ngày 64 (trước commit §10):** `git diff 19827c1 --stat` trên branch `day64-work`: 17 file, +566/−80 (gồm báo cáo 114 dòng + sửa mục 4 trang P5 của Pi Em; không tính `.github/workflows/ci.yml` untracked — token thiếu scope workflow, không đưa vào commit). Commit §10 này chỉ sửa báo cáo (điền §10) + sửa mục 4 trang P5.
+- **QUYẾT ĐỊNH: Ngày 64 ĐÓNG, GIỮ tag v1.0-rc25 (không gắn rc26).** KHÔNG đổi code production (P1 không phát hiện đường lọt) — chỉ đổi test + tài liệu. Mọi cổng xanh (unit 869 ≥ 868, test-db 361 ≥ 360, e2e 257 ≥ 257, og 18, head 6+2, battery team 2 lần liên tiếp EXIT=0 + battery Pi Em EXIT=0). Đẩy lên main, không tag mới.
+- sha256 của báo cáo này: (điền sau khi commit §10 — xem log đẩy).

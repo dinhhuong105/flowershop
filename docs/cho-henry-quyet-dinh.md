@@ -44,8 +44,10 @@ tự chụp lại, xin phép EdenGift, hay chỉ dùng ảnh đã được phép
 
 **Câu hỏi:** Mở file `~/workspace/day54-shots/pi-phone-sample54.csv` bằng
 đúng phần mềm shop dùng để mở CSV, rồi trả lời 3 ý trong
-`pi-phone-check54.md` (file có mở được không, cột có lệch không, ký tự
-tiếng Việt có lỗi không).
+`pi-phone-check54.md`: (a) có thấy dấu `'` ở đầu ô SĐT không; (b) số 0
+đầu của dòng 4 (`0900000054`) còn không hay đã mất thành `900000054`;
+(c) ô `=2+5+cmd` có hiện nguyên văn bản không, hay đã chạy thành công
+thức (ra số 7 / báo lỗi).
 
 **Hậu quả nếu chưa trả lời:**
 - Chặn (a) CSV thêm 2 cột "Mã giảm giá" + "Giảm giá" (đặc tả đã sẵn).
