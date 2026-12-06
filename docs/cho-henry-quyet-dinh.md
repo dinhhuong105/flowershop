@@ -1,4 +1,4 @@
-# Việc đang chờ Henry quyết định (Ngày 64 — 07/12/2026)
+# Việc đang chờ Henry quyết định (Ngày 65 — 07/12/2026)
 
 > Trang tổng hợp do team chuẩn bị. Pi Em trình Henry khi Ngày 64 xong.
 > **Chưa có mục nào được code/thực hiện trước khi Henry trả lời.**
@@ -27,7 +27,7 @@ tự chụp lại, xin phép EdenGift, hay chỉ dùng ảnh đã được phép
 - Nếu giá sai mà duyệt hàng loạt sau này, phải sửa tay từng sản phẩm
   (không có sửa giá hàng loạt).
 
-## 3. Mục A — diễn tập khôi phục — VÒNG 26 → 27 NẾU KHÔNG LÀM
+## 3. Mục A — diễn tập khôi phục — VÒNG 27 → 28 NẾU KHÔNG LÀM
 
 **Câu hỏi:** Khi nào diễn tập khôi phục từ bản sao lưu mã hóa khóa MỚI
 (tạo sau migration P4 lên live)? Cần Henry: tải bản sao lưu MỚI từ
@@ -38,7 +38,7 @@ tự chụp lại, xin phép EdenGift, hay chỉ dùng ảnh đã được phép
   khóa mới — nếu live gặp sự cố, chưa biết chắc khôi phục có chạy được không.
 - Bản sao lưu cũ trên Blob (mã hóa khóa CŨ, đã lộ qua chat) chưa xóa được —
   chỉ xóa sau khi diễn tập xác minh bản mã hóa khóa mới.
-- Đây là vòng hoãn thứ 27 liên tiếp (Ngày 35–64).
+- Đây là vòng hoãn thứ 28 liên tiếp (Ngày 35–65).
 
 ## 4. CSV Ngày 54 — CHẶN 2 VIỆC
 
