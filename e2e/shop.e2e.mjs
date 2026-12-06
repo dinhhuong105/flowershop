@@ -184,7 +184,12 @@ export async function run(ctx) {
   await ctx.nav("/");
   await ctx.eval(`(() => { const i = document.querySelector('header input[name="q"]'); i?.focus(); })()`);
   await ctx.fill('header input[name="q"]', "hồng");
-  await sleep(2000);
+  // Ngày 63 P3: chờ có điều kiện (gợi ý hiện, tối đa 10s) thay cho
+  // chờ cứng 2s — lần 3b Ngày 62 rớt vì dropdown chưa kịp hiện.
+  await ctx.waitFor(
+    `(() => { const dd = document.querySelector('[data-testid="search-suggestions"]'); return !!dd && /hồng/i.test(dd.innerText); })()`,
+    { timeoutMs: 10000, label: "gợi ý tìm kiếm hiện" },
+  );
   const sugg = await ctx.eval(`(() => {
     const dd = document.querySelector('[data-testid="search-suggestions"]');
     return dd ? dd.innerText.slice(0, 200) : '';
