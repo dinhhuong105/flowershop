@@ -278,31 +278,6 @@ export async function run(ctx) {
     return m ? m[1] : null;
   })()`);
   checks.check("lấy được id lô nhập A từ bảng lô gần đây", !!batchAId, batchAId || "");
-  // Duyệt hàng chờ duyệt (bulk) — lặp vì danh sách 20/trang, lô A có 28.
-  async function approveAllPending() {
-    for (let round = 1; round <= 3; round++) {
-      await ctx.nav("/admin/products?source=review");
-      await sleep(1200);
-      const hasPending = await ctx.eval(`document.body.innerText.includes('E2E Nhập')`);
-      if (!hasPending) return round - 1;
-      await ctx.eval(`(() => { document.querySelector('input[aria-label="Chọn tất cả sản phẩm trên trang"]')?.click(); })()`);
-      await sleep(800);
-      const bar = await ctx.eval(`!!document.querySelector('[data-testid="bulk-product-bar"]')`);
-      if (!bar) return -1;
-      await ctx.eval(`(() => {
-        const b = [...document.querySelectorAll('button')].find(x => /Duyệt \\d+ sản phẩm/.test(x.textContent));
-        b?.click();
-      })()`);
-      await sleep(700);
-      await ctx.eval(`(() => {
-        const cb = [...document.querySelectorAll('input[type="checkbox"]')].find(c => c.closest('label')?.textContent.includes('Đồng thời Hiện'));
-        if (cb && !cb.checked) cb.click();
-      })()`);
-      await ctx.clickText("Duyệt sản phẩm");
-      await sleep(2000);
-    }
-    return 3;
-  }
   await ctx.clickText("Xem hàng chờ duyệt", "a");
   await sleep(1200);
   t = await ctx.text();
@@ -317,18 +292,33 @@ export async function run(ctx) {
     "chọn tất cả hàng chờ duyệt hiện thanh hàng loạt",
     await ctx.eval(`!!document.querySelector('[data-testid="bulk-product-bar"]')`),
   );
-  // Bỏ chọn rồi duyệt hết bằng vòng lặp (đủ 28 SP qua các trang).
+  // Duyệt hàng loạt lô A — BỊ CHẶN bởi hàng rào Ngày 63 P1: mục
+  // "Xác nhận giá khuyến mãi 5% đồng loạt" còn mở trong
+  // DEFERRED_ITEMS nên nút duyệt hàng loạt bị khóa, và mục "Quyền
+  // dùng ảnh EdenGift" còn mở nên không hiện được SP import. Suite
+  // này kiểm đúng hành vi mới (chặn + SP vẫn ở hàng chờ + chưa lên
+  // shop) thay vì duyệt hết như trước Ngày 63.
+  const gateState = await ctx.eval(`(() => {
+    const banner = !!document.querySelector('[data-testid="import-gate-banner"]');
+    const btn = [...document.querySelectorAll('button')].find(x => /Duyệt \\d+ sản phẩm/.test(x.textContent));
+    return JSON.stringify({ banner, btnDisabled: btn ? btn.disabled : null });
+  })()`);
+  const gate = JSON.parse(gateState);
+  checks.check("hàng rào P1: banner chặn hiện ở hàng chờ duyệt", gate.banner === true, gateState);
+  checks.check("hàng rào P1: nút duyệt hàng loạt bị khóa", gate.btnDisabled === true, gateState);
+  // Bỏ chọn rồi kiểm SP vẫn ở hàng chờ và chưa lên shop.
   await ctx.eval(`(() => { document.querySelector('input[aria-label="Chọn tất cả sản phẩm trên trang"]')?.click(); })()`);
   await sleep(500);
-  const approvedRounds = await approveAllPending();
+  t = await ctx.text();
+  checks.check("duyệt hàng loạt bị chặn: 28 SP nhập vẫn ở hàng chờ duyệt", t.includes("E2E Nhập 1"));
   // Kiểm qua trang SP trực tiếp (danh mục phân trang 12/trang nên
   // fetch trang danh mục có thể không thấy SP ở trang sau).
   const p1 = await fetch(`${ctx.shared.base}/hoa-tuoi/e2e-nhap-1`);
   const p28 = await fetch(`${ctx.shared.base}/hoa-tuoi/e2e-nhap-28`);
   checks.check(
-    "duyệt hàng loạt + Hiện: hết 28 SP nhập xuất hiện ở shop",
-    approvedRounds > 0 && p1.status === 200 && p28.status === 200,
-    `vòng duyệt=${approvedRounds} sp1=${p1.status} sp28=${p28.status}`,
+    "duyệt hàng loạt bị chặn: SP nhập chưa xuất hiện ở shop",
+    p1.status === 404 && p28.status === 404,
+    `sp1=${p1.status} sp28=${p28.status}`,
   );
   // Lô B nhỏ (3 hàng) → từ chối hàng loạt.
   const rowsB = [1, 2, 3].map((i) => ({ name: `E2E Từ chối ${i}`, sku: `E2E-REJ-0${i}`, price: "120000", category: "Hoa Tươi" }));
@@ -341,9 +331,22 @@ export async function run(ctx) {
   await ctx.waitFor(`document.body.innerText.includes('Bước 5 — Chạy nhập')`, { timeoutMs: 12000, label: "lô B vào bước 5" });
   await ctx.clickText("Bắt đầu chạy");
   await ctx.waitFor(`document.body.innerText.includes('Bước 6 — Kết quả')`, { timeoutMs: 30000, label: "lô B chạy xong" });
-  await ctx.clickText("Xem hàng chờ duyệt", "a");
+  // Vào hàng chờ duyệt đã lọc theo tên lô B: lô A vẫn còn 28 SP chờ
+  // duyệt trong hàng đợi vì hàng rào P1 chặn duyệt hàng loạt (sắp
+  // xếp theo sortOrder/id nên lô B nằm ở trang sau) — lọc q="Từ chối"
+  // để chỉ còn 3 hàng lô B trên trang rồi chọn đúng 3 hàng đó.
+  await ctx.nav("/admin/products?source=review&q=" + encodeURIComponent("Từ chối"));
   await sleep(1200);
-  await ctx.eval(`(() => { document.querySelector('input[aria-label="Chọn tất cả sản phẩm trên trang"]')?.click(); })()`);
+  await ctx.eval(`(() => {
+    // Chỉ bấm ô ở hàng ĐANG HIỆN: mỗi SP có cả dòng bảng desktop
+    // lẫn thẻ mobile trong DOM (cùng testid); bấm cả hai thì chọn
+    // rồi bỏ chọn ngay (toggle 2 lần) nên thanh hàng loạt không hiện.
+    const rows = [...document.querySelectorAll('[data-testid="admin-product-row"]')].filter(r => r.offsetParent !== null && r.textContent.includes('E2E Từ chối'));
+    rows.forEach(r => {
+      r.querySelector('input[data-testid="bulk-product-checkbox"]')?.click();
+    });
+    return true;
+  })()`);
   await sleep(800);
   const rejectBtn = await ctx.eval(`(() => {
     const b = [...document.querySelectorAll('button')].find(x => /Từ chối \\d+ sản phẩm/.test(x.textContent));
@@ -388,8 +391,12 @@ export async function run(ctx) {
     t = await ctx.text();
     checks.check("hoàn tác lô C: SP chờ duyệt của lô biến khỏi hàng chờ duyệt", !t.includes("E2E Undo 1"));
   }
-  // Hoàn tác lô A (đã duyệt hết): theo thiết kế chỉ xóa hàng chờ
-  // duyệt nên SP đã duyệt VẪN ở shop — kiểm đúng quy tắc này.
+  // Hoàn tác lô A (chưa duyệt được vì hàng rào P1 chặn duyệt hàng
+  // loạt): theo thiết kế chỉ xóa hàng chờ duyệt — vì chưa có SP nào
+  // được duyệt nên sau hoàn tác SP nhập biến khỏi hàng chờ duyệt và
+  // không ở shop. (Quy tắc "SP đã duyệt vẫn ở shop" vẫn được kiểm ở
+  // test-db import-batches; e2e không duyệt được lô A khi hàng rào
+  // còn mở nên không kiểm lại quy tắc đó ở đây.)
   if (batchAId) {
     await ctx.nav(`/admin/products/import?batch=${batchAId}`);
     await sleep(1500);
@@ -402,8 +409,12 @@ export async function run(ctx) {
     await sleep(2000);
     t = await ctx.text();
     checks.check("hoàn tác lô A chạy xong (có thông báo)", /Hoàn tác|đã hoàn tác/i.test(t), t.slice(0, 150));
+    await ctx.nav("/admin/products?source=review");
+    await sleep(1200);
+    t = await ctx.text();
+    checks.check("hoàn tác lô A: SP nhập biến khỏi hàng chờ duyệt", !t.includes("E2E Nhập 1"));
     const shopAfterUndoA = await fetch(`${ctx.shared.base}/hoa-tuoi/e2e-nhap-1`);
-    checks.check("hoàn tác lô A: SP đã duyệt vẫn ở shop (chỉ xóa hàng chờ duyệt)", shopAfterUndoA.status === 200, `status=${shopAfterUndoA.status}`);
+    checks.check("hoàn tác lô A: SP nhập không ở shop", shopAfterUndoA.status === 404, `status=${shopAfterUndoA.status}`);
   } else {
     checks.check("hoàn tác lô A (cần batch id)", false, "không lấy được batch id");
   }
