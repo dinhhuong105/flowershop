@@ -6,6 +6,9 @@
 //     sao lưu để thử route xác nhận số liệu giảm (Ngày 31 B).
 //   seed-voucher — gieo mã giảm giá E2E10 (giảm 10%, không giới
 //     hạn) cho suite Ngày 58; cleanup() dọn mã E2E.
+//   rate-limit-events — liệt kê rate_limit_events theo khóa (chỉ
+//     đọc) cho suite Ngày 60 P3; clear-voucher-preview-limits —
+//     xóa riêng các sự kiện xem trước mã ("voucher-preview:…").
 // Chỉ chạy khi DATABASE_URL trỏ localhost (như clean-test-data.ts).
 // Tiền tố nhận diện: SKU "E2E-%", slug "e2e-%", tên "E2E %",
 // đơn có senderName bắt đầu "E2E", lô nhập sourceName "E2E-%".
@@ -206,6 +209,40 @@ async function seedBackupHold() {
   console.log(JSON.stringify({ seeded: true, at }));
 }
 
+// Ngày 60 P3 — đọc các sự kiện rate-limit hiện có (chỉ đọc, để
+// suite kiểm khóa IP nào đã được dùng làm khóa giới hạn) và dọn
+// riêng các sự kiện xem trước mã giảm giá (khóa "voucher-preview:…")
+// do suite Ngày 60 tạo — cleanup() toàn cục vẫn dọn tất cả.
+async function rateLimitEvents() {
+  const rows = await db.rateLimitEvent.findMany({
+    orderBy: { createdAt: "asc" },
+    select: { key: true, createdAt: true },
+  });
+  const byKey = new Map<string, { count: number; first: string; last: string }>();
+  for (const r of rows) {
+    const cur = byKey.get(r.key) ?? {
+      count: 0,
+      first: r.createdAt.toISOString(),
+      last: r.createdAt.toISOString(),
+    };
+    cur.count += 1;
+    cur.last = r.createdAt.toISOString();
+    byKey.set(r.key, cur);
+  }
+  console.log(
+    JSON.stringify({
+      events: [...byKey.entries()].map(([key, v]) => ({ key, ...v })),
+    }),
+  );
+}
+
+async function clearVoucherPreviewLimits() {
+  const n = await db.rateLimitEvent.deleteMany({
+    where: { key: { startsWith: "voucher-preview:" } },
+  });
+  console.log(JSON.stringify({ deleted: n.count }));
+}
+
 // Dọn sau ca thử route xác nhận (Ngày 31 B): xóa trạng thái giữ +
 // mốc xác nhận (ca 200 ghi lại) để DB về sạch.
 async function clearBackupHold() {
@@ -231,8 +268,10 @@ async function main() {
   else if (cmd === "clear-backup-hold") await clearBackupHold();
   else if (cmd === "delete-order") await deleteOrder(process.argv[3] ?? "");
   else if (cmd === "seed-voucher") await seedVoucher();
+  else if (cmd === "rate-limit-events") await rateLimitEvents();
+  else if (cmd === "clear-voucher-preview-limits") await clearVoucherPreviewLimits();
   else {
-    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | seed-backup-hold | clear-backup-hold | delete-order <code> | seed-voucher");
+    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | seed-backup-hold | clear-backup-hold | delete-order <code> | seed-voucher | rate-limit-events | clear-voucher-preview-limits");
     process.exitCode = 1;
   }
   await db.$disconnect();
