@@ -145,6 +145,10 @@ const SERVER_ACTION_PUBLIC = new Set([
   "clearUnavailable", // giỏ hàng công khai (Ngày 23 C1 — chỉ xóa dòng
   // hết hàng/ẩn khỏi giỏ của chính khách, theo cookie token)
   "logoutAction", // đăng xuất: phá phiên, không cần phiên
+  "lookupOrderAction", // tra cứu đơn công khai (Ngày 57 A — chỉ trả
+  // thông tin công khai của đơn khi đúng mã + SĐT, giới hạn theo IP)
+  "previewVoucherAction", // xem trước mã giảm giá ở checkout (Ngày 57 B
+  // — chỉ đọc mã + tiền hàng của giỏ, không đổi dữ liệu)
 ]);
 const serverFiles = listFiles(path.join(ROOT, "src/app/actions"), [".ts"]).concat(
   listFiles(path.join(ROOT, "src/app/admin/settings"), ["actions.ts"]),

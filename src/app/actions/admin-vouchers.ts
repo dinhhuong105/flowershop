@@ -96,7 +96,10 @@ export async function toggleVoucherAction(id: number): Promise<ToggleVoucherStat
 
 // Bọc form (Ngày 57 B): prop `action` của <form> chỉ nhận hàm trả
 // void — các action trên trả state nên cần bọc lại cho form dùng.
+// Bọc cũng requireAdmin trực tiếp (phòng thủ sâu — hàm trong vẫn
+// kiểm lại) để quét tĩnh nhận diện được.
 export async function toggleVoucherFormAction(id: number): Promise<void> {
+  await requireAdmin();
   await toggleVoucherAction(id);
 }
 
@@ -111,5 +114,6 @@ export async function deleteVoucherAction(id: number): Promise<DeleteVoucherStat
 }
 
 export async function deleteVoucherFormAction(id: number): Promise<void> {
+  await requireAdmin();
   await deleteVoucherAction(id);
 }
