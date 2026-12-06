@@ -95,14 +95,19 @@ describe("validateVoucher (Ngày 57 B)", () => {
 
 // Ngày 58 P1.2 (RED-FIRST): lỗi trả cho khách gộp thành MỘT câu
 // chung cho mã không tồn tại / đã tắt / hết hạn — kẻ dò mã không
-// học được mã nào có thật. Chưa đủ đơn tối thiểu / hết lượt giữ
-// nguyên câu riêng (không nằm trong ba trường hợp gộp).
-describe("validateVoucherForCustomer (Ngày 58 P1.2)", () => {
-  it("không tồn tại / đã tắt / hết hạn → cùng MỘT câu chung", () => {
+// học được mã nào có thật. Ngày 59 P2 mở rộng gộp thêm "hết lượt"
+// và "không áp dụng được" (giảm bằng 0) vào cùng câu chung; chỉ
+// "chưa đủ đơn tối thiểu" giữ câu riêng vì khách cần biết số tiền
+// thiếu — rủi ro còn lại được chấp nhận, và chỉ xảy ra sau bước
+// rate-limit 10 lần/phút/IP (xem checkVoucherPreviewLimit).
+describe("validateVoucherForCustomer (Ngày 58 P1.2, Ngày 59 P2)", () => {
+  it("không tồn tại / đã tắt / hết hạn / hết lượt → cùng MỘT câu chung", () => {
     const cases: Array<VoucherInput | null> = [
       null,
       voucher({ isActive: false }),
       voucher({ expiresAt: new Date(Date.now() - 1000) }),
+      voucher({ maxUses: 2, usedCount: 2 }),
+      voucher({ maxUses: 1, usedCount: 1 }),
     ];
     for (const v of cases) {
       const r = validateVoucherForCustomer(v, 200000);
@@ -117,13 +122,44 @@ describe("validateVoucherForCustomer (Ngày 58 P1.2)", () => {
     if (r.ok) assert.equal(r.discount, 20000);
   });
 
-  it("chưa đủ đơn tối thiểu / hết lượt → giữ câu riêng, không gộp", () => {
+  it("chưa đủ đơn tối thiểu → giữ câu riêng (rủi ro còn lại được chấp nhận)", () => {
     const min = validateVoucherForCustomer(voucher({ minOrder: 500000 }), 200000);
     assert.equal(min.ok, false);
     if (!min.ok) assert.match(min.error, /chưa đủ/);
-    const used = validateVoucherForCustomer(voucher({ maxUses: 2, usedCount: 2 }), 200000);
-    assert.equal(used.ok, false);
-    if (!used.ok) assert.match(used.error, /hết lượt/);
+  });
+
+  it("giảm bằng 0 (PERCENT 1% trên đơn nhỏ) → cùng MỘT câu chung", () => {
+    const r = validateVoucherForCustomer(
+      voucher({ type: "PERCENT", value: 1 }),
+      50,
+    );
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.error, VOUCHER_GENERIC_ERROR);
+  });
+
+  it("mọi lỗi trả cho khách chỉ là câu chung hoặc câu đơn tối thiểu", () => {
+    const cases: Array<VoucherInput | null> = [
+      null,
+      voucher({ isActive: false }),
+      voucher({ expiresAt: new Date(Date.now() - 1000) }),
+      voucher({ maxUses: 2, usedCount: 2 }),
+      voucher({ type: "PERCENT", value: 1 }),
+      voucher({ minOrder: 500000 }),
+    ];
+    const seen = new Set<string>();
+    for (const v of cases) {
+      const subtotal = v !== null && v.minOrder === 500000 ? 200000 : v !== null && v.value === 1 ? 50 : 200000;
+      const r = validateVoucherForCustomer(v, subtotal);
+      assert.equal(r.ok, false);
+      if (!r.ok) {
+        seen.add(r.error);
+        assert.ok(
+          r.error === VOUCHER_GENERIC_ERROR || /chưa đủ/.test(r.error),
+          `lỗi rò ngoài hai câu cho phép: ${r.error}`,
+        );
+      }
+    }
+    assert.equal(seen.size, 2, "chỉ đúng 2 chuỗi khác nhau được trả cho khách");
   });
 
   it("giới hạn xem trước: 10 lần/phút theo IP (hằng dùng chung cho action)", () => {

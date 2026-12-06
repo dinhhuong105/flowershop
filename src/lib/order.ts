@@ -13,12 +13,14 @@ import { enqueueOrderEmails } from "@/lib/email";
 import {
   normalizeVoucherCode,
   validateVoucherForCustomer,
+  VOUCHER_GENERIC_ERROR,
 } from "@/lib/voucher";
 
 // Mã giảm giá không dùng được khi tạo đơn (Ngày 57 B): mã sai,
 // hết hạn, hết lượt, chưa đủ đơn tối thiểu, hoặc vừa bị dùng hết
 // lượt bởi một đơn khác chạy song song (tăng usedCount có điều
-// kiện trả về 0 dòng).
+// kiện trả về 0 dòng). Ngày 59 P2: mọi trường hợp trừ đơn tối thiểu
+// đều trả câu chung VOUCHER_GENERIC_ERROR cho khách.
 export class VoucherError extends Error {}
 
 export class EmptyCartError extends Error {
@@ -189,7 +191,9 @@ export async function createOrder(input: CreateOrderInput): Promise<CreatedOrder
         data: { usedCount: { increment: 1 } },
       });
       if (incremented.count === 0) {
-        throw new VoucherError("Mã giảm giá đã hết lượt sử dụng.");
+        // Ngày 59 P2: lượt cuối vừa bị đơn khác lấy mất — trả câu
+        // chung như mọi lỗi voucher khác, không lộ "hết lượt".
+        throw new VoucherError(VOUCHER_GENERIC_ERROR);
       }
     }
     const total = subtotal + shippingFee + deliverySurcharge - discountAmount;

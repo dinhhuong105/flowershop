@@ -31,6 +31,7 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 
 import { db } from "./db";
 import { createOrder, VoucherError, type CreateOrderInput } from "./order";
+import { VOUCHER_GENERIC_ERROR } from "./voucher";
 import { getAdminOrder } from "./admin/orders";
 import { exportOrders } from "./admin/export";
 
@@ -190,28 +191,30 @@ describe("voucher khi tạo đơn (Ngày 57 B)", () => {
     assert.equal(created.total, 200000 + zoneFee - 50000);
   });
 
-  it("chưa đủ đơn tối thiểu → VoucherError, không tạo đơn", async () => {
+  it("chưa đủ đơn tối thiểu → VoucherError, không tạo đơn (giữ câu riêng)", async () => {
     assert.ok(cheapProductId);
     const cartId = await makeCart(cheapProductId, 1);
     await assert.rejects(
       () => createOrder(baseInput(cartId, { voucherCode: "T57F50" })),
-      VoucherError,
+      (e: unknown) =>
+        e instanceof VoucherError && /chưa đủ/.test(e.message),
     );
   });
 
-  it("mã hết hạn / đã tắt / không tồn tại → VoucherError, không tạo đơn", async () => {
+  it("mã hết hạn / đã tắt / không tồn tại → VoucherError câu chung, không tạo đơn", async () => {
     assert.ok(tempProductId);
     for (const code of ["T57EXP", "T57OFF", "T57NOPE"]) {
       const cartId = await makeCart(tempProductId, 1);
       await assert.rejects(
         () => createOrder(baseInput(cartId, { voucherCode: code })),
-        VoucherError,
-        `mã ${code} phải bị từ chối`,
+        (e: unknown) =>
+          e instanceof VoucherError && e.message === VOUCHER_GENERIC_ERROR,
+        `mã ${code} phải bị từ chối bằng câu chung`,
       );
     }
   });
 
-  it("mã 1 lượt: đơn thứ hai bị chặn, usedCount vẫn 1", async () => {
+  it("mã 1 lượt: đơn thứ hai bị chặn bằng câu chung, usedCount vẫn 1", async () => {
     assert.ok(tempProductId);
     const cartId1 = await makeCart(tempProductId, 1);
     const first = await createOrder(baseInput(cartId1, { voucherCode: "T57ONCE" }));
@@ -220,7 +223,8 @@ describe("voucher khi tạo đơn (Ngày 57 B)", () => {
     const cartId2 = await makeCart(tempProductId, 1);
     await assert.rejects(
       () => createOrder(baseInput(cartId2, { voucherCode: "T57ONCE" })),
-      VoucherError,
+      (e: unknown) =>
+        e instanceof VoucherError && e.message === VOUCHER_GENERIC_ERROR,
     );
     const voucher = await db.voucher.findUnique({ where: { code: "T57ONCE" } });
     assert.equal(voucher?.usedCount, 1);
@@ -243,8 +247,10 @@ describe("voucher khi tạo đơn (Ngày 57 B)", () => {
     assert.equal(fulfilled.length, 1, "đúng 1 đơn thành công");
     assert.equal(rejected.length, 1, "đúng 1 đơn bị từ chối");
     assert.ok(
-      rejected[0].status === "rejected" && rejected[0].reason instanceof VoucherError,
-      "đơn thua bị từ chối bằng VoucherError",
+      rejected[0].status === "rejected" &&
+        rejected[0].reason instanceof VoucherError &&
+        rejected[0].reason.message === VOUCHER_GENERIC_ERROR,
+      "đơn thua bị từ chối bằng VoucherError với câu chung",
     );
     const winnerCode = (
       fulfilled[0] as PromiseFulfilledResult<{ code: string }>

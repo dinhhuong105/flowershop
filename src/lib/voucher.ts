@@ -67,9 +67,13 @@ export function validateVoucher(
 
 // Ngày 58 P1.2 — lỗi trả cho KHÁCH gộp thành MỘT câu chung cho mã
 // không tồn tại / đã tắt / hết hạn: kẻ dò mã không học được mã nào
-// có thật (câu phân biệt cũ lộ mã tồn tại). Chưa đủ đơn tối thiểu,
-// hết lượt, không áp dụng được giữ câu riêng — không nằm trong ba
-// trường hợp phải gộp.
+// có thật. Ngày 59 P2 mở rộng gộp: "hết lượt" và "không áp dụng
+// được" (giảm bằng 0) cũng trả câu chung này. Chỉ "chưa đạt đơn tối
+// thiểu" giữ câu riêng vì khách cần biết số tiền thiếu — rủi ro còn
+// lại được chấp nhận, và chỉ xảy ra sau bước rate-limit 10 lần/phút/IP.
+// Lưu ý: model Voucher hiện không có ngày bắt đầu (chỉ expiresAt)
+// nên không có trường hợp "chưa tới ngày bắt đầu"; nếu sau này thêm
+// startsAt thì trường hợp đó PHẢI trả câu chung này, không trả câu riêng.
 export const VOUCHER_GENERIC_ERROR = "Mã giảm giá không hợp lệ hoặc đã hết hạn.";
 
 export function validateVoucherForCustomer(
@@ -81,14 +85,19 @@ export function validateVoucherForCustomer(
   | { ok: false; error: string } {
   const checked = validateVoucher(voucher, subtotal, now);
   if (checked.ok) return checked;
+  // Ngày 59 P2: chỉ giữ câu riêng khi mã qua hết các cửa còn lại
+  // mà chỉ thiếu đơn tối thiểu (checked lúc này chính là câu đó);
+  // mọi lỗi khác trả câu chung.
   if (
-    voucher === null ||
-    !voucher.isActive ||
-    (voucher.expiresAt !== null && voucher.expiresAt.getTime() <= now.getTime())
+    voucher !== null &&
+    voucher.isActive &&
+    (voucher.expiresAt === null || voucher.expiresAt.getTime() > now.getTime()) &&
+    (voucher.maxUses === null || voucher.usedCount < voucher.maxUses) &&
+    subtotal < voucher.minOrder
   ) {
-    return { ok: false, error: VOUCHER_GENERIC_ERROR };
+    return checked;
   }
-  return checked;
+  return { ok: false, error: VOUCHER_GENERIC_ERROR };
 }
 
 // Ngày 58 P1.2 — giới hạn xem trước mã giảm giá: 10 lần/phút theo
