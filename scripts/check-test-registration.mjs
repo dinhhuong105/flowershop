@@ -18,8 +18,20 @@ function listTestFiles(dir) {
   const out = [];
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      if (entry === "node_modules" || entry === ".next") continue;
+    let st;
+    try {
+      st = statSync(full);
+    } catch {
+      // File biến mất giữa chừng (vd lock/socket của Chrome đang
+      // chạy) — bỏ qua, không crash cả lần kiểm (Ngày 65 P4).
+      continue;
+    }
+    if (st.isDirectory()) {
+      // .chrome-profile là thư mục runtime của Chrome headless
+      // (lock/socket, không chứa test) — bỏ qua như node_modules
+      // (Ngày 65 P4: script từng crash ENOENT ở SingletonCookie
+      // khi Chrome đang chạy song song).
+      if (entry === "node_modules" || entry === ".next" || entry === ".chrome-profile") continue;
       out.push(...listTestFiles(full));
       continue;
     }
