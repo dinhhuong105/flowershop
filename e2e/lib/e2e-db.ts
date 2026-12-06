@@ -10,6 +10,9 @@
 //     EdenGift CHỜ DUYỆT (slug e2e-eden-*, sourceName
 //     "edengift-hoa-tuoi") cho suite Ngày 61; cleanup-edengift
 //     chỉ xóa đúng 2 SP đó (slug e2e-eden-*), không đụng SP thật.
+//   seed-review-queue / cleanup-review-queue — gieo/dọn 3 SP chờ
+//     duyệt (slug e2e-rv-*) cho suite Ngày 62 (hàng đợi duyệt:
+//     lọc tag/giá/tên lệch slug + duyệt hàng loạt).
 //   rate-limit-events — liệt kê rate_limit_events theo khóa (chỉ
 //     đọc) cho suite Ngày 60 P3; clear-voucher-preview-limits —
 //     xóa riêng các sự kiện xem trước mã ("voucher-preview:…").
@@ -217,6 +220,84 @@ async function cleanupEdengift() {
   console.log(JSON.stringify({ deleted: deleted.count }));
 }
 
+// Gieo 3 SP chờ duyệt cho suite Ngày 62 (hàng đợi duyệt): A khớp
+// tên/slug, tag sinh-nhat, giá 1.200.000; B lệch tên/slug (tên "Kệ"
+// mà slug "gio-"), tag khai-truong, giá bán 1.900.000 (gốc
+// 2.000.000), có sourceUrl EdenGift; C khớp tên/slug, tag chuc-mung,
+// giá bán 750.000 (gốc 800.000). Tiền tố e2e-rv- để cleanup dọn
+// đúng 3 SP này; upsert để chạy lại sau lần dở dang vẫn được.
+async function seedReviewQueue() {
+  const cat = await db.category.findUnique({ where: { slug: "hoa-tuoi" } });
+  if (!cat) throw new Error("[e2e-db] cần danh mục seed hoa-tuoi");
+  const rows = [
+    {
+      slug: "e2e-rv-hoa-hong-sinh-nhat",
+      name: "E2E RV Hoa Hồng Sinh Nhật",
+      price: 1200000,
+      salePrice: null,
+      tags: ["sinh-nhat"],
+      sourceUrl: "https://edengift.com.vn/products/e2e-rv-hoa-hong-sinh-nhat",
+    },
+    {
+      slug: "e2e-rv-gio-hoa-khai-truong",
+      name: "E2E RV Kệ Hoa Khai Trương",
+      price: 2000000,
+      salePrice: 1900000,
+      tags: ["khai-truong"],
+      sourceUrl: "https://edengift.com.vn/products/e2e-rv-gio-hoa-khai-truong",
+    },
+    {
+      slug: "e2e-rv-bo-hoa-chuc-mung",
+      name: "E2E RV Bó Hoa Chúc Mừng",
+      price: 800000,
+      salePrice: 750000,
+      tags: ["chuc-mung"],
+      sourceUrl: "https://edengift.com.vn/products/e2e-rv-bo-hoa-chuc-mung",
+    },
+  ];
+  for (const r of rows) {
+    await db.product.upsert({
+      where: { categoryId_slug: { categoryId: cat.id, slug: r.slug } },
+      update: {
+        name: r.name,
+        price: r.price,
+        salePrice: r.salePrice,
+        description: "",
+        sku: null,
+        needsReview: true,
+        isActive: false,
+        source: "import",
+        sourceName: "edengift-hoa-tuoi",
+        sourceExternalId: r.slug,
+        sourceUrl: r.sourceUrl,
+        categoryId: cat.id,
+        images: [],
+        tags: r.tags,
+      },
+      create: {
+        ...r,
+        description: "",
+        sku: null,
+        needsReview: true,
+        isActive: false,
+        source: "import",
+        sourceName: "edengift-hoa-tuoi",
+        sourceExternalId: r.slug,
+        categoryId: cat.id,
+        images: [],
+      },
+    });
+  }
+  console.log(JSON.stringify({ seeded: 3, slugs: rows.map((r) => r.slug) }));
+}
+
+async function cleanupReviewQueue() {
+  const deleted = await db.product.deleteMany({
+    where: { slug: { startsWith: "e2e-rv-" } },
+  });
+  console.log(JSON.stringify({ deleted: deleted.count }));
+}
+
 // Dữ liệu riêng cho suite shop: 8 danh mục phụ (đủ nhiều để menu
 // tràn vào "Xem thêm") + 1 bài tin tức đã xuất bản (seed có 0 bài).
 // Mọi thứ mang tiền tố e2e- nên `cleanup` dọn được.
@@ -340,10 +421,12 @@ async function main() {
   else if (cmd === "seed-voucher") await seedVoucher();
   else if (cmd === "seed-edengift-pending") await seedEdengiftPending();
   else if (cmd === "cleanup-edengift") await cleanupEdengift();
+  else if (cmd === "seed-review-queue") await seedReviewQueue();
+  else if (cmd === "cleanup-review-queue") await cleanupReviewQueue();
   else if (cmd === "rate-limit-events") await rateLimitEvents();
   else if (cmd === "clear-voucher-preview-limits") await clearVoucherPreviewLimits();
   else {
-    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | seed-backup-hold | clear-backup-hold | delete-order <code> | seed-voucher | seed-edengift-pending | cleanup-edengift | rate-limit-events | clear-voucher-preview-limits");
+    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | seed-backup-hold | clear-backup-hold | delete-order <code> | seed-voucher | seed-edengift-pending | cleanup-edengift | seed-review-queue | cleanup-review-queue | rate-limit-events | clear-voucher-preview-limits");
     process.exitCode = 1;
   }
   await db.$disconnect();

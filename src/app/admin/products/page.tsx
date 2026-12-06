@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/admin/auth";
-import { listAdminCategories, listAdminProducts } from "@/lib/admin/products";
+import { listAdminCategories, listAdminProducts, listReviewTags } from "@/lib/admin/products";
 import { isProductSource } from "@/lib/admin/product-source";
+import { REVIEW_TAG_RE, parseReviewPriceParam } from "@/lib/admin/review-queue";
 import { Suspense } from "react";
 import ProductsFilterBar from "@/components/admin/ProductsFilterBar";
 import AdminProductsList from "@/components/admin/AdminProductsList";
@@ -19,9 +20,12 @@ export const metadata: Metadata = {
 // 20/trang. Từ 768 px là bảng, dưới 768 px là thẻ.
 // Cột "Nguồn" (Ngày 17 P1) + thao tác hàng loạt ẩn/hiện (P3) nằm
 // trong AdminProductsList.
+// Hàng đợi duyệt (Ngày 62 P2): khi source=review, thêm lọc tag /
+// khoảng giá / cờ tên lệch slug + link nguồn gốc cạnh ảnh để đối
+// chiếu trước khi duyệt hàng loạt.
 
 function pageHref(
-  base: { q: string; category: string; status: string; source: string; featured: string },
+  base: { q: string; category: string; status: string; source: string; featured: string; tag: string; minPrice: string; maxPrice: string; mismatch: string },
   page: number,
 ): string {
   const parts: string[] = [];
@@ -30,6 +34,10 @@ function pageHref(
   if (base.status !== "all") parts.push(`status=${encodeURIComponent(base.status)}`);
   if (base.source !== "") parts.push(`source=${encodeURIComponent(base.source)}`);
   if (base.featured !== "") parts.push(`featured=${encodeURIComponent(base.featured)}`);
+  if (base.tag !== "") parts.push(`tag=${encodeURIComponent(base.tag)}`);
+  if (base.minPrice !== "") parts.push(`minPrice=${encodeURIComponent(base.minPrice)}`);
+  if (base.maxPrice !== "") parts.push(`maxPrice=${encodeURIComponent(base.maxPrice)}`);
+  if (base.mismatch !== "") parts.push(`mismatch=${encodeURIComponent(base.mismatch)}`);
   if (page > 1) parts.push(`page=${page}`);
   return parts.length > 0 ? `/admin/products?${parts.join("&")}` : "/admin/products";
 }
@@ -42,6 +50,10 @@ function exportHref(base: {
   status: string;
   source: string;
   featured: string;
+  tag: string;
+  minPrice: string;
+  maxPrice: string;
+  mismatch: string;
 }): string {
   const parts: string[] = [];
   if (base.q !== "") parts.push(`q=${encodeURIComponent(base.q)}`);
@@ -49,13 +61,17 @@ function exportHref(base: {
   if (base.status !== "all") parts.push(`status=${encodeURIComponent(base.status)}`);
   if (base.source !== "") parts.push(`source=${encodeURIComponent(base.source)}`);
   if (base.featured !== "") parts.push(`featured=${encodeURIComponent(base.featured)}`);
+  if (base.tag !== "") parts.push(`tag=${encodeURIComponent(base.tag)}`);
+  if (base.minPrice !== "") parts.push(`minPrice=${encodeURIComponent(base.minPrice)}`);
+  if (base.maxPrice !== "") parts.push(`maxPrice=${encodeURIComponent(base.maxPrice)}`);
+  if (base.mismatch !== "") parts.push(`mismatch=${encodeURIComponent(base.mismatch)}`);
   return parts.length > 0 ? `/admin/products/export?${parts.join("&")}` : "/admin/products/export";
 }
 
 export default async function AdminProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string; status?: string; source?: string; featured?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; category?: string; status?: string; source?: string; featured?: string; page?: string; tag?: string; minPrice?: string; maxPrice?: string; mismatch?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
@@ -75,8 +91,15 @@ export default async function AdminProductsPage({
   const featuredRaw = params.featured ?? "";
   const featured =
     featuredRaw === "yes" ? true : featuredRaw === "no" ? false : undefined;
+  // Hàng đợi duyệt (Ngày 62 P2): tag phải đúng dạng slug, giá phải
+  // là số nguyên không âm, mismatch chỉ nhận "yes"; giá trị lạ → bỏ lọc.
+  const tagRaw = (params.tag ?? "").trim();
+  const tag = REVIEW_TAG_RE.test(tagRaw) ? tagRaw : "";
+  const minPrice = parseReviewPriceParam(params.minPrice);
+  const maxPrice = parseReviewPriceParam(params.maxPrice);
+  const mismatch = params.mismatch === "yes";
   const page = Math.max(1, Number(params.page) || 1);
-  const [list, categories] = await Promise.all([
+  const [list, categories, reviewTags] = await Promise.all([
     listAdminProducts({
       q,
       categoryId,
@@ -84,9 +107,14 @@ export default async function AdminProductsPage({
       source: source === "" ? null : source,
       needsReview: needsReview ? true : undefined,
       featured,
+      tag: tag === "" ? undefined : tag,
+      minPrice,
+      maxPrice,
+      nameSlugMismatch: mismatch ? true : undefined,
       page,
     }),
     listAdminCategories(),
+    needsReview ? listReviewTags() : Promise.resolve([] as string[]),
   ]);
   const base = {
     q,
@@ -94,6 +122,10 @@ export default async function AdminProductsPage({
     status,
     source: isProductSource(sourceRaw) || sourceRaw === "system" || needsReview ? sourceRaw : "",
     featured: featuredRaw === "yes" || featuredRaw === "no" ? featuredRaw : "",
+    tag,
+    minPrice: minPrice === undefined ? "" : String(minPrice),
+    maxPrice: maxPrice === undefined ? "" : String(maxPrice),
+    mismatch: mismatch ? "yes" : "",
   };
 
   return (
@@ -128,7 +160,7 @@ export default async function AdminProductsPage({
       {/* Thanh lọc tự động (25/11, theo góp ý của Henry: chọn
           là lọc ngay, không còn nút "Lọc"). */}
       <Suspense>
-        <ProductsFilterBar q={q} category={categoryRaw} status={status} source={source} featured={base.featured} categories={categories} />
+        <ProductsFilterBar q={q} category={categoryRaw} status={status} source={source} featured={base.featured} categories={categories} tag={base.tag} minPrice={base.minPrice} maxPrice={base.maxPrice} mismatch={base.mismatch} reviewTags={reviewTags} showReviewFilters={needsReview} />
       </Suspense>
 
       {list.products.length === 0 ? (

@@ -11,6 +11,7 @@ import {
   isProductSource,
   type ProductSource,
 } from "./product-source";
+import { isNameSlugMismatched } from "./review-queue";
 
 export { BULK_PRODUCTS_MAX };
 
@@ -56,6 +57,11 @@ export type AdminProductRow = {
   needsReview: boolean;
   importBatchId: number | null;
   sourceName: string | null;
+  // Hàng đợi duyệt (Ngày 62 P2): tag + link nguồn gốc + cờ tên
+  // lệch slug (tên và slug khác nghĩa — xem review-queue.ts).
+  tags: string[];
+  sourceUrl: string | null;
+  nameSlugMismatched: boolean;
 };
 
 export type AdminProductList = {
@@ -78,6 +84,14 @@ export type ListAdminProductsOpts = {
   // SP không gắn cờ; undefined = tất cả. Giá trị lạ ở tầng page đã
   // loại trước khi vào đây.
   featured?: boolean;
+  // Hàng đợi duyệt (Ngày 62 P2): lọc theo tag (đúng 1 tag), khoảng
+  // giá hiển thị (salePrice hợp lệ thì lấy salePrice, không thì
+  // price), và cờ tên lệch slug. Giá trị lạ ở tầng page đã loại
+  // trước khi vào đây.
+  tag?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  nameSlugMismatch?: boolean;
   page?: number;
 };
 
@@ -115,6 +129,31 @@ export function buildAdminProductConditions(opts: ListAdminProductsOpts): Prisma
   } else if (opts.featured === false) {
     conditions.push(Prisma.sql`p."isFeatured" = false`);
   }
+  // Hàng đợi duyệt (Ngày 62 P2).
+  if (opts.tag !== undefined && opts.tag !== "") {
+    conditions.push(Prisma.sql`p."tags" @> ARRAY[${opts.tag}]::text[]`);
+  }
+  if (opts.minPrice !== undefined || opts.maxPrice !== undefined) {
+    // Giá hiển thị = salePrice khi hợp lệ (0 < salePrice < price),
+    // không thì price — đúng giá Henry thấy trong danh sách.
+    const displayPrice = Prisma.sql`CASE WHEN p."salePrice" IS NOT NULL AND p."salePrice" > 0 AND p."salePrice" < p."price" THEN p."salePrice" ELSE p."price" END`;
+    if (opts.minPrice !== undefined) {
+      conditions.push(Prisma.sql`${displayPrice} >= ${opts.minPrice}`);
+    }
+    if (opts.maxPrice !== undefined) {
+      conditions.push(Prisma.sql`${displayPrice} <= ${opts.maxPrice}`);
+    }
+  }
+  if (opts.nameSlugMismatch === true) {
+    // Slug sinh từ tên (bỏ dấu, thường, khoảng trắng → "-").
+    // Lệch = slug khác hẳn slug sinh từ tên, kể cả sau khi bỏ hậu
+    // tố trùng -N (vd "ke-hoa-hong-1" vẫn khớp "Kệ Hoa Hồng").
+    const slugified =
+      Prisma.sql`btrim(regexp_replace(lower(vi_unaccent(p."name")), '[^a-z0-9]+', '-', 'g'), '-')`;
+    conditions.push(
+      Prisma.sql`(p."slug" <> ${slugified} AND regexp_replace(p."slug", '-[0-9]+$', '') <> ${slugified})`,
+    );
+  }
   return conditions;
 }
 
@@ -146,13 +185,15 @@ export async function listAdminProducts(
       needsReview: boolean;
       importBatchId: number | null;
       sourceName: string | null;
+      tags: string[];
+      sourceUrl: string | null;
       total: bigint;
     }>
   >(Prisma.sql`
     SELECT p."id", p."name", p."slug", p."sku", p."categoryId",
       c."name" AS "categoryName", p."price", p."salePrice", p."images",
       p."isActive", p."inStock", p."sortOrder", p."isFeatured", p."source",
-      p."needsReview", p."importBatchId", p."sourceName", COUNT(*) OVER() AS "total"
+      p."needsReview", p."importBatchId", p."sourceName", p."tags", p."sourceUrl", COUNT(*) OVER() AS "total"
     FROM "products" AS p
     JOIN "categories" AS c ON c."id" = p."categoryId"
     ${where}
@@ -180,11 +221,24 @@ export async function listAdminProducts(
       needsReview: r.needsReview,
       importBatchId: r.importBatchId,
       sourceName: r.sourceName,
+      tags: r.tags ?? [],
+      sourceUrl: r.sourceUrl,
+      nameSlugMismatched: isNameSlugMismatched(r.name, r.slug),
     })),
     total,
     totalPages: total === 0 ? 0 : Math.ceil(total / ADMIN_PAGE_SIZE),
     page,
   };
+}
+
+// Tag có thật trong hàng chờ duyệt (Ngày 62 P2) — làm lựa chọn
+// cho dropdown lọc tag, để Henry không phải gõ tay tag không có
+// sản phẩm nào. Trả về rỗng khi chưa có hàng chờ duyệt.
+export async function listReviewTags(): Promise<string[]> {
+  const rows = await db.$queryRaw<Array<{ tag: string }>>(
+    Prisma.sql`SELECT DISTINCT unnest("tags") AS "tag" FROM "products" WHERE "needsReview" = true ORDER BY "tag"`,
+  );
+  return rows.map((r) => r.tag).filter((t) => t !== "");
 }
 
 export type AdminProductDetail = {

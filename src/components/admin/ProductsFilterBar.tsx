@@ -6,7 +6,7 @@
 
 "use client";
 
-import { FilterSearchInput, FilterSelect, useFilterNavigation } from "./filter-controls";
+import { FilterNumberInput, FilterSearchInput, FilterSelect, useFilterNavigation } from "./filter-controls";
 import { PRODUCT_SOURCES, PRODUCT_SOURCE_LABELS } from "@/lib/admin/product-source";
 
 export default function ProductsFilterBar({
@@ -16,6 +16,13 @@ export default function ProductsFilterBar({
   source,
   featured,
   categories,
+  // Hàng đợi duyệt (Ngày 62 P2): chỉ hiện khi source=review.
+  tag = "",
+  minPrice = "",
+  maxPrice = "",
+  mismatch = "",
+  reviewTags = [],
+  showReviewFilters = false,
 }: {
   q: string;
   category: string;
@@ -26,6 +33,12 @@ export default function ProductsFilterBar({
   // "no" = chỉ không nổi bật.
   featured: string;
   categories: Array<{ id: number; name: string }>;
+  tag?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  mismatch?: string;
+  reviewTags?: string[];
+  showReviewFilters?: boolean;
 }) {
   const { updateFilter } = useFilterNavigation();
   return (
@@ -85,6 +98,50 @@ export default function ProductsFilterBar({
         value={featured}
         onChange={(value) => updateFilter("featured", value)}
       />
+      {showReviewFilters ? (
+        <>
+          <FilterSelect
+            id="admin-review-tag"
+            label="Tag"
+            name="tag"
+            testId="admin-review-tag"
+            options={[
+              { value: "", label: "Tất cả" },
+              ...reviewTags.map((t) => ({ value: t, label: t })),
+            ]}
+            value={tag}
+            onChange={(value) => updateFilter("tag", value)}
+          />
+          <FilterNumberInput
+            id="admin-min-price"
+            label="Giá từ (₫)"
+            placeholder="Ví dụ: 500000"
+            initialValue={minPrice}
+            testId="admin-min-price"
+            onSearch={(value) => updateFilter("minPrice", value)}
+          />
+          <FilterNumberInput
+            id="admin-max-price"
+            label="Giá đến (₫)"
+            placeholder="Ví dụ: 2000000"
+            initialValue={maxPrice}
+            testId="admin-max-price"
+            onSearch={(value) => updateFilter("maxPrice", value)}
+          />
+          <FilterSelect
+            id="admin-mismatch"
+            label="Tên lệch slug"
+            name="mismatch"
+            testId="admin-mismatch"
+            options={[
+              { value: "", label: "Tất cả" },
+              { value: "yes", label: "Chỉ tên lệch slug" },
+            ]}
+            value={mismatch}
+            onChange={(value) => updateFilter("mismatch", value)}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

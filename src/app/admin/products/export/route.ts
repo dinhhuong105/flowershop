@@ -17,6 +17,7 @@ import {
   EXPORT_MAX_ROWS,
 } from "@/lib/admin/export";
 import { isProductSource } from "@/lib/admin/product-source";
+import { REVIEW_TAG_RE, parseReviewPriceParam } from "@/lib/admin/review-queue";
 import type { ListAdminProductsOpts } from "@/lib/admin/products";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +44,13 @@ export async function GET(request: Request): Promise<Response> {
   const featuredRaw = params.get("featured") ?? "";
   const featured =
     featuredRaw === "yes" ? true : featuredRaw === "no" ? false : undefined;
+  // Hàng đợi duyệt (Ngày 62 P2): cùng cách đọc param như trang
+  // danh sách để CSV xuất khớp đúng bộ lọc đang xem.
+  const tagRaw = (params.get("tag") ?? "").trim();
+  const tag = REVIEW_TAG_RE.test(tagRaw) ? tagRaw : "";
+  const minPrice = parseReviewPriceParam(params.get("minPrice") ?? undefined);
+  const maxPrice = parseReviewPriceParam(params.get("maxPrice") ?? undefined);
+  const mismatch = params.get("mismatch") === "yes";
   const opts: ListAdminProductsOpts = {
     q,
     categoryId,
@@ -50,6 +58,10 @@ export async function GET(request: Request): Promise<Response> {
     source: (source === "" ? null : source) as ListAdminProductsOpts["source"],
     needsReview: needsReview ? true : undefined,
     featured,
+    tag: tag === "" ? undefined : tag,
+    minPrice,
+    maxPrice,
+    nameSlugMismatch: mismatch ? true : undefined,
   };
 
   const { rows, total, truncated } = await exportProducts(opts);

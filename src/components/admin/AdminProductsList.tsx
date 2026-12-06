@@ -477,6 +477,24 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                       className="h-full w-full object-cover"
                     />
                   </span>
+                  {/* Hàng đợi duyệt (Ngày 62 P2): link nguồn gốc đặt
+                      cạnh ảnh để Henry đối chiếu trước khi duyệt. */}
+                  {p.sourceUrl ? (
+                    <a
+                      href={p.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      data-testid="review-source-link"
+                      className="mt-1 block text-xs font-bold text-blue-600 hover:underline"
+                    >
+                      Xem gốc ↗
+                    </a>
+                  ) : null}
+                  {p.nameSlugMismatched ? (
+                    <span className="mt-1 block w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                      Tên lệch slug
+                    </span>
+                  ) : null}
                 </td>
                 <td className="px-4 py-3">
                   <Link href={`/admin/products/${p.id}`} title={p.name} className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:text-blue-600 hover:underline">
@@ -544,16 +562,34 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                 onChange={(e) => toggleOne(p.id, e.target.checked)}
                 className={`${checkboxClass} mt-1 shrink-0`}
               />
-              <span className="block h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
-                <Image
-                  src={p.image ?? "/images/placeholder.svg"}
-                  alt=""
-                  width={64}
-                  height={64}
-                  unoptimized
-                  className="h-full w-full object-cover"
-                />
-              </span>
+              <div className="shrink-0">
+                <span className="block h-16 w-16 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                  <Image
+                    src={p.image ?? "/images/placeholder.svg"}
+                    alt=""
+                    width={64}
+                    height={64}
+                    unoptimized
+                    className="h-full w-full object-cover"
+                  />
+                </span>
+                {p.sourceUrl ? (
+                  <a
+                    href={p.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-testid="review-source-link"
+                    className="mt-1 block text-xs font-bold text-blue-600 hover:underline"
+                  >
+                    Xem gốc ↗
+                  </a>
+                ) : null}
+                {p.nameSlugMismatched ? (
+                  <span className="mt-1 block w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                    Tên lệch slug
+                  </span>
+                ) : null}
+              </div>
               <div className="min-w-0">
                 <Link href={`/admin/products/${p.id}`} title={p.name} className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:text-blue-600 hover:underline">
                   <span className="line-clamp-2 max-w-80 break-words">{p.name}</span>

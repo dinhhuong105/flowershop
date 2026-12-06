@@ -246,6 +246,74 @@ export function FilterSearchInput({
   );
 }
 
+// Ô số lọc tự động (Ngày 62 P2, theo mẫu FilterSearchInput):
+// gõ xong ~400 ms thì lọc; Enter thì lọc ngay. Giá trị rỗng =
+// bỏ lọc (updateFilter xóa param khi value === "").
+export function FilterNumberInput({
+  id,
+  label,
+  placeholder,
+  initialValue,
+  onSearch,
+  testId,
+}: {
+  id: string;
+  label: string;
+  placeholder: string;
+  initialValue: string;
+  onSearch: (value: string) => void;
+  testId?: string;
+}) {
+  const [value, setValue] = useState(initialValue);
+  const onSearchRef = useRef(onSearch);
+  onSearchRef.current = onSearch;
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setValue(initialValue);
+  }, [initialValue]);
+
+  useEffect(() => {
+    if (value === initialValue) return;
+    timerRef.current = window.setTimeout(() => {
+      onSearchRef.current(value.trim());
+    }, 400);
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, [value, initialValue]);
+
+  function applyNow() {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    onSearchRef.current(value.trim());
+  }
+
+  return (
+    <div className="min-w-36">
+      <label htmlFor={id} className="block text-sm font-semibold text-slate-900">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="number"
+        min={0}
+        step={1000}
+        value={value}
+        placeholder={placeholder}
+        data-testid={testId}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            applyNow();
+          }
+        }}
+        className="mt-1 block w-full min-h-11 rounded-lg border border-slate-200 bg-white px-3 text-base text-slate-900"
+      />
+    </div>
+  );
+}
+
 // Nhãn + ô checkbox tự vẽ dùng chung (25/11): ô vuông ~20 px bo
 // tròn, viền slate; khi checked nền xanh dương + dấu tích trắng
 // (dấu tích luôn có trong DOM nhưng trắng trên nền trắng nên chỉ
