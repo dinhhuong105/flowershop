@@ -108,6 +108,34 @@ thái sau một vòng tròn sao lưu/khôi phục (test canh R1/R2 trong
 hiện trong dữ liệu đọc từ DB nên `serializeValue` không cần xử lý
 riêng hai giá trị này.
 
+## Bản sao lưu cũ (tạo trước migration mới) — Ngày 58 P2.2
+
+`restoreBackup` từ chối khi `migration` trong header bản sao lưu
+khác migration mới nhất đã áp dụng ở DB đích (luật có sẵn, xem
+`restore.ts`) — bản sao lưu tạo trước migration mới KHÔNG khôi
+phục thẳng được bằng code mới. Hai cách:
+
+1. **Khôi phục bằng code cũ rồi migrate lên (giữ được dữ liệu cũ):**
+   - Checkout commit ngay trước migration mới. Ví dụ: bản sao lưu
+     tạo trước migration `20261206002527_add_vouchers` (thêm bảng
+     `Voucher`/`VoucherRedemption`, commit `8e279d7` Ngày 57 B)
+     thì dùng `5339a90` (Ngày 56, tổ tiên của `8e279d7`, chưa có
+     migration này — kiểm bằng `git ls-tree -r --name-only
+     5339a90 -- prisma/migrations/`).
+   - Dựng DB đích trống bằng code đó: `prisma migrate deploy`
+     (DB đích có đúng migration của bản sao lưu).
+   - Khôi phục bản sao lưu bằng code đó (script `backup:restore`
+     hoặc `restoreBackup`).
+   - Quay về code mới rồi `prisma migrate deploy` để lên migration
+     mới nhất — dữ liệu cũ được giữ nguyên, sequence đặt lại theo
+     `max(id)` ở bước khôi phục.
+2. **Dùng bản sao lưu mới:** tạo bản sao lưu mới sau khi đã
+   `migrate deploy` lên migration mới nhất rồi khôi phục thẳng —
+   đơn giản nhất khi DB nguồn vẫn còn.
+
+Test vòng đủ có dữ liệu `Voucher` + `VoucherRedemption` (kiểm cả
+sequence hai bảng) nằm ở `restore.db.test.ts` ("Ngày 58 P2.2").
+
 ## Khóa
 
 `BACKUP_ENCRYPTION_KEY`: base64, đúng 32 byte, PHẢI KHÁC

@@ -60,6 +60,7 @@ import {
   EXPORTED_MODELS,
 } from "./index";
 import { restoreBackup, topoSortCategories, countExportedTables } from "./restore";
+import { createOrder } from "../order";
 
 const TEST_DB_NAME = "hoa_shop_backup_restore_test";
 
@@ -365,6 +366,129 @@ describe("khôi phục --confirm trên DB phụ trống", () => {
     for (const model of EXPORTED_MODELS) {
       const delegate = model.charAt(0).toLowerCase() + model.slice(1);
       assert.equal(await counters[delegate].count(), 0, `bảng ${model} phải trống sau rollback`);
+    }
+  });
+});
+
+describe("Ngày 58 P2.2 — sao lưu/khôi phục có Voucher + VoucherRedemption", () => {
+  it("vòng đủ: mã + đơn dùng mã + redemption khôi phục đúng, sequence nối tiếp", async () => {
+    // Gieo dữ liệu voucher vào DB chính (tiền tố BK58, tự dọn ở
+    // finally kể cả khi assert rớt).
+    const category = await db.category.findFirstOrThrow({ select: { id: true } });
+    const zone = await db.shippingZone.findUniqueOrThrow({ where: { id: 1 } });
+    const product = await db.product.create({
+      data: {
+        name: "SP tạm sao lưu BK58",
+        slug: "sp-tam-sao-luu-bk58",
+        price: 200000,
+        salePrice: null,
+        categoryId: category.id,
+        isActive: true,
+        inStock: true,
+        images: [],
+      },
+      select: { id: true },
+    });
+    const voucher = await db.voucher.create({
+      data: {
+        code: "BK58V10",
+        type: "PERCENT",
+        value: 10,
+        minOrder: 0,
+        maxUses: null,
+        usedCount: 0,
+        isActive: true,
+      },
+    });
+    const cart = await db.cart.create({
+      data: {
+        token: randomBytes(16).toString("hex"),
+        status: "ACTIVE",
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        items: { create: [{ productId: product.id, quantity: 1 }] },
+      },
+      select: { id: true },
+    });
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    let orderCode = "";
+    try {
+      const created = await createOrder({
+        cartId: cart.id,
+        senderName: "Người Đặt BK58",
+        senderPhone: "0905888001",
+        senderEmail: null,
+        receiverName: "Người Nhận BK58",
+        receiverPhone: "0905888002",
+        address: "1 đường BK58 Test",
+        zoneId: zone.id,
+        deliveryMethod: "SCHEDULED",
+        deliveryDate: tomorrow,
+        deliverySlot: "08:00 – 10:00",
+        cardMessage: null,
+        note: null,
+        paymentMethod: "COD",
+        voucherCode: "BK58V10",
+      });
+      orderCode = created.code;
+      assert.equal(created.discountAmount, 20000);
+
+      // Bản sao lưu MỚI (sau khi gieo dữ liệu) rồi khôi phục vào
+      // DB phụ trống dựng bằng migrate deploy hiện tại.
+      const fresh = await createBackup(db);
+      await dropTestDbIfExists();
+      const client = await createEmptyTestDb();
+      const seededPages = await client.page.deleteMany();
+      assert.equal(seededPages.count, 1, "kỳ vọng migration chèn sẵn đúng 1 trang");
+      const result = await restoreBackup(client, fresh.buffer, { dryRun: false });
+      assert.equal(result.dryRun, false);
+
+      const restoredVoucher = await client.voucher.findUniqueOrThrow({
+        where: { code: "BK58V10" },
+      });
+      assert.equal(restoredVoucher.id, voucher.id);
+      assert.equal(restoredVoucher.type, "PERCENT");
+      assert.equal(restoredVoucher.value, 10);
+      assert.equal(restoredVoucher.usedCount, 1);
+      const restoredOrder = await client.order.findUniqueOrThrow({ where: { code: orderCode } });
+      assert.equal(restoredOrder.total, 200000 + zone.fee - 20000);
+      const restoredRedemption = await client.voucherRedemption.findFirstOrThrow({
+        where: { voucherId: restoredVoucher.id },
+      });
+      assert.equal(restoredRedemption.orderId, restoredOrder.id);
+      assert.equal(restoredRedemption.code, "BK58V10");
+      assert.equal(restoredRedemption.discountAmount, 20000);
+
+      // Sequence Voucher nối tiếp: mã mới lấy id = max + 1.
+      const maxVoucher = await client.voucher.findFirstOrThrow({ orderBy: { id: "desc" } });
+      const nextVoucher = await client.voucher.create({
+        data: { code: "BK58SEQ", type: "FIXED", value: 1000, minOrder: 0, isActive: true },
+      });
+      assert.equal(nextVoucher.id, maxVoucher.id + 1);
+      // Sequence VoucherRedemption nối tiếp: kiểm trực tiếp
+      // last_value của sequence (tạo redemption mới cần đơn mới
+      // nên không kiểm bằng cách chèn).
+      const [seqName] = await client.$queryRaw<{ seq: string }[]>(
+        Prisma.sql`SELECT pg_get_serial_sequence('voucher_redemptions', 'id') AS seq`,
+      );
+      const [seqVal] = await client.$queryRawUnsafe<{ last_value: string }[]>(
+        `SELECT last_value::text AS last_value FROM ${seqName.seq}`,
+      );
+      const maxRedemption = await client.voucherRedemption.findFirstOrThrow({
+        orderBy: { id: "desc" },
+      });
+      assert.equal(Number(seqVal.last_value), maxRedemption.id);
+      await client.$disconnect();
+    } finally {
+      await db.voucherRedemption
+        .deleteMany({ where: { order: { code: orderCode } } })
+        .catch(() => undefined);
+      if (orderCode !== "") {
+        await db.order.deleteMany({ where: { code: orderCode } }).catch(() => undefined);
+      }
+      await db.cartItem.deleteMany({ where: { cartId: cart.id } }).catch(() => undefined);
+      await db.cart.deleteMany({ where: { id: cart.id } }).catch(() => undefined);
+      await db.voucher.deleteMany({ where: { code: "BK58V10" } }).catch(() => undefined);
+      await db.product.deleteMany({ where: { id: product.id } }).catch(() => undefined);
     }
   });
 });
