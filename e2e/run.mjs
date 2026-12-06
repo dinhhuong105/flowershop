@@ -29,10 +29,14 @@ const logFile = path.join(shotsDir, `e2e-${ts}.log`);
 fs.mkdirSync(shotsDir, { recursive: true });
 const logStream = fs.createWriteStream(logFile, { flags: "a" });
 // Ngày 37-2: đếm "418"/"Hydration" trong log e2e để theo dõi #418.
+// Ngày 60 P2: chỉ khớp ngữ cảnh HTTP thật ("HTTP 418", "status 418",
+// "418 I'm a teapot", "#418") hoặc từ "Hydration" — mẫu cũ /418/
+// đếm nhầm cả PID/cổng chứa 418 (vd "pid 41823", "port 4180").
+const HYDRATION_HIT_RE = /HTTP 418|status 418|418 I'm a teapot|#418|Hydration/;
 let hydrationHits = 0;
 function log(...args) {
   const line = args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ");
-  if (/418|Hydration/.test(line)) hydrationHits++;
+  if (HYDRATION_HIT_RE.test(line)) hydrationHits++;
   console.log(line);
   logStream.write(line + "\n");
 }

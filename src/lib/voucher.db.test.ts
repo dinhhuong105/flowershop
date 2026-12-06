@@ -8,7 +8,11 @@
 // tạo đơn; mã 1 lượt: đơn thứ hai bị chặn, usedCount vẫn 1; tổng
 // tiền đơn = tiền hàng + ship − giảm; exportOrders trả đúng total +
 // discountAmount; getAdminOrder trả đúng mức giảm + mã. Dữ liệu tự
-// tạo (mã T57*) rồi tự xóa.
+// tạo (mã T57*) rồi tự xóa. Ngày 60 P2: dọn theo dấu vết test (tiền
+// tố mã T57/T58 + slug SP tạm), không phụ thuộc danh sách ghi trong
+// bộ nhớ — 1 test fail giữa chừng cũng không để lại rác làm hỏng
+// lần chạy sau; `before` cũng dọn trước để chữa rác của lần chạy
+// trước bị ngắt.
 
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -40,7 +44,7 @@ const createdCartIds: string[] = [];
 let tempProductId: number | null = null;
 let cheapProductId: number | null = null;
 let zoneFee = 0;
-const VOUCHER_CODES = ["T57P10", "T57F50", "T57ONCE", "T57EXP", "T57OFF", "T58ONCE"];
+const VOUCHER_CODE_PREFIXES = ["T57", "T58"];
 
 async function makeCart(productId: number, quantity: number): Promise<string> {
   const cart = await db.cart.create({
@@ -104,7 +108,43 @@ function todayVn(): string {
   }).format(new Date());
 }
 
+// Ngày 60 P2 — dọn dữ liệu test theo dấu vết (tiền tố mã
+// T57/T58 trên bản chụp mã của redemption + slug SP tạm), KHÔNG
+// phụ thuộc danh sách createdOrderCodes ghi trong bộ nhớ. Nhờ vậy
+// 1 test fail giữa chừng cũng không để lại rác: vd ca tranh lượt
+// fail ở assert thì mã đơn thắng chưa kịp push vào danh sách, và
+// hook `after` cũ còn chết thêm vì FK
+// voucher_redemptions_voucherId_fkey (đơn thắng + redemption còn
+// sót giữ voucher T58ONCE) khiến lần chạy sau rớt ngay ở `before`.
+// Thứ tự: đơn → voucher → SP (xóa redemption/đơn trước để FK
+// voucher được thỏa; xóa đơn cascade sang redemption của nó).
+async function cleanupTestData() {
+  const prefixOr = VOUCHER_CODE_PREFIXES.map((p) => ({
+    code: { startsWith: p },
+  }));
+  const testOrders = await db.order.findMany({
+    where: { redemption: { OR: prefixOr } },
+    select: { code: true },
+  });
+  const codes = testOrders.map((o) => o.code);
+  if (codes.length > 0) {
+    await db.voucherRedemption.deleteMany({
+      where: { order: { code: { in: codes } } },
+    });
+    await db.order.deleteMany({ where: { code: { in: codes } } });
+  }
+  await db.voucher.deleteMany({
+    where: { OR: prefixOr },
+  });
+  await db.product.deleteMany({
+    where: { slug: { in: ["sp-tam-voucher-t57", "sp-re-voucher-t57"] } },
+  });
+}
+
 before(async () => {
+  // Dọn rác của lần chạy trước bị ngắt giữa chừng (vd `after` cũ
+  // chết vì FK) để lần chạy này bắt đầu sạch.
+  await cleanupTestData();
   const zone = await db.shippingZone.findUnique({ where: { id: 1 } });
   assert.ok(zone, "cần khu vực id 1 (chạy seed gốc trước)");
   zoneFee = zone.fee;
@@ -151,19 +191,12 @@ before(async () => {
 });
 
 after(async () => {
-  await db.voucherRedemption.deleteMany({
-    where: { order: { code: { in: createdOrderCodes } } },
-  });
-  await db.order.deleteMany({ where: { code: { in: createdOrderCodes } } });
+  await cleanupTestData();
+  // Giỏ: token ngẫu nhiên, không có dấu vết tiền tố nên vẫn dọn
+  // theo danh sách id ghi trong bộ nhớ; giỏ mồ côi (lần chạy bị
+  // ngắt) vô hại với lần chạy sau nên không cần quét thêm.
   await db.cartItem.deleteMany({ where: { cartId: { in: createdCartIds } } });
   await db.cart.deleteMany({ where: { id: { in: createdCartIds } } });
-  await db.voucher.deleteMany({ where: { code: { in: VOUCHER_CODES } } });
-  if (tempProductId !== null) {
-    await db.product.delete({ where: { id: tempProductId } });
-  }
-  if (cheapProductId !== null) {
-    await db.product.delete({ where: { id: cheapProductId } });
-  }
 });
 
 describe("voucher khi tạo đơn (Ngày 57 B)", () => {
@@ -244,6 +277,14 @@ describe("voucher khi tạo đơn (Ngày 57 B)", () => {
     ]);
     const fulfilled = results.filter((r) => r.status === "fulfilled");
     const rejected = results.filter((r) => r.status === "rejected");
+    // Ngày 60 P2: ghi đơn thắng vào danh sách dọn NGAY khi tạo,
+    // trước mọi assert — assert rớt cũng không để đơn mồ côi.
+    // (Dù vậy, `after` vẫn dọn được đơn này theo tiền tố mã.)
+    if (fulfilled.length === 1) {
+      createdOrderCodes.push(
+        (fulfilled[0] as PromiseFulfilledResult<{ code: string }>).value.code,
+      );
+    }
     assert.equal(fulfilled.length, 1, "đúng 1 đơn thành công");
     assert.equal(rejected.length, 1, "đúng 1 đơn bị từ chối");
     assert.ok(
@@ -255,7 +296,6 @@ describe("voucher khi tạo đơn (Ngày 57 B)", () => {
     const winnerCode = (
       fulfilled[0] as PromiseFulfilledResult<{ code: string }>
     ).value.code;
-    createdOrderCodes.push(winnerCode);
     const voucher = await db.voucher.findUnique({ where: { code: "T58ONCE" } });
     assert.equal(voucher?.usedCount, 1);
     const redemptions = await db.voucherRedemption.count({
