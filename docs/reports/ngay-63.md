@@ -82,4 +82,13 @@
 - **Kết luận: Ngày 63 ĐẠT ở P0 (đã xác minh), P1, P2, P3, P4.** Hàng rào kỹ thuật (P1) chặn đúng ở tầng lib + UI, tự mở khi Henry gỡ mục khỏi DEFERRED_ITEMS (có test khẳng định); chống bỏ sót test (P2) đã vào battery; search suggest (P3) hết chờ cứng, shop 3 lần đều xanh; runbook (P4) có bước kiểm hàng rào. Đề xuất tag **v1.0-rc25** (Pi Em quyết ở §10) vì có đổi code production (P1) và mọi cổng đều xanh, battery 2 lần liên tiếp EXIT=0.
 - Báo cáo này: 85 dòng, sha256 (điền sau khi commit §10 — xem log đẩy).
 
-## §10. Kiểm độc lập của Pi Em
+## §10. Kiểm độc lập của Pi Em (07/12 ~04:22–04:40 giờ VN)
+
+- **VM:** uptime 1:28 lúc kiểm, Postgres online (VM đã bị thay 1 lần trong ca team, rebuild PASS 9/9 — `pi-rebuild-vm63.log`).
+- **Battery của Pi Em (log `~/workspace/day63-pi-shots/pi-verify-full63-main.log`, 04:22–04:39): EXIT=0** — unit **868/868**, test-db **360/360** ("✖ failing tests:" = 0), og-image **18/18**, e2e **257/257**, 418/Hydration **0**, test-security TẤT CẢ ĐẠT. Khớp đúng số của team (lần 3 + lần 4). Per-step `run-2026-12-07_04-22-50`.
+- **test:head của Pi Em (log `pi-test-head63.log`): EXIT=0, 6 PASS + 2 SKIP** (server 3443 khởi lại bằng `scripts/start-standalone.sh 3443`, PID 45719, home 200).
+- **P0 — đã xác minh:** tag rc24 → `800fb31` = HEAD = origin/main lúc bắt đầu ca (team kiểm trong ca, khớp Pi Em 02:18).
+- **Ghi chú battery team:** lần 1 EXIT=1 KHÔNG TÍNH (hạ tầng: cổng 3443 bị `next-server` mồ côi PID 46700 giữ — giết đúng PID, chạy lại); lần 1b bị VM thay giết giữa chừng; lần 2 EXIT=1 do 1 check suite admin rớt vì hàng rào P1 khóa nút duyệt hàng loạt — hành vi mới đúng thiết kế, suite cũ sai giả định → đã sửa suite, chạy lẻ 54/54. Chuỗi 2 lần liên tiếp EXIT=0 trên cây cuối: lần 3 + lần 4.
+- **Diff Ngày 63 (trước commit §10):** `git diff 800fb31 --stat` trên branch `day63-work`: 24 file, +1038/−95 (gồm báo cáo 85 dòng; không tính `.github/workflows/ci.yml` untracked — token thiếu scope workflow, không đưa vào commit). Commit §10 này chỉ sửa báo cáo (điền §10).
+- **QUYẾT ĐỊNH: Ngày 63 ĐÓNG, tag v1.0-rc25.** Có đổi code production (P1 hàng rào kỹ thuật) + mọi cổng xanh (unit 868 ≥ 861, test-db 360 ≥ 354, e2e 257 ≥ 246 + 11 test mới, og 18, head 6+2, battery team 2 lần liên tiếp EXIT=0 + battery Pi Em EXIT=0). Đẩy lên main + tag rc25.
+- sha256 của báo cáo này: (điền sau khi commit §10 — xem log đẩy).
