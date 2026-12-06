@@ -93,7 +93,7 @@
 ## §8. Đếm file Ngày 58 + kết luận
 
 - Diff so với `367269a` (6 commit team + báo cáo này): **27 file, +944/−19** (26 file team +845/−19; báo cáo này +99 dòng).
-- Báo cáo này: 99 dòng, sha256 `<CHƯA TÍNH — điền sau commit>` (tại commit `<CHƯA CÓ>`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
+- Báo cáo này: 99 dòng, sha256 `1794e990b617813dee840df39bf5ce52732319d4073885850ae8c8b0a632aa3e` (tại commit `aa49b5b`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: P1.1 ĐẠT (dòng giảm giá ở trang đơn khách, chi tiết admin, Telegram, email — 6 test mới, Tét Tơ chạy lại 49/49 unit); P1.2 ĐẠT (giới hạn 10 lần/phút/IP fail-closed cho xem trước mã + đặt đơn có mã, lỗi gộp một câu chung — 4 unit + 1 db, Tét Tơ chạy lại 49/49 unit + 17/17 db); P1.3 ĐẠT (ngày hết hạn theo giờ VN, test TZ=UTC 31/12 23:59 VN → 16:59Z, đổ ngược đúng — 3 test mới, Tét Tơ chạy lại 8/8); P2.1 ĐẠT (2 đơn song song cùng mã 1 lượt → 1 thành công, usedCount = 1, 1 redemption — Tét Tơ chạy lại 17/17 db); P2.2 ĐẠT (vòng đủ Voucher + VoucherRedemption, sequence nối tiếp, quy trình bản cũ trong FORMAT.md — Tét Tơ chạy lại 22/22); P3 ĐẠT (e2e 19/19 — tra cứu sai SĐT, áp mã checkout, đổi khoảng ngày revenue — Tét Tơ chạy lại 19/19; run 1 của Cốt Đơ 16/19 với 3 null chưa rõ nguyên nhân); battery 2 lần liên tiếp EXIT=0 (run 1b + run 2b) + test:head 6+2, số test không giảm; run 4 Ngày 57 "Connection closed" đính chính thành CHƯA RÕ nguyên nhân; P1.3 (Ngày 54) CHƯA KIỂM (chờ Henry mở CSV), P2 LIVE CHƯA KIỂM (chờ Henry đồng ý store + đặt token), mục A (diễn tập) vẫn CHƯA KIỂM (vòng 23), 2 câu hỏi voucher chờ Henry; tag rc20 theo §0 do Pi Em quyết định ở §10.
 
 ## §10. Kiểm độc lập của Pi Em (chờ Pi Em điền)
