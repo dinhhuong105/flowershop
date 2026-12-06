@@ -103,6 +103,48 @@
 - Báo cáo này: 108 dòng, sha256 `6771a539bb77515e5a5e3abe14801d1c5904ae91e4fb20d5de903c8a2a2bb2d1` (tại commit `f732307`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: §1 đính chính B9 đã ghi (LIVE không chạm trần do chính suite tạo ra khi lô DONE và xóa thành công; rủi ro còn lại là lô không DONE/xóa lỗi và lô khác sẵn trong DB); A tra cứu đơn ĐẠT (11/11, Tét Tơ chạy lại 11/11, live GET 200 + no-store + noindex); B voucher ĐẠT (20/20, Tét Tơ chạy lại 20/20, migration chỉ thêm 2 bảng mới, nhất quán đơn → CSV 11 cột → phiếu); C báo cáo doanh thu ĐẠT (6 test — 4 unit + 2 db — Tét Tơ chạy lại 6/6, cộng theo đơn không trùng); 3 fix sau battery đỏ đều có log (DMMF 21/21, migration string, security 102 ok); battery 2 lần liên tiếp EXIT=0 (run 6 + run 7) + test:head 6+2, số test không giảm; P1.3 CHƯA KIỂM (chờ Henry mở CSV), P2 LIVE CHƯA KIỂM (chờ Henry đồng ý store + đặt token), A vẫn CHƯA KIỂM (vòng 23); tag rc19 theo §0 do Pi Em quyết định ở §10.
 
-## §10. Kiểm độc lập của Pi Em
+## §10. Kiểm độc lập của Pi Em (09:20–09:37 giờ VN, 06/12/2026)
 
-(Để trống — Pi Em điền sau kiểm độc lập.)
+- VM lúc kiểm: uptime 40 min lúc 09:20, Postgres online; không bị thay VM trong ca kiểm. Branch làm việc `day57-work`, HEAD `6b108a5`; local main vẫn `5339a90`.
+
+### §10.1. Diff đọc trực tiếp — khớp báo cáo
+
+- `git diff 5339a90..6b108a5 --stat`: **45 file, +2730/−17** — khớp §8 (44 file team +2622/−17; báo cáo +108 dòng). Không có diff ở `scripts/verify.sh`. `.github/workflows/` vẫn untracked, không chạm.
+- Migration duy nhất `20261206002527_add_vouchers` (2 bảng mới + enum, không sửa bảng cũ) + `prisma/schema.prisma`.
+- Diff ở `src/lib/backup/` chỉ là cơ học: tên migration mới trong test/docs (6 file, 8 chỗ) + thêm `"Voucher"`/`"VoucherRedemption"` vào `EXPORTED_MODELS` (`src/lib/backup/index.ts`) — không đổi logic sao lưu/khôi phục. Không sửa code xác thực (totp) hay cron.
+
+### §10.2. Code đọc trực tiếp — đúng đặc tả
+
+- A: `/tra-cuu-don-hang` (`force-dynamic`, `robots: { index: false }`); `next.config.ts` thêm `no-store` + `X-Robots-Tag: noindex` cho route này; `lookupOrderByCodeAndPhone` khớp SĐT người đặt HOẶC người nhận, sai SĐT → null, không phân biệt sai mã/sai SĐT; chỉ hiện trạng thái/ngày/khu vực/tên đã che/sản phẩm/tổng tiền — không trả địa chỉ, SĐT, email, ghi chú.
+- B: `updateMany` tăng `usedCount` có điều kiện (`OR: [{maxUses: null}, {usedCount: {lt: maxUses}}]`) trong giao dịch, 0 dòng → `VoucherError`; redemption ghi cùng giao dịch; `total = subtotal + shippingFee + deliverySurcharge − discountAmount`; CSV giữ 11 cột.
+- C: `aggregateRevenueReport` cộng theo ĐƠN (đơn hoàn tất nhiều lần chỉ tính 1 lần, ngày hoàn tất đầu tiên, giờ VN), 6 trạng thái, top 10.
+
+### §10.3. Log đỏ/xanh đọc trực tiếp — red-first có thật
+
+- A: đỏ `lookup-red-01.log` (1 test, 0 pass, 1 fail) → xanh `lookup-green-01.log` (5/5 db) → `lookup-green-02.log` (11/11); Tét Tơ chạy lại `pi-tet57-lookup.log` (11/11, exit 0).
+- B: đỏ `voucher-red-01.log` (1/0/1) → xanh `voucher-green-01.log` (9/9) → `voucher-green-02.log` (20/20); Tét Tơ chạy lại `pi-tet57-voucher.log` (20/20, exit 0).
+- C: đỏ `revenue-red-01.log` (1/0/1) → xanh `revenue-green-01.log` (4/4) → `revenue-green-02.log` (6/6); Tét Tơ chạy lại `pi-tet57-revenue.log` (6/6, exit 0). Đếm trực tiếp trong file: unit 4 `it(`, db 2 `it(` — tổng C = 6, khớp đính chính trong báo cáo.
+- Fix sau battery đỏ: `backup-fix-01.log` (21/21); `security-fix-01.log` ghi `security-scan: 102 ok, 0 FAIL` (Tét Tơ chạy lại `pi-tet57-security.log` — cùng dòng 102 ok, 0 FAIL).
+- Battery team: run 6 + run 7 đều EXIT=0 (unit 809/809, test-db 328/328, e2e 164/164, og 18/18, 418=0, 0 dòng `✖ failing tests:`) — đọc trực tiếp từ log, không tin miệng. Run 4 EXIT=1 (flake e2e "Connection closed" lúc đóng suite, cùng code run 3/6/7 xanh 31/31 shop) và run 5 bị VM thay giết giữa chừng đã được ghi rõ trong báo cáo, không giấu.
+
+### §10.4. P1.3/P2/A CHƯA KIỂM — xác nhận độc lập
+
+- `.env` local: không có token Blob mới (Ngày 57 không chạm `.env`). Nhánh LIVE V1 chưa chạy; P1.3 chờ Henry mở CSV; P2 chờ Henry đồng ý store riêng + tự đặt token.
+- Giới hạn kiểm Ngày 57 (ghi rõ trong báo cáo, Pi Em đồng ý): 3 chức năng mới chưa được bấm thử bằng tay trên trình duyệt (tra cứu sai SĐT, áp voucher ở checkout thật, đổi khoảng ngày ở `/admin/revenue`); e2e hiện có không phủ 3 luồng mới; trang admin voucher/revenue chưa mở trên trình duyệt.
+
+### §10.5. Battery độc lập của Pi Em — EXIT=0
+
+- Log `~/workspace/day57-pi-shots/pi-verify-full57-main.log` + `run-2026-12-06_09-20-28/`, **09:20:28→09:36:17 giờ VN, EXIT=0**: typecheck PASS, lint PASS, unit **809/809**, og-image **18/18**, build PASS (88s, chạy TRƯỚC test-db theo thứ tự mới), test-db **328/328**, test-security **251/251**, e2e **164/164** (31+16+50+13+54), đếm 418/Hydration = **0**, baseline 21/3/4, **0 dòng `✖ failing tests:`**.
+- test:head: server 3443 khởi bằng `start-standalone.sh` (PID 37419, home 200), **6 PASS + 2 SKIP, exit 0** (log `pi-test-head57.log`).
+
+### §10.6. A kiểm lại (live, 09:20 giờ VN)
+
+- Cron không secret **401**; `/api/health/backup` `{"ok":true}` **200**; home **200**; `/api/health` commit `5339a90`. A vẫn **CHƯA KIỂM** (vòng 23).
+
+### §10.7. Kết luận tag: v1.0-rc19
+
+- Đủ điều kiện tag **v1.0-rc19**: có đổi code (kể cả migration), mọi cổng xanh, số test không giảm (unit 809 ≥ 785, test-db 328 ≥ 315, e2e 164, og-image 18, test:head 6+2). V1 LIVE chưa kiểm không chặn tag (theo đặc tả).
+
+### §10.8. Đẩy + live sau đẩy
+
+- **Đẩy vòng 1 (askpass #233):** `5339a90` → **`TODO-v1`**. SHA map: (Pi Em điền sau khi đẩy — ghi lần kiểm live ở CẢ commit trước đẩy VÀ commit sau đẩy vòng 2, theo yêu cầu verdict Ngày 53 điểm 5.)
