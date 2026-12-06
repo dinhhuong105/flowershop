@@ -99,8 +99,8 @@
 
 ## §8. Đếm file Ngày 57 + kết luận
 
-- Diff so với `5339a90` (6 commit team + báo cáo này): **45 file, +XXXX/−17** (44 file team +2622/−17; báo cáo này +YYY dòng).
-- Báo cáo này: YYY dòng, sha256 `PLACEHOLDER_SHA256` (tại commit ZZZ; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
+- Diff so với `5339a90` (6 commit team + báo cáo này): **45 file, +2730/−17** (44 file team +2622/−17; báo cáo này +108 dòng).
+- Báo cáo này: 108 dòng, sha256 `6771a539bb77515e5a5e3abe14801d1c5904ae91e4fb20d5de903c8a2a2bb2d1` (tại commit `f732307`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: §1 đính chính B9 đã ghi (LIVE không chạm trần do chính suite tạo ra khi lô DONE và xóa thành công; rủi ro còn lại là lô không DONE/xóa lỗi và lô khác sẵn trong DB); A tra cứu đơn ĐẠT (11/11, Tét Tơ chạy lại 11/11, live GET 200 + no-store + noindex); B voucher ĐẠT (20/20, Tét Tơ chạy lại 20/20, migration chỉ thêm 2 bảng mới, nhất quán đơn → CSV 11 cột → phiếu); C báo cáo doanh thu ĐẠT (6 test — 4 unit + 2 db — Tét Tơ chạy lại 6/6, cộng theo đơn không trùng); 3 fix sau battery đỏ đều có log (DMMF 21/21, migration string, security 102 ok); battery 2 lần liên tiếp EXIT=0 (run 6 + run 7) + test:head 6+2, số test không giảm; P1.3 CHƯA KIỂM (chờ Henry mở CSV), P2 LIVE CHƯA KIỂM (chờ Henry đồng ý store + đặt token), A vẫn CHƯA KIỂM (vòng 23); tag rc19 theo §0 do Pi Em quyết định ở §10.
 
 ## §10. Kiểm độc lập của Pi Em
