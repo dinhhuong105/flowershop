@@ -32,16 +32,41 @@ Hàng rào suy ra từ `DEFERRED_ITEMS`, không phải công tắc riêng:
 2. Mở `/admin/products?source=review`: banner hàng rào
    (`import-gate-banner`) phải KHÔNG còn hiện; nút "Duyệt N sản
    phẩm" phải bấm được; ô "Đồng thời Hiện" phải tick được.
+   **Lưu ý (sửa sau diễn tập Ngày 64 P4):** nút duyệt hàng loạt và
+   ô "Đồng thời Hiện" chỉ render khi hàng chờ duyệt CÓ sản phẩm
+   (thanh hàng loạt chỉ hiện sau khi chọn ≥ 1 SP). Hàng chờ đang
+   trống thì chỉ kiểm được banner — đó là đủ cho bước này.
 3. Nếu banner vẫn hiện → DỪNG, chưa nhập. Kiểm lại bước 0
    (mục chưa được gỡ khỏi code, hoặc deploy chưa lên bản mới).
+
+> **Giới hạn diễn tập (Ngày 64 P4):** khi hàng rào còn đóng (Henry
+> chưa quyết), chiều DƯƠNG của bước này (banner biến mất, nút mở)
+> và toàn bộ mục 5 KHÔNG diễn tập được — diễn tập chỉ kiểm được
+> chiều chặn (banner hiện đủ 2 mục, duyệt kèm hiện / bật hiện đều
+> ném lỗi hàng rào). Diễn tập đầy đủ §1/§5 chỉ làm được sau khi
+> Henry quyết mở hàng rào.
 
 ## 2. Sao lưu trước khi nhập
 
 1. Vào `/admin` → chạy sao lưu thủ công (xem
    `docs/phan-f-checklist.md`).
 2. Ghi lại: giờ tạo bản sao lưu, byteSize, và 3 số live cùng thời
-   điểm (số SP / số đơn / số danh mục).
-3. Chỉ nhập tiếp khi `/api/health/backup` trả `{"ok":true}`.
+   điểm (số SP / số đơn / số danh mục). **byteSize là kích thước
+   file vừa tải về** (xem trong thư mục tải về của trình duyệt) —
+   trang Sao lưu chỉ hiện giờ/trạng thái lần thử, không hiện
+   byteSize (sửa sau diễn tập Ngày 64 P4).
+3. **Chỉ nhập tiếp khi bản sao lưu thủ công vừa tạo có byteSize > 0
+   và số SP trong header bản sao lưu khớp số SP live lúc đó.**
+   **KHÔNG dùng `/api/health/backup` để kiểm bản thủ công này**
+   (sửa sau diễn tập Ngày 64 P4 — runbook cũ viết sai ở đây):
+   endpoint đó chỉ phản ánh lần sao lưu **tự động** gần nhất trong
+   36 giờ (mốc `backup.lastAutoSuccessAt`, chỉ cron ngày ghi);
+   sao lưu thủ công không đổi mốc đó. Diễn tập đã chứng minh: sau
+   sao lưu thủ công byteSize 13.973, `/api/health/backup` vẫn trả
+   `{"ok":false}` (local chưa từng chạy auto backup). Kiểm
+   `/api/health/backup` chỉ để biết cron auto còn chạy không — nếu
+   nó trả `ok:false` trong khi cron vẫn chạy hàng ngày thì kiểm lại
+   cron, không phải kiểm lại bản thủ công vừa tạo.
 
 ## 3. Nhập ở trạng thái ẩn
 
@@ -61,7 +86,12 @@ Hàng rào suy ra từ `DEFERRED_ITEMS`, không phải công tắc riêng:
 - Mở 3–5 SP mẫu trên shop (khi còn ẩn thì xem qua trang sửa):
   ảnh hiện đúng, giá hiển thị đúng giá đã duyệt.
 - Kiểm `/api/health` vẫn 200 và số SP live chưa đổi (chưa hiện
-  bán thì số SP đang bán không tăng).
+  bán thì số SP đang bán không tăng). **"Số SP đang bán" không lấy
+  từ `/api/health`** — endpoint đó chỉ trả `{ok, commit}`, không có
+  số đếm (sửa sau diễn tập Ngày 64 P4). Đếm ở `/admin/products`
+  (lọc trạng thái "Đang bán") rồi đối chiếu với số đã ghi ở bước 2.
+  Diễn tập local: tổng SP 21 → 23 sau nhập 2 SP test, số đang bán
+  giữ nguyên 21.
 
 ## 5. Hiện bán + kiểm lại
 
