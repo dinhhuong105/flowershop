@@ -1,0 +1,70 @@
+# Việc đang chờ Henry quyết định (Ngày 64 — 07/12/2026)
+
+> Trang tổng hợp do team chuẩn bị. Pi Em trình Henry khi Ngày 64 xong.
+> **Chưa có mục nào được code/thực hiện trước khi Henry trả lời.**
+> Shop vẫn ở trạng thái: 2FA và email TẮT, chuyển khoản TẮT, indexing TẮT.
+
+## 1. Quyền dùng ảnh EdenGift — CHẶN GO-LIVE
+
+**Câu hỏi:** 179 sản phẩm nhập từ EdenGift dùng ảnh của họ theo cách nào —
+tự chụp lại, xin phép EdenGift, hay chỉ dùng ảnh đã được phép?
+
+**Hậu quả nếu chưa quyết:**
+- Hàng rào kỹ thuật (Ngày 63 P1) vẫn khóa MỌI kích hoạt sản phẩm import:
+  không hiện bán được bất kỳ sản phẩm EdenGift nào, dù duyệt lẻ hay hàng loạt.
+- Không nhập thêm lô EdenGift nào lên live được cho tới khi quyết xong.
+- Go-live bị chặn ở điều kiện thứ hai (mọi ảnh + tên import phải được Henry
+  duyệt từng cái hoặc thay bằng nội dung của shop).
+
+## 2. Giá khuyến mãi −5% đồng loạt — CHẶN DUYỆT HÀNG LOẠT
+
+**Câu hỏi:** Giá bán của 179 sản phẩm EdenGift đang thấp hơn giá gốc 5%
+đồng loạt — giữ nguyên như vậy hay chỉnh lại trước khi duyệt hàng loạt?
+
+**Hậu quả nếu chưa quyết:**
+- Hàng rào kỹ thuật vẫn chặn duyệt HÀNG LOẠT (duyệt lẻ từng sản phẩm vẫn
+  được, nhưng sản phẩm vẫn ẩn cho tới khi mục 1 quyết xong).
+- Nếu giá sai mà duyệt hàng loạt sau này, phải sửa tay từng sản phẩm
+  (không có sửa giá hàng loạt).
+
+## 3. Mục A — diễn tập khôi phục — VÒNG 26 → 27 NẾU KHÔNG LÀM
+
+**Câu hỏi:** Khi nào diễn tập khôi phục từ bản sao lưu mã hóa khóa MỚI
+(tạo sau migration P4 lên live)? Cần Henry: tải bản sao lưu MỚI từ
+`/admin` + đọc 3 số live cùng thời điểm + đồng ý rõ chạy trên VM của Pi Em.
+
+**Hậu quả nếu chưa làm:**
+- Quy trình khôi phục chưa từng được chứng minh trên bản sao lưu mã hóa
+  khóa mới — nếu live gặp sự cố, chưa biết chắc khôi phục có chạy được không.
+- Bản sao lưu cũ trên Blob (mã hóa khóa CŨ, đã lộ qua chat) chưa xóa được —
+  chỉ xóa sau khi diễn tập xác minh bản mã hóa khóa mới.
+- Đây là vòng hoãn thứ 27 liên tiếp (Ngày 35–64).
+
+## 4. CSV Ngày 54 — CHẶN 2 VIỆC
+
+**Câu hỏi:** Mở file `~/workspace/day54-shots/pi-phone-sample54.csv` bằng
+đúng phần mềm shop dùng để mở CSV, rồi trả lời 3 ý trong
+`pi-phone-check54.md` (file có mở được không, cột có lệch không, ký tự
+tiếng Việt có lỗi không).
+
+**Hậu quả nếu chưa trả lời:**
+- Chặn (a) CSV thêm 2 cột "Mã giảm giá" + "Giảm giá" (đặc tả đã sẵn).
+- Chặn (b) P1.3 chính thức (kiểm CSV trên điện thoại của Henry).
+
+## 5. Xoay khóa trước go-live — CHẶN GO-LIVE AN TOÀN
+
+**Câu hỏi:** Xoay lại cả 3 khóa (`CRON_SECRET`, `BACKUP_ENCRYPTION_KEY`,
+`AUTH_ENCRYPTION_KEY`) — Henry tự đặt, không dán vào chat.
+
+**Hậu quả nếu chưa xoay:**
+- Cả 3 khóa đã xoay tối 05/12 nhưng đều đi qua chat nên vẫn tính là
+  ĐÃ LỘ — khóa đang dùng cho sao lưu/cron/auth live có thể đã lộ.
+- Không xoay lại trước go-live thì bản sao lưu live và phiên đăng nhập
+  admin vẫn dựa trên khóa đã lộ.
+- Sau khi xoay: phải làm lại bản sao lưu mới (khóa mới) và diễn tập
+  khôi phục (mục 3) trước khi xóa bản cũ.
+
+---
+
+*Các mục 1–2 do Claude nêu 23:43 06/12 (chặn go-live, không chặn Ngày 62–64).
+Mục 3–5 tồn đọng từ các ngày trước. Không mục nào được team tự quyết thay Henry.*
