@@ -10,6 +10,16 @@ import { MAX_CART_LINES, MAX_QTY } from "@/config/cart";
 import { deliveryConfig } from "@/config/delivery";
 import { getDisplayPrice } from "@/lib/pricing";
 import { enqueueOrderEmails } from "@/lib/email";
+import {
+  normalizeVoucherCode,
+  validateVoucher,
+} from "@/lib/voucher";
+
+// Mã giảm giá không dùng được khi tạo đơn (Ngày 57 B): mã sai,
+// hết hạn, hết lượt, chưa đủ đơn tối thiểu, hoặc vừa bị dùng hết
+// lượt bởi một đơn khác chạy song song (tăng usedCount có điều
+// kiện trả về 0 dòng).
+export class VoucherError extends Error {}
 
 export class EmptyCartError extends Error {
   constructor() {
@@ -60,9 +70,12 @@ export type CreateOrderInput = {
   cardMessage: string | null;
   note: string | null;
   paymentMethod: PaymentMethod;
+  // Ngày 57 B: mã giảm giá khách nhập ở checkout (đã chuẩn hóa ở
+  // action); createOrder kiểm lại trong giao dịch rồi mới trừ tiền.
+  voucherCode?: string;
 };
 
-export type CreatedOrder = { code: string; id: number; total: number };
+export type CreatedOrder = { code: string; id: number; total: number; discountAmount: number };
 
 // Mã đơn 10 ký tự Crockford base32 (không dùng I, L, O, U để tránh
 // nhầm khi đọc), sinh bằng crypto.randomInt — KHÔNG dùng Math.random.
@@ -149,7 +162,37 @@ export async function createOrder(input: CreateOrderInput): Promise<CreatedOrder
     const method = deliveryConfig.methods.find((m) => m.id === input.deliveryMethod);
     const deliverySurcharge = method?.surcharge ?? 0;
     const shippingFee = zone.fee;
-    const total = subtotal + shippingFee + deliverySurcharge;
+
+    // Ngày 57 B: mã giảm giá — kiểm lại trong giao dịch (mã có thể
+    // vừa hết hạn/hết lượt sau lúc khách bấm "Áp dụng" ở checkout),
+    // tăng usedCount CÓ ĐIỀU KIỆN để hai đơn song song không cùng
+    // xài lượt cuối; ghi hàng redemption để biết mức giảm của đơn
+    // (tổng tiền đơn đã trừ giảm giá nên mọi nơi đọc order.total
+    // đều thấy đúng, không cần thêm cột vào bảng orders).
+    let discountAmount = 0;
+    let voucherId: number | null = null;
+    let voucherCodeSnapshot: string | null = null;
+    const rawVoucherCode = (input.voucherCode ?? "").trim();
+    if (rawVoucherCode !== "") {
+      const code = normalizeVoucherCode(rawVoucherCode);
+      const voucher = await tx.voucher.findUnique({ where: { code } });
+      const checked = validateVoucher(voucher, subtotal);
+      if (!checked.ok) throw new VoucherError(checked.error);
+      discountAmount = checked.discount;
+      voucherId = voucher!.id;
+      voucherCodeSnapshot = voucher!.code;
+      const incremented = await tx.voucher.updateMany({
+        where: {
+          id: voucher!.id,
+          OR: [{ maxUses: null }, { usedCount: { lt: voucher!.maxUses ?? 0 } }],
+        },
+        data: { usedCount: { increment: 1 } },
+      });
+      if (incremented.count === 0) {
+        throw new VoucherError("Mã giảm giá đã hết lượt sử dụng.");
+      }
+    }
+    const total = subtotal + shippingFee + deliverySurcharge - discountAmount;
 
     // (6) Mã đơn: sinh trong giao dịch, kiểm tra trùng trong DB,
     // sinh lại khi trùng (tối đa 10 lần).
@@ -220,6 +263,19 @@ export async function createOrder(input: CreateOrderInput): Promise<CreatedOrder
         `[order] Ghi hàng email lỗi (${error instanceof Error ? error.name : "unknown"}) — đơn vẫn tạo.`,
       );
     }
-    return { code: order.code, id: order.id, total: order.total };
+    // Ngày 57 B: ghi hàng redemption trong cùng giao dịch (đơn đã
+    // tạo + usedCount đã tăng mà thiếu hàng này thì không biết mức
+    // giảm của đơn — cả ba phải cùng commit hoặc cùng lăn lại).
+    if (voucherId !== null && voucherCodeSnapshot !== null) {
+      await tx.voucherRedemption.create({
+        data: {
+          voucherId,
+          orderId: order.id,
+          code: voucherCodeSnapshot,
+          discountAmount,
+        },
+      });
+    }
+    return { code: order.code, id: order.id, total: order.total, discountAmount };
   });
 }

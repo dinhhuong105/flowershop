@@ -1,0 +1,239 @@
+// Test CÓ DB thật (Ngày 57 B) — mã giảm giá khi tạo đơn + nhất quán
+// tổng tiền ở đơn → xuất CSV → chi tiết admin:
+//   npm run test:db
+// Chỉ chạy khi DATABASE_URL trỏ localhost; ngược lại file báo lỗi
+// rõ và dừng (không bao giờ chạy lên DB production).
+// Các ca kiểm: PERCENT giảm đúng; FIXED giảm đúng; chưa đủ đơn tối
+// thiểu / hết hạn / đã tắt / mã không tồn tại → VoucherError, không
+// tạo đơn; mã 1 lượt: đơn thứ hai bị chặn, usedCount vẫn 1; tổng
+// tiền đơn = tiền hàng + ship − giảm; exportOrders trả đúng total +
+// discountAmount; getAdminOrder trả đúng mức giảm + mã. Dữ liệu tự
+// tạo (mã T57*) rồi tự xóa.
+
+import { describe, it, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+
+process.loadEnvFile(".env");
+
+const dbHost = (() => {
+  try {
+    return new URL((process.env.DATABASE_URL ?? "").trim()).hostname;
+  } catch {
+    return "";
+  }
+})();
+if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
+  throw new Error(
+    `[test:db] Từ chối chạy: DATABASE_URL không phải localhost (host: ${dbHost || "(trống)"}).`,
+  );
+}
+
+import { db } from "./db";
+import { createOrder, VoucherError, type CreateOrderInput } from "./order";
+import { getAdminOrder } from "./admin/orders";
+import { exportOrders } from "./admin/export";
+
+const createdOrderCodes: string[] = [];
+const createdCartIds: string[] = [];
+let tempProductId: number | null = null;
+let cheapProductId: number | null = null;
+let zoneFee = 0;
+const VOUCHER_CODES = ["T57P10", "T57F50", "T57ONCE", "T57EXP", "T57OFF"];
+
+async function makeCart(productId: number, quantity: number): Promise<string> {
+  const cart = await db.cart.create({
+    data: {
+      token: randomBytes(16).toString("hex"),
+      status: "ACTIVE",
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      items: { create: [{ productId, quantity }] },
+    },
+    select: { id: true },
+  });
+  createdCartIds.push(cart.id);
+  return cart.id;
+}
+
+function tomorrow(): string {
+  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
+let phoneSeq = 300;
+function nextPhones(): { senderPhone: string; receiverPhone: string } {
+  phoneSeq += 1;
+  return {
+    senderPhone: `0902000${String(phoneSeq).padStart(3, "0")}`,
+    receiverPhone: `0903000${String(phoneSeq).padStart(3, "0")}`,
+  };
+}
+
+function baseInput(
+  cartId: string,
+  overrides: Partial<CreateOrderInput> = {},
+): CreateOrderInput {
+  const phones = nextPhones();
+  return {
+    cartId,
+    senderName: "Người Đặt DB",
+    senderPhone: phones.senderPhone,
+    senderEmail: null,
+    receiverName: "Người Nhận DB",
+    receiverPhone: phones.receiverPhone,
+    address: "1 đường DB Test",
+    zoneId: 1,
+    deliveryMethod: "SCHEDULED",
+    deliveryDate: tomorrow(),
+    deliverySlot: "08:00 – 10:00",
+    cardMessage: null,
+    note: null,
+    paymentMethod: "COD",
+    ...overrides,
+  };
+}
+
+// Hôm nay theo giờ VN (YYYY-MM-DD) để khoanh vùng xuất CSV.
+function todayVn(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+before(async () => {
+  const zone = await db.shippingZone.findUnique({ where: { id: 1 } });
+  assert.ok(zone, "cần khu vực id 1 (chạy seed gốc trước)");
+  zoneFee = zone.fee;
+  const category = await db.category.findFirst({ select: { id: true } });
+  assert.ok(category, "cần ít nhất 1 danh mục (chạy seed gốc trước)");
+  const product = await db.product.create({
+    data: {
+      name: "SP tạm voucher T57",
+      slug: "sp-tam-voucher-t57",
+      price: 200000,
+      salePrice: null,
+      categoryId: category.id,
+      isActive: true,
+      inStock: true,
+      images: [],
+    },
+    select: { id: true },
+  });
+  tempProductId = product.id;
+  const cheap = await db.product.create({
+    data: {
+      name: "SP rẻ voucher T57",
+      slug: "sp-re-voucher-t57",
+      price: 100000,
+      salePrice: null,
+      categoryId: category.id,
+      isActive: true,
+      inStock: true,
+      images: [],
+    },
+    select: { id: true },
+  });
+  cheapProductId = cheap.id;
+  await db.voucher.createMany({
+    data: [
+      { code: "T57P10", type: "PERCENT", value: 10, minOrder: 0, maxUses: null, usedCount: 0, isActive: true },
+      { code: "T57F50", type: "FIXED", value: 50000, minOrder: 200000, maxUses: null, usedCount: 0, isActive: true },
+      { code: "T57ONCE", type: "PERCENT", value: 20, minOrder: 0, maxUses: 1, usedCount: 0, isActive: true },
+      { code: "T57EXP", type: "PERCENT", value: 10, minOrder: 0, maxUses: null, usedCount: 0, expiresAt: new Date(Date.now() - 1000), isActive: true },
+      { code: "T57OFF", type: "PERCENT", value: 10, minOrder: 0, maxUses: null, usedCount: 0, isActive: false },
+    ],
+  });
+});
+
+after(async () => {
+  await db.voucherRedemption.deleteMany({
+    where: { order: { code: { in: createdOrderCodes } } },
+  });
+  await db.order.deleteMany({ where: { code: { in: createdOrderCodes } } });
+  await db.cartItem.deleteMany({ where: { cartId: { in: createdCartIds } } });
+  await db.cart.deleteMany({ where: { id: { in: createdCartIds } } });
+  await db.voucher.deleteMany({ where: { code: { in: VOUCHER_CODES } } });
+  if (tempProductId !== null) {
+    await db.product.delete({ where: { id: tempProductId } });
+  }
+  if (cheapProductId !== null) {
+    await db.product.delete({ where: { id: cheapProductId } });
+  }
+});
+
+describe("voucher khi tạo đơn (Ngày 57 B)", () => {
+  it("PERCENT 10% trên tiền hàng 200000 → giảm 20000, total đã trừ, redemption + usedCount đúng", async () => {
+    assert.ok(tempProductId);
+    const cartId = await makeCart(tempProductId, 1);
+    const created = await createOrder(baseInput(cartId, { voucherCode: "T57P10" }));
+    createdOrderCodes.push(created.code);
+    assert.equal(created.discountAmount, 20000);
+    assert.equal(created.total, 200000 + zoneFee - 20000);
+    const detail = await getAdminOrder(created.code);
+    assert.equal(detail?.discountAmount, 20000);
+    assert.equal(detail?.voucherCode, "T57P10");
+    assert.equal(detail?.total, created.total);
+    const voucher = await db.voucher.findUnique({ where: { code: "T57P10" } });
+    assert.equal(voucher?.usedCount, 1);
+  });
+
+  it("FIXED 50000, đủ đơn tối thiểu → giảm đúng 50000", async () => {
+    assert.ok(tempProductId);
+    const cartId = await makeCart(tempProductId, 1);
+    const created = await createOrder(baseInput(cartId, { voucherCode: "T57F50" }));
+    createdOrderCodes.push(created.code);
+    assert.equal(created.discountAmount, 50000);
+    assert.equal(created.total, 200000 + zoneFee - 50000);
+  });
+
+  it("chưa đủ đơn tối thiểu → VoucherError, không tạo đơn", async () => {
+    assert.ok(cheapProductId);
+    const cartId = await makeCart(cheapProductId, 1);
+    await assert.rejects(
+      () => createOrder(baseInput(cartId, { voucherCode: "T57F50" })),
+      VoucherError,
+    );
+  });
+
+  it("mã hết hạn / đã tắt / không tồn tại → VoucherError, không tạo đơn", async () => {
+    assert.ok(tempProductId);
+    for (const code of ["T57EXP", "T57OFF", "T57NOPE"]) {
+      const cartId = await makeCart(tempProductId, 1);
+      await assert.rejects(
+        () => createOrder(baseInput(cartId, { voucherCode: code })),
+        VoucherError,
+        `mã ${code} phải bị từ chối`,
+      );
+    }
+  });
+
+  it("mã 1 lượt: đơn thứ hai bị chặn, usedCount vẫn 1", async () => {
+    assert.ok(tempProductId);
+    const cartId1 = await makeCart(tempProductId, 1);
+    const first = await createOrder(baseInput(cartId1, { voucherCode: "T57ONCE" }));
+    createdOrderCodes.push(first.code);
+    assert.equal(first.discountAmount, 40000);
+    const cartId2 = await makeCart(tempProductId, 1);
+    await assert.rejects(
+      () => createOrder(baseInput(cartId2, { voucherCode: "T57ONCE" })),
+      VoucherError,
+    );
+    const voucher = await db.voucher.findUnique({ where: { code: "T57ONCE" } });
+    assert.equal(voucher?.usedCount, 1);
+  });
+
+  it("exportOrders: total đã trừ giảm, discountAmount khớp, tiền hàng + ship − giảm = total", async () => {
+    // Dùng đơn PERCENT đã tạo ở ca đầu (tìm theo mã đã lưu).
+    const code = createdOrderCodes[0];
+    assert.ok(code, "cần đơn đã tạo ở ca PERCENT");
+    const today = todayVn();
+    const { rows } = await exportOrders({ from: today, to: today, tab: "all" });
+    const row = rows.find((r) => r.code === code);
+    assert.ok(row, "đơn giảm giá phải có trong CSV xuất hôm nay");
+    assert.equal(row.discountAmount, 20000);
+    assert.equal(row.subtotal + row.shippingFee - row.discountAmount, row.total);
+  });
+});

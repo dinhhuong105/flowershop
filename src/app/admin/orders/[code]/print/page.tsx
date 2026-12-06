@@ -229,6 +229,14 @@ export default async function AdminOrderPrintPage({
               <dd className="font-bold">{formatVND(order.deliverySurcharge)}</dd>
             </div>
           ) : null}
+          {/* Ngày 57 B: đơn dùng mã thì hiện dòng giảm giá (tổng cộng
+              và thu hộ đã trừ mức giảm — xem getSlipPayment). */}
+          {order.discountAmount > 0 && order.voucherCode ? (
+            <div className="flex justify-between gap-3">
+              <dt className="text-ink-soft">Giảm giá ({order.voucherCode})</dt>
+              <dd className="font-bold">−{formatVND(order.discountAmount)}</dd>
+            </div>
+          ) : null}
           <div className="flex justify-between gap-3 border-t border-line pt-3 text-base print:pt-2 print:text-sm">
             <dt className="font-bold">Tổng cộng</dt>
             <dd className="font-bold">{formatVND(order.total)}</dd>

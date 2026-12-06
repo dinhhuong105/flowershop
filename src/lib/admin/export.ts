@@ -342,6 +342,10 @@ export type ExportOrderRow = {
   subtotal: number;
   shippingFee: number; // Ngày 54 P1.2: phí ship + phụ phí giao (đã gộp)
   itemsSummary: string;
+  // Ngày 57 B: số tiền đã giảm bằng mã (0 khi không dùng mã). KHÔNG
+  // phải cột CSV riêng (vẫn 11 cột) — chỉ để test đối chiếu:
+  // total = subtotal + shippingFee − discountAmount.
+  discountAmount: number;
   total: number;
 };
 
@@ -443,6 +447,7 @@ export async function exportOrders(
       subtotal: number;
       shippingFee: number;
       deliverySurcharge: number;
+      discountAmount: number | null;
       itemsSummary: string | null;
       total: number;
     }>
@@ -451,10 +456,12 @@ export async function exportOrders(
       o."paymentMethod", o."receiverName",
       o."receiverPhone", o."address",
       o."subtotal", o."shippingFee", o."deliverySurcharge",
+      vr."discountAmount" AS "discountAmount",
       (SELECT string_agg(oi."name" || ' × ' || oi."quantity", '; ' ORDER BY oi."id")
         FROM "order_items" AS oi WHERE oi."orderId" = o."id") AS "itemsSummary",
       o."total"
     FROM "orders" AS o
+    LEFT JOIN "voucher_redemptions" AS vr ON vr."orderId" = o."id"
     ${where}
     ORDER BY o."createdAt" DESC, o."id" DESC
     LIMIT ${maxRows + 1}
@@ -465,6 +472,9 @@ export async function exportOrders(
     // Ngày 54 P1.2 — cột "Phí ship" gộp phụ phí giao vào phí ship
     // (total = subtotal + shippingFee + deliverySurcharge) để tiền
     // hàng + phí ship = tổng tiền; vẫn 11 cột, không thêm cột phụ phí.
+    // Ngày 57 B: đơn dùng mã thì total đã trừ giảm giá, tức
+    // total = subtotal + shippingFee − discountAmount (discountAmount
+    // đọc từ voucher_redemptions, 0 khi không dùng mã).
     rows: page.map((r) => ({
       code: r.code,
       createdAt: r.createdAt,
@@ -476,6 +486,7 @@ export async function exportOrders(
       subtotal: r.subtotal,
       shippingFee: r.shippingFee + r.deliverySurcharge,
       itemsSummary: r.itemsSummary ?? "",
+      discountAmount: r.discountAmount ?? 0,
       total: r.total,
     })),
     total: page.length,

@@ -44,6 +44,8 @@ export type CheckoutFormValues = {
   cardMessage: string;
   note: string;
   paymentMethod: string;
+  // Ngày 57 B: mã giảm giá khách nhập ở checkout (có thể rỗng).
+  voucherCode: string;
 };
 
 export type CheckoutValidation = {
@@ -70,6 +72,9 @@ export function validateCheckoutForm(input: Record<string, string>): CheckoutVal
     cardMessage: cleanString(input.cardMessage ?? ""),
     note: cleanString(input.note ?? ""),
     paymentMethod: (input.paymentMethod ?? "").trim(),
+    // Ngày 57 B: chỉ chuẩn hóa (cắt khoảng trắng, viết hoa); mã có
+    // dùng được không do createOrder kiểm trong giao dịch.
+    voucherCode: (input.voucherCode ?? "").trim().toUpperCase(),
   };
   const fieldErrors: Partial<Record<keyof CheckoutFormValues, string>> = {};
 

@@ -171,6 +171,7 @@ describe("buildExportOrdersCsv (Ngày 53 V2)", () => {
     subtotal: 200000,
     shippingFee: 25000,
     itemsSummary: "Hoa hồng × 2; Hoa cúc × 1",
+    discountAmount: 0,
     total: 225000,
   };
   const HEADERS_11 =

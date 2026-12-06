@@ -14,6 +14,7 @@ import { formatVND } from "@/lib/format";
 import type { CartData } from "@/lib/cart";
 import {
   placeOrder,
+  previewVoucherAction,
 } from "@/app/actions/order";
 import { initialCheckoutState, type CheckoutState } from "@/lib/checkout-state";
 import type { CheckoutFormValues } from "@/lib/checkout-validation";
@@ -39,6 +40,7 @@ const FIELD_ORDER: Array<keyof CheckoutFormValues> = [
   "cardMessage",
   "note",
   "paymentMethod",
+  "voucherCode",
 ];
 
 export default function CheckoutForm({
@@ -75,7 +77,52 @@ export default function CheckoutForm({
   const [v, setV] = useState<CheckoutFormValues>(state.values);
   useEffect(() => {
     setV(state.values);
+    // Ngày 57 B: mã vừa bị máy chủ từ chối khi đặt đơn (hết hạn /
+    // hết lượt sau lúc bấm "Áp dụng") thì bỏ trạng thái đã áp dụng
+    // để không hiện số giảm cũ cùng lúc với lỗi.
+    if (state.fieldErrors.voucherCode) {
+      setAppliedVoucher(null);
+      setVoucherError(null);
+    }
   }, [state]);
+
+  // Ngày 57 B: mã giảm giá đã áp dụng (xem trước bằng
+  // previewVoucherAction; placeOrder kiểm lại trong giao dịch).
+  // Khởi đầu từ giá trị form đã gửi (giữ mã khi máy chủ trả lỗi).
+  const [appliedVoucher, setAppliedVoucher] = useState<{
+    code: string;
+    discount: number;
+  } | null>(
+    state.values.voucherCode !== ""
+      ? { code: state.values.voucherCode, discount: 0 }
+      : null,
+  );
+  const [voucherInput, setVoucherInput] = useState(state.values.voucherCode);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [voucherApplying, setVoucherApplying] = useState(false);
+  const discountAmount = appliedVoucher?.discount ?? 0;
+
+  const applyVoucher = async () => {
+    setVoucherApplying(true);
+    setVoucherError(null);
+    try {
+      const r = await previewVoucherAction(voucherInput);
+      if (r.ok) {
+        setAppliedVoucher({ code: r.code, discount: r.discount });
+      } else {
+        setAppliedVoucher(null);
+        setVoucherError(r.error);
+      }
+    } finally {
+      setVoucherApplying(false);
+    }
+  };
+
+  const removeVoucher = () => {
+    setAppliedVoucher(null);
+    setVoucherInput("");
+    setVoucherError(null);
+  };
 
   // Focus vào trường lỗi đầu tiên sau một lần gửi lỗi (D5-11).
   useEffect(() => {
@@ -100,7 +147,10 @@ export default function CheckoutForm({
   const mobileSummaryZone = zones.find((z) => String(z.id) === v.zoneId);
   const mobileSummaryMethod = deliveryConfig.methods.find((m) => m.id === v.deliveryMethod);
   const mobileSummaryTotal =
-    cart.subtotal + (mobileSummaryZone?.fee ?? 0) + (mobileSummaryMethod?.surcharge ?? 0);
+    cart.subtotal +
+    (mobileSummaryZone?.fee ?? 0) +
+    (mobileSummaryMethod?.surcharge ?? 0) -
+    discountAmount;
 
   const update = (field: keyof CheckoutFormValues, value: string | boolean) => {
     setV((prev) => ({ ...prev, [field]: value }));
@@ -276,6 +326,63 @@ export default function CheckoutForm({
             error={errors.paymentMethod}
           />
 
+          {/* Ngày 57 B: mã giảm giá — nhập mã rồi bấm "Áp dụng" để xem
+              trước số tiền giảm; mã gửi kèm đơn qua ô ẩn voucherCode
+              (placeOrder kiểm lại trong giao dịch). Tắt JS thì nhập
+              mã vào ô rồi gửi thẳng đơn, máy chủ vẫn kiểm. */}
+          <div>
+            <label htmlFor="field-voucherCode" className="block text-sm font-semibold text-ink">
+              Mã giảm giá (không bắt buộc)
+            </label>
+            <div className="mt-1 flex gap-2">
+              <input
+                id="field-voucherCode"
+                name="voucherCode"
+                value={appliedVoucher ? appliedVoucher.code : voucherInput}
+                onChange={(e) => {
+                  setVoucherInput(e.target.value.toUpperCase());
+                  if (appliedVoucher) setAppliedVoucher(null);
+                }}
+                placeholder="Ví dụ: SALE10"
+                autoComplete="off"
+                aria-invalid={!!errors.voucherCode}
+                aria-describedby={
+                  errors.voucherCode ? "error-voucherCode" : voucherError ? "voucher-error" : undefined
+                }
+                className={inputClass(!!errors.voucherCode)}
+              />
+              {appliedVoucher ? (
+                <button
+                  type="button"
+                  onClick={removeVoucher}
+                  className="min-h-11 shrink-0 rounded-[3px] border border-line bg-white px-4 font-bold text-ink"
+                >
+                  Bỏ mã
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={applyVoucher}
+                  disabled={voucherApplying || voucherInput.trim() === ""}
+                  className="min-h-11 shrink-0 rounded-[3px] bg-ink px-4 font-bold text-white disabled:opacity-60"
+                >
+                  {voucherApplying ? "Đang kiểm…" : "Áp dụng"}
+                </button>
+              )}
+            </div>
+            {appliedVoucher && appliedVoucher.discount > 0 ? (
+              <p className="mt-1 text-sm font-bold text-green-800">
+                Đã áp dụng mã {appliedVoucher.code} — giảm {formatVND(appliedVoucher.discount)}.
+              </p>
+            ) : null}
+            {voucherError ? (
+              <p id="voucher-error" role="alert" className="mt-1 text-sm font-bold text-red-700">
+                {voucherError}
+              </p>
+            ) : null}
+            <FieldError id="error-voucherCode" message={errors.voucherCode} />
+          </div>
+
           <button
             type="submit"
             disabled={isPending}
@@ -306,11 +413,26 @@ export default function CheckoutForm({
               zoneId={v.zoneId}
               methodId={v.deliveryMethod}
               idPrefix="m-"
+              discount={
+                appliedVoucher
+                  ? { code: appliedVoucher.code, amount: appliedVoucher.discount }
+                  : undefined
+              }
             />
           </div>
         </details>
         <div className="hidden lg:block">
-          <OrderSummary cart={cart} zones={zones} zoneId={v.zoneId} methodId={v.deliveryMethod} />
+          <OrderSummary
+            cart={cart}
+            zones={zones}
+            zoneId={v.zoneId}
+            methodId={v.deliveryMethod}
+            discount={
+              appliedVoucher
+                ? { code: appliedVoucher.code, amount: appliedVoucher.discount }
+                : undefined
+            }
+          />
         </div>
       </div>
       <p className="sr-only">

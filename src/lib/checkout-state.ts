@@ -29,6 +29,7 @@ export const emptyCheckoutValues: CheckoutFormValues = {
   cardMessage: "",
   note: "",
   paymentMethod: "",
+  voucherCode: "",
 };
 
 export const initialCheckoutState: CheckoutState = {

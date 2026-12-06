@@ -402,6 +402,9 @@ export type AdminOrderDetail = {
   subtotal: number;
   shippingFee: number;
   deliverySurcharge: number;
+  // Ngày 57 B: mức giảm + mã đã dùng (0/null khi đơn không dùng mã).
+  discountAmount: number;
+  voucherCode: string | null;
   total: number;
   paymentMethod: string;
   paymentStatus: string;
@@ -426,6 +429,7 @@ export async function getAdminOrder(code: string): Promise<AdminOrderDetail | nu
     include: {
       items: { orderBy: { id: "asc" } },
       events: { orderBy: { createdAt: "desc" } },
+      redemption: true,
     },
   });
   if (!o) return null;
@@ -446,6 +450,8 @@ export async function getAdminOrder(code: string): Promise<AdminOrderDetail | nu
     subtotal: o.subtotal,
     shippingFee: o.shippingFee,
     deliverySurcharge: o.deliverySurcharge,
+    discountAmount: o.redemption?.discountAmount ?? 0,
+    voucherCode: o.redemption?.code ?? null,
     total: o.total,
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,

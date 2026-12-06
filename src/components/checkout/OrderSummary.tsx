@@ -16,18 +16,22 @@ export default function OrderSummary({
   // Ngày 23 C2: tiền tố testid khi render 2 bản (mobile + desktop)
   // trên trang thanh toán — tránh trùng data-testid.
   idPrefix = "",
+  // Ngày 57 B: mã giảm giá đã áp dụng (nếu có).
+  discount,
 }: {
   cart: CartData;
   zones: ZoneOption[];
   zoneId: string;
   methodId: string;
   idPrefix?: string;
+  discount?: { code: string; amount: number };
 }) {
   const zone = zones.find((z) => String(z.id) === zoneId);
   const method = deliveryConfig.methods.find((m) => m.id === methodId);
   const shippingFee = zone?.fee ?? null;
   const surcharge = method?.surcharge ?? 0;
-  const total = cart.subtotal + (shippingFee ?? 0) + surcharge;
+  const discountAmount = discount?.amount ?? 0;
+  const total = cart.subtotal + (shippingFee ?? 0) + surcharge - discountAmount;
   return (
     <aside
       aria-label="Tóm tắt đơn hàng"
@@ -64,6 +68,14 @@ export default function OrderSummary({
             <dt className="text-ink-soft">Phụ phí giao hàng</dt>
             <dd data-testid={`${idPrefix}checkout-surcharge`} className="font-bold text-ink">
               {formatVND(surcharge)}
+            </dd>
+          </div>
+        ) : null}
+        {discountAmount > 0 && discount ? (
+          <div className="flex justify-between gap-3">
+            <dt className="text-ink-soft">Giảm giá ({discount.code})</dt>
+            <dd data-testid={`${idPrefix}checkout-discount`} className="font-bold text-green-800">
+              −{formatVND(discountAmount)}
             </dd>
           </div>
         ) : null}

@@ -147,6 +147,7 @@ const ITEMS: NavItem[] = [
   { label: "Bài viết / Tin tức", section: "content", icon: ICON_NEWSPAPER, href: "/admin/news", match: (p) => p === "/admin/news" || p.startsWith("/admin/news/") },
   { label: "Trang tĩnh", section: "content", icon: ICON_FILE, href: "/admin/pages", match: (p) => p === "/admin/pages" || p.startsWith("/admin/pages/") },
   { label: "Đơn hàng", section: "sales", icon: ICON_CLIPBOARD, href: "/admin/orders", match: (p) => p === "/admin/orders" || p.startsWith("/admin/orders/") },
+  { label: "Mã giảm giá", section: "sales", icon: ICON_TAG, href: "/admin/vouchers", match: (p) => p === "/admin/vouchers" || p.startsWith("/admin/vouchers/") },
   { label: "Yêu cầu liên hệ", section: "sales", icon: ICON_MAIL, soon: true },
   { label: "Khách hàng", section: "sales", icon: ICON_USERS, soon: true },
   { label: "Tin nhắn", section: "sales", icon: ICON_MESSAGE, soon: true },

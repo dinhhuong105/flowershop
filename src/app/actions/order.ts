@@ -12,7 +12,7 @@ import { after } from "next/server";
 import { db } from "@/lib/db";
 import { CART_COOKIE } from "@/config/cart";
 import { deliveryConfig } from "@/config/delivery";
-import { getValidCartId } from "@/lib/cart";
+import { getCart, getValidCartId } from "@/lib/cart";
 import { hashIp } from "@/lib/admin/rate-limit";
 import { clientIpFromHeaders } from "@/lib/admin/ip";
 import { checkRateLimitFailClosed } from "@/lib/rate-limit";
@@ -30,9 +30,11 @@ import {
   InvalidCartError,
   RateLimitError,
   UnavailableProductsError,
+  VoucherError,
 } from "@/lib/order";
 import { isBankConfiguredFromSettings } from "@/lib/bank";
 import { getSettings } from "@/lib/settings-cache";
+import { normalizeVoucherCode, validateVoucher } from "@/lib/voucher";
 import { sendOrderNotification } from "@/lib/telegram";
 import { sendPendingOrderEmails } from "@/lib/email";
 
@@ -55,6 +57,32 @@ function fail(
   formError: string | null = null,
 ): CheckoutState {
   return { ok: false, fieldErrors, formError, values, duplicateCode: null };
+}
+
+// Xem trước mã giảm giá ở checkout (Ngày 57 B): kiểm mã với tiền
+// hàng hiện tại của giỏ, trả số tiền sẽ giảm. Chỉ để HIỂN THỊ —
+// placeOrder/createOrder kiểm lại trong giao dịch rồi mới trừ tiền,
+// nên mã vừa hết hạn/hết lượt sau lúc bấm "Áp dụng" vẫn bị chặn.
+export async function previewVoucherAction(code: string): Promise<{
+  ok: boolean;
+  discount: number;
+  error: string | null;
+  code: string;
+}> {
+  const clean = normalizeVoucherCode(code);
+  if (clean === "") {
+    return { ok: false, discount: 0, error: "Nhập mã giảm giá.", code: "" };
+  }
+  const cart = await getCart();
+  if (cart.subtotal <= 0) {
+    return { ok: false, discount: 0, error: "Giỏ hàng trống.", code: clean };
+  }
+  const voucher = await db.voucher.findUnique({ where: { code: clean } });
+  const checked = validateVoucher(voucher, cart.subtotal);
+  if (!checked.ok) {
+    return { ok: false, discount: 0, error: checked.error, code: clean };
+  }
+  return { ok: true, discount: checked.discount, error: null, code: clean };
 }
 
 // prevState là FormData khi form thường (tắt JS) gọi trực tiếp,
@@ -157,8 +185,14 @@ export async function placeOrder(
       cardMessage: values.cardMessage === "" ? null : values.cardMessage,
       note: values.note === "" ? null : values.note,
       paymentMethod: values.paymentMethod as "COD" | "BANK_TRANSFER",
+      voucherCode: values.voucherCode === "" ? undefined : values.voucherCode,
     });
   } catch (error) {
+    if (error instanceof VoucherError) {
+      // Ngày 57 B: mã vừa hết hạn/hết lượt sau lúc khách bấm "Áp
+      // dụng" — báo lỗi ở ô mã, không tạo đơn.
+      return fail(values, { voucherCode: error.message });
+    }
     if (error instanceof DuplicateOrderError) {
       return {
         ok: false,
