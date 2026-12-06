@@ -162,26 +162,63 @@ export async function run(ctx) {
   // Đọc "Tổng doanh thu" qua DOM (nhãn <p> → phần tử kế tiếp),
   // KHÔNG regex innerText: Chrome chèn dòng trống giữa nhãn và số
   // ("Tổng doanh thu\n\n745.900 ₫") nên regex 1 \n rớt cả hai lần.
-  const readTotal = async (from, to) => {
+  // Ngày 59 P5: khi trả null thì chụp màn hình + log chi tiết
+  // (check nào, selector nào, nội dung trang/JSON nhận được) để
+  // chẩn đoán 3 null ở run 1 Ngày 58 — KHÔNG tự kết luận là flake.
+  const readTotal = async (from, to, tag) => {
     await ctx.nav(`/admin/revenue?from=${from}&to=${to}`);
     await sleep(800);
-    return ctx.eval(`(() => {
-      const label = [...document.querySelectorAll('p')].find(p => p.textContent.trim() === 'Tổng doanh thu');
-      if (!label || !label.nextElementSibling) return null;
-      const m = label.nextElementSibling.textContent.match(/([\\d.]+)/);
-      return m ? Number(m[1].replace(/\\./g, '')) : null;
+    const res = await ctx.eval(`(() => {
+      const ps = [...document.querySelectorAll('p')];
+      const label = ps.find(p => p.textContent.trim() === 'Tổng doanh thu');
+      const alertEl = document.querySelector('[role="alert"]');
+      return {
+        url: location.pathname + location.search,
+        title: document.title,
+        readyState: document.readyState,
+        labelFound: !!label,
+        pCount: ps.length,
+        nextText: label && label.nextElementSibling ? label.nextElementSibling.textContent.trim() : null,
+        alert: alertEl ? alertEl.textContent.trim().slice(0, 200) : null,
+        head: document.body.innerText.slice(0, 1200),
+        total: (() => {
+          if (!label || !label.nextElementSibling) return null;
+          const m = label.nextElementSibling.textContent.match(/([\\d.]+)/);
+          return m ? Number(m[1].replace(/\\./g, '')) : null;
+        })(),
+      };
     })()`);
+    if (res.total === null) {
+      const shotName = `day58-revenue-null-${tag}-${Date.now()}`;
+      const shotFile = await ctx.screenshot(shotName);
+      ctx.log(`P5-NULL [day58] check doanh thu '${tag}' (${from} → ${to}) trả null — selector: p[textContent.trim()==='Tổng doanh thu'] → nextElementSibling — url=${res.url} title=${res.title} readyState=${res.readyState} labelFound=${res.labelFound} pCount=${res.pCount} nextText=${JSON.stringify(res.nextText)} alert=${JSON.stringify(res.alert)} shot=${shotFile}`);
+      ctx.log(`P5-NULL [day58] JSON nhận được (${tag}): ${JSON.stringify(res)}`);
+      return { total: null, diag: `label:${res.labelFound ? "có" : "KHÔNG"} next:${JSON.stringify(res.nextText)} alert:${JSON.stringify(res.alert)} shot:${shotName}.png` };
+    }
+    return { total: res.total, diag: "" };
   };
-  const todayTotal = await readTotal(todayVn, todayVn);
+  const todayR = await readTotal(todayVn, todayVn, "hom-nay");
+  const todayTotal = todayR.total;
   const noteOk = await ctx.eval(`document.body.innerText.includes('chưa trừ giảm giá')`);
-  const janTotal = await readTotal("2025-01-01", "2025-01-31");
+  const janR = await readTotal("2025-01-01", "2025-01-31", "thang-01-2025");
+  const janTotal = janR.total;
   checks.check("trang revenue ghi rõ top SP chưa trừ giảm giá", noteOk === true, String(noteOk));
-  checks.check("doanh thu hôm nay > 0 (có đơn vừa hoàn tất)", todayTotal !== null && todayTotal > 0, String(todayTotal));
-  checks.check("doanh thu 01/2025 = 0 (không có đơn hoàn tất)", janTotal === 0, String(janTotal));
+  checks.check(
+    "doanh thu hôm nay > 0 (có đơn vừa hoàn tất)",
+    todayTotal !== null && todayTotal > 0,
+    todayTotal === null ? `null — ${todayR.diag}` : String(todayTotal),
+  );
+  checks.check(
+    "doanh thu 01/2025 = 0 (không có đơn hoàn tất)",
+    janTotal === 0,
+    janTotal === null ? `null — ${janR.diag}` : String(janTotal),
+  );
   checks.check(
     "đổi khoảng ngày làm số liệu đổi đúng",
     todayTotal !== null && janTotal !== null && todayTotal !== janTotal,
-    `${todayTotal} vs ${janTotal}`,
+    todayTotal === null || janTotal === null
+      ? `${todayTotal} vs ${janTotal} — hôm nay: ${todayR.diag || "ok"}; 01/2025: ${janR.diag || "ok"}`
+      : `${todayTotal} vs ${janTotal}`,
   );
 }
 
