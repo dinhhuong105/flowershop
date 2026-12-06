@@ -68,7 +68,7 @@ describe("createBackup trên DB local", () => {
   it("header khớp count thật từng bảng; bảng loại vắng mặt; AdminTwoFactor được gồm", async () => {
     const { buffer, header } = await createBackup(db);
     assert.equal(header.formatVersion, "2");
-    assert.equal(header.migration, "20261130170000_day26_d_policy_drafts");
+    assert.equal(header.migration, "20261206002527_add_vouchers");
     assert.deepEqual(header.models, [...EXPORTED_MODELS]);
     for (const excluded of EXCLUDED_MODELS) {
       assert.ok(!(header.models as string[]).includes(excluded), `bảng loại ${excluded} không được có mặt`);

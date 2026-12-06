@@ -29,7 +29,7 @@
 //     {
 //       "formatVersion": "2",
 //       "createdAt": "2026-11-30T11:00:00.000Z",   // ISO UTC lúc tạo
-//       "migration": "20261130170000_day26_d_policy_drafts",
+//       "migration": "20261206002527_add_vouchers",
 //       "models": ["SiteSetting", "ShippingZone", ...], // thứ tự xuất
 //       "rowCounts": { "Product": 21, "Order": 3, ... }, // đủ EXPORTED
 //       "contentSha256": "<hex sha256 của JSONL gốc, trước khi gzip>",

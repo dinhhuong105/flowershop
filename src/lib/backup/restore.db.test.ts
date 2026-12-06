@@ -358,7 +358,7 @@ describe("khôi phục --confirm trên DB phụ trống", () => {
       { id: 9001, categoryId: catId, name: "A", slug: "trung-slug", price: 1000 },
       { id: 9002, categoryId: catId, name: "B", slug: "trung-slug", price: 2000 },
     ];
-    const bad = encryptBackupPayload(dupTables, "20261130170000_day26_d_policy_drafts");
+    const bad = encryptBackupPayload(dupTables, "20261206002527_add_vouchers");
     await assert.rejects(restoreBackup(client, bad.buffer, { dryRun: false }));
     // Rollback: mọi bảng vẫn trống (kể cả bảng đã chèn trước Product).
     const counters = client as unknown as Record<string, { count: () => Promise<number> }>;
@@ -538,7 +538,7 @@ describe("Ngày 28 A5 — khôi phục chèn theo lô 500 hàng", () => {
         price: 100000,
       })),
     };
-    const big = encryptBackupPayload(tables, "20261130170000_day26_d_policy_drafts");
+    const big = encryptBackupPayload(tables, "20261206002527_add_vouchers");
     await dropTestDbIfExists();
     const client = await createEmptyTestDb();
     await client.page.deleteMany(); // hàng do migration chèn sẵn

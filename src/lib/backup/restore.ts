@@ -170,7 +170,7 @@ export type RestoreResult = {
 // D2 (DB mới migrate chỉ có đúng các hàng này) — migration nào
 // chèn thêm hàng thì cập nhật CẢ HAI chỗ, không sửa một nơi.
 // Hiện chỉ có 1 trang `chinh-sach-bao-mat` (migration
-// 20261130170000_day26_d_policy_drafts).
+// 20261206002527_add_vouchers).
 export type MigrationInsertedRow = {
   model: ExportedModelName;
   /** Khóa duy nhất để nhận diện hàng (vd slug của Page). */

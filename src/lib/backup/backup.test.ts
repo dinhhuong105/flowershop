@@ -112,12 +112,12 @@ describe("encrypt/decrypt round-trip", () => {
   it("round-trip: header đủ trường, số hàng khớp, dữ liệu khớp (đã tuần tự hóa)", () => {
     const { buffer, header, byteSize, fileName } = encryptBackupPayload(
       sampleTables(),
-      "20261130170000_day26_d_policy_drafts",
+      "20261206002527_add_vouchers",
     );
     assert.equal(byteSize, buffer.length);
     assert.match(fileName, /^backup-\d{8}-\d{6}-o\d+-p\d+-[0-9a-f]{32}\.bin$/);
     assert.equal(header.formatVersion, BACKUP_FORMAT_VERSION);
-    assert.equal(header.migration, "20261130170000_day26_d_policy_drafts");
+    assert.equal(header.migration, "20261206002527_add_vouchers");
     assert.match(header.createdAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     assert.deepEqual(header.models, [...EXPORTED_MODELS]);
     assert.equal(header.rowCounts.Product, 2);
