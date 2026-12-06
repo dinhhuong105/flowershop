@@ -83,6 +83,26 @@ describe("hàng rào import — suy ra từ DEFERRED_ITEMS (Ngày 63 P1)", () =>
     );
   });
 
+  it("P2 Ngày 64: các mục đang hoãn hiện tại vẫn đang khóa — không gỡ mục để 'cho test xanh'", () => {
+    // Mục đích (verdict Ngày 63 P2): chặn việc ai đó gỡ mục khỏi
+    // DEFERRED_ITEMS chỉ để test xanh / mở hàng rào lén. Gỡ mục chỉ
+    // được làm kèm quyết định bằng văn bản của Henry (xem runbook
+    // nhập SP lên live, mục 0) — và khi đó test này PHẢI được cập
+    // nhật cùng lúc, không được xóa lặng lẽ.
+    const rights = DEFERRED_ITEMS.find((i) => i.id === "edengift-image-rights");
+    assert.ok(rights, "mục edengift-image-rights phải còn trong DEFERRED_ITEMS");
+    assert.equal(rights.blocksImportActivation, true);
+    const price = DEFERRED_ITEMS.find((i) => i.id === "edengift-promo-price");
+    assert.ok(price, "mục edengift-promo-price phải còn trong DEFERRED_ITEMS");
+    assert.equal(price.blocksBulkApprove, true);
+    // Khóa thật ở danh sách mặc định (không phải danh sách truyền tay).
+    const gates = getImportGates();
+    assert.equal(gates.activationBlocked, true);
+    assert.equal(gates.bulkApproveBlocked, true);
+    assert.throws(() => assertImportActivationAllowed(), ImportGateError);
+    assert.throws(() => assertBulkApproveAllowed(2), ImportGateError);
+  });
+
   it("kích hoạt SP import bị chặn khi mục quyền ảnh còn mở, kèm tên mục trong lỗi", () => {
     assert.throws(
       () => assertImportActivationAllowed(),

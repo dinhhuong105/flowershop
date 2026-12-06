@@ -13,6 +13,12 @@
 - Hai mục trên đã được gỡ khỏi danh sách `DEFERRED_ITEMS`
   (xem `src/lib/admin/deferred-items.ts`) — khi đó hàng rào kỹ
   thuật Ngày 63 P1 tự mở.
+- **Gỡ mục khỏi `DEFERRED_ITEMS` phải kèm quyết định bằng văn bản
+  của Henry** (ghi rõ: mục nào, quyết định gì, ngày nào) — không
+  tự gỡ để "cho test xanh" hay để mở hàng rào lén. Test P2 Ngày 64
+  (`src/lib/admin/import-gates.test.ts`) ghim cả 2 mục đang khóa;
+  gỡ mục mà không cập nhật test thì battery FAIL, và cập nhật test
+  mà không có quyết định của Henry là vi phạm quy trình.
 - Đã có snapshot Neon mới ngay trước khi nhập (xem
   `docs/go-live-checklist.md` bước 9).
 
