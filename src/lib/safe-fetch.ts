@@ -1,5 +1,7 @@
-// Bộ tải an toàn cho feed/ảnh nhập sản phẩm (Ngày 20, phần C3).
-// Một hàm duy nhất `safeFetch` dùng cho cả feed lẫn ảnh.
+// Bộ tải an toàn cho feed/ảnh nhập sản phẩm (Ngày 20, phần C3) +
+// trang HTML (Ngày 61, crawl EdenGift: kind "html" nhận
+// text/html, UA trình duyệt truyền qua opts.userAgent).
+// Một hàm duy nhất `safeFetch` dùng cho cả feed lẫn ảnh lẫn HTML.
 //
 // Chống SSRF + DNS rebinding:
 // - Chỉ `http:`/`https:`, cổng 80/443 (cổng mặc định theo scheme
@@ -50,9 +52,10 @@
 //   kích thước điểm ảnh ≤ 6000×6000 (B7 bổ sung) để chặn bom giải
 //   nén điểm ảnh.
 //
-// Header gửi đi: chỉ `User-Agent: FlowerShop-Import/1.0` + `Accept`
-// phù hợp + `Host` (tự động). Không gửi cookie/header xác thực nào.
-// Không in nội dung phản hồi vào log.
+// Header gửi đi: `User-Agent` mặc định `FlowerShop-Import/1.0`
+// (opts.userAgent cho phép ghi đè — crawl HTML dùng UA trình duyệt)
+// + `Accept` phù hợp + `Host` (tự động). Không gửi cookie/header
+// xác thực nào. Không in nội dung phản hồi vào log.
 //
 // `allowLoopbackForTest` CHỈ để test (cho phép loopback + cổng bất
 // kỳ trên loopback để máy chủ giả local chạy được); KHÔNG dùng ở
@@ -100,7 +103,7 @@ export class SafeFetchError extends Error {
   }
 }
 
-export type SafeFetchKind = "feed" | "image";
+export type SafeFetchKind = "feed" | "image" | "html";
 
 /** Hàm phân giải DNS: trả về danh sách địa chỉ của hostname. */
 export type ResolveFn = (hostname: string) => Promise<string[]>;
@@ -110,6 +113,9 @@ export type SafeFetchOptions = {
   timeoutMs?: number;
   maxBytes?: number;
   resolve?: ResolveFn;
+  /** Ghi đè User-Agent (mặc định "FlowerShop-Import/1.0") — crawl
+   *  HTML (Ngày 61) dùng UA trình duyệt để tránh bị chặn bot. */
+  userAgent?: string;
   /** CHỈ DÙNG CHO TEST — xem ghi chú ở đầu file. */
   allowLoopbackForTest?: boolean;
 };
@@ -658,6 +664,7 @@ function fetchOnce(
   kind: SafeFetchKind,
   maxBytes: number,
   deadline: number,
+  userAgent: string,
 ): Promise<SingleResult> {
   return new Promise<SingleResult>((resolvePromise, rejectPromise) => {
     let settled = false;
@@ -711,7 +718,9 @@ function fetchOnce(
     const accept =
       kind === "feed"
         ? "application/json, text/csv, text/plain"
-        : "image/jpeg, image/png, image/webp, image/avif";
+        : kind === "html"
+          ? "text/html,application/xhtml+xml"
+          : "image/jpeg, image/png, image/webp, image/avif";
     const requestOptions: http.RequestOptions & { servername?: string } = {
       protocol: target.url.protocol,
       hostname,
@@ -719,7 +728,7 @@ function fetchOnce(
       path: target.url.pathname + target.url.search,
       method: "GET",
       headers: {
-        "User-Agent": "FlowerShop-Import/1.0",
+        "User-Agent": userAgent,
         Accept: accept,
       },
       lookup,
@@ -801,6 +810,19 @@ function fetchOnce(
             new SafeFetchError(
               "bad_content_type",
               `feed không nhận Content-Type: ${mediaType === "" ? "(trống)" : mediaType}`,
+            ),
+          );
+          return;
+        }
+      } else if (kind === "html") {
+        // Trang HTML (Ngày 61, crawl EdenGift): chỉ nhận text/html
+        // (kèm charset vẫn ok); loại khác → từ chối.
+        if (mediaType !== "text/html") {
+          res.resume();
+          fail(
+            new SafeFetchError(
+              "bad_content_type",
+              `HTML không nhận Content-Type: ${mediaType === "" ? "(trống)" : mediaType}`,
             ),
           );
           return;
@@ -952,7 +974,8 @@ export async function safeFetch(
   const kind: SafeFetchKind = opts.kind ?? "feed";
   const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS;
   const maxBytes =
-    opts.maxBytes ?? (kind === "feed" ? FEED_MAX_BYTES : IMAGE_MAX_BYTES);
+    opts.maxBytes ?? (kind === "image" ? IMAGE_MAX_BYTES : FEED_MAX_BYTES);
+  const userAgent = opts.userAgent ?? "FlowerShop-Import/1.0";
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new TypeError("timeoutMs phải là số lớn hơn 0");
   }
@@ -983,7 +1006,7 @@ export async function safeFetch(
       isRedirect: hop > 0,
       previousWasHttps,
     });
-    const result = await fetchOnce(target, kind, maxBytes, deadline);
+    const result = await fetchOnce(target, kind, maxBytes, deadline, userAgent);
     if (result.type === "ok") {
       return {
         status: result.status,

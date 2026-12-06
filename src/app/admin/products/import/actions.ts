@@ -39,6 +39,7 @@ import {
   type ImportPreview,
   type PriceOptions,
 } from "@/lib/admin/import-batches";
+import { runEdenGiftImport } from "@/lib/admin/edengift-import";
 import type { FieldMapping } from "@/lib/import/parse";
 
 export type ImportStartState = {
@@ -147,6 +148,34 @@ export async function startImportAction(
     sourceUrl: formDataString(formData, "feedUrl"),
     createdBy: "admin",
   });
+  if (!result.ok) return { ok: false, batchId: null, error: result.error };
+  revalidatePath("/admin/products/import");
+  return { ok: true, batchId: result.batchId, error: null };
+}
+
+// --- Bước 1b: nhập từ EdenGift (Ngày 61) ---
+// Chạy crawl toàn bộ danh mục hoa tươi rồi tạo lô kind="feed"
+// (quyền xác nhận sẵn theo quyết định của Henry 06/12/2026 — xem
+// src/lib/admin/edengift-import.ts). Crawl mất vài phút: trên
+// Vercel Hobby, Server Action có thể hết thời gian chờ giữa chừng
+// (không ghi gì vào DB khi đó); chạy đầy đủ bằng script quản trị
+// scripts/edengift-import.ts. Tạo lô cần mã TOTP như mọi lô khác
+// khi 2FA đang bật.
+export async function startEdenGiftImportAction(
+  _prevState: ImportStartState,
+  formData: FormData,
+): Promise<ImportStartState> {
+  await requireAdmin();
+  const ipHash = await importIpHash();
+  const limitError = await checkImportLimit(ipHash);
+  if (limitError) return { ok: false, batchId: null, error: limitError };
+  const totpError = await checkImportTotp(
+    ipHash,
+    formDataString(formData, "totpCode"),
+  );
+  if (totpError) return { ok: false, batchId: null, error: totpError };
+
+  const result = await runEdenGiftImport({ createdBy: "admin" });
   if (!result.ok) return { ok: false, batchId: null, error: result.error };
   revalidatePath("/admin/products/import");
   return { ok: true, batchId: result.batchId, error: null };

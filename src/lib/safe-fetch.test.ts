@@ -341,6 +341,57 @@ describe("thành công với máy chủ giả local (Ngày 20 C3)", () => {
     }
   });
 
+  it("kind html nhận text/html; JSON qua kind html → bad_content_type (Ngày 61)", async () => {
+    const { port, close } = await startHttp(feedHandler);
+    try {
+      const page = await safeFetch(`http://localhost:${port}/html`, {
+        kind: "html",
+        resolve: loopbackResolve,
+        allowLoopbackForTest: true,
+      });
+      assert.equal(page.status, 200);
+      assert.equal(page.body.toString("utf8"), "<html></html>");
+      await expectCode(
+        safeFetch(`http://localhost:${port}/feed.json`, {
+          kind: "html",
+          resolve: loopbackResolve,
+          allowLoopbackForTest: true,
+        }),
+        "bad_content_type",
+      );
+    } finally {
+      await close();
+    }
+  });
+
+  it("userAgent ghi đè được gửi đi; mặc định là FlowerShop-Import/1.0 (Ngày 61)", async () => {
+    const seen: string[] = [];
+    const { port, close } = await startHttp((req, res) => {
+      seen.push(String(req.headers["user-agent"] ?? ""));
+      res.writeHead(200, { "Content-Type": "text/html" });
+      res.end("<html></html>");
+    });
+    try {
+      await safeFetch(`http://localhost:${port}/`, {
+        kind: "html",
+        userAgent: "Mozilla/5.0 TestBrowser/1.0",
+        resolve: loopbackResolve,
+        allowLoopbackForTest: true,
+      });
+      await safeFetch(`http://localhost:${port}/`, {
+        kind: "html",
+        resolve: loopbackResolve,
+        allowLoopbackForTest: true,
+      });
+      assert.deepEqual(seen, [
+        "Mozilla/5.0 TestBrowser/1.0",
+        "FlowerShop-Import/1.0",
+      ]);
+    } finally {
+      await close();
+    }
+  });
+
   it("HTTP 404 → lỗi network (không trả body lỗi như thành công)", async () => {
     const { port, close } = await startHttp(feedHandler);
     try {

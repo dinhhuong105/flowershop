@@ -40,6 +40,7 @@ import {
   getImportPreviewForPage,
   runImportChunkAction,
   saveMappingAction,
+  startEdenGiftImportAction,
   startImportAction,
   undoImportBatchAction,
   type ImportActionState,
@@ -133,6 +134,12 @@ export default function ImportWizard({
     startImportAction,
     { ok: false, batchId: null, error: null },
   );
+  // Bước 1b: nhập từ EdenGift (Ngày 61) — action riêng, cùng trạng
+  // thái kết quả với tạo lô thường.
+  const [edenState, edenDispatch] = useActionState<ImportStartState, FormData>(
+    startEdenGiftImportAction,
+    { ok: false, batchId: null, error: null },
+  );
   const [kind, setKind] = useState<"file" | "feed">("file");
 
   // Chỉ xử lý kết quả tạo lô MỘT LẦN cho mỗi batchId. Trước đây effect
@@ -154,6 +161,21 @@ export default function ImportWizard({
       window.location.href = `/admin/products/import?batch=${startState.batchId}`;
     }
   }, [startState, batches]);
+
+  // Bước 1b: xử lý kết quả nhập EdenGift (cùng cách với tạo lô thường).
+  const handledEdenBatch = useRef<number | null>(null);
+  useEffect(() => {
+    if (!edenState.ok || edenState.batchId === null) return;
+    if (handledEdenBatch.current === edenState.batchId) return;
+    handledEdenBatch.current = edenState.batchId;
+    const found = batches.find((b) => b.id === edenState.batchId);
+    if (found) {
+      setBatch(found);
+      setStep(2);
+    } else {
+      window.location.href = `/admin/products/import?batch=${edenState.batchId}`;
+    }
+  }, [edenState, batches]);
 
   // Bước 2.
   const columns = useMemo(() => (batch ? sourceColumns(batch) : []), [batch]);
@@ -387,6 +409,7 @@ export default function ImportWizard({
       </ol>
 
       {step === 1 && (
+        <>
         <form action={startDispatch} className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-lg font-bold">Bước 1 — Nguồn dữ liệu</h2>
           {startState.error && (
@@ -433,6 +456,36 @@ export default function ImportWizard({
             Đọc dữ liệu →
           </button>
         </form>
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="text-lg font-bold">Nhập từ EdenGift</h2>
+          <p className="text-sm text-slate-600">
+            Crawl toàn bộ danh mục hoa tươi của EdenGift (edengift.com.vn) rồi tạo lô nhập
+            kind=&quot;feed&quot; — đi qua đúng các bước 2–6 như lô thường (ánh xạ → xem trước →
+            chạy → duyệt). Sản phẩm mới luôn chờ duyệt và ẩn khỏi shop cho tới khi duyệt.
+            Quyền sử dụng đã được Henry xác nhận ngày 06/12/2026 (ghi sẵn trong lô).
+          </p>
+          {edenState.error && (
+            <p role="alert" className="rounded-lg border border-danger/40 bg-danger/5 px-4 py-3 text-sm font-medium text-danger">
+              {edenState.error}
+            </p>
+          )}
+          <form action={edenDispatch} className="space-y-3">
+            {totpEnabled && (
+              <div>
+                <label htmlFor="imp-eden-totpCode" className="block text-sm font-semibold">Mã xác thực 2FA (đang bật)</label>
+                <input id="imp-eden-totpCode" name="totpCode" type="text" inputMode="numeric" autoComplete="one-time-code" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" required />
+              </div>
+            )}
+            <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700">
+              Nhập từ EdenGift →
+            </button>
+          </form>
+          <p className="text-sm text-slate-500">
+            Crawl mất vài phút; nếu trình duyệt báo hết thời gian chờ, dùng script quản trị
+            scripts/edengift-import.ts (chạy trên máy chủ, xem hướng dẫn trong file).
+          </p>
+        </div>
+        </>
       )}
 
       {step === 2 && batch && (
@@ -647,7 +700,23 @@ export default function ImportWizard({
         </div>
       )}
 
-      {step === 4 && batch && (
+      {step === 4 && batch && batch.rightsConfirmed ? (
+        <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="text-lg font-bold">Bước 4 — Xác nhận quyền sử dụng</h2>
+          <p className="text-sm text-slate-600">
+            Lô này đã xác nhận quyền sử dụng
+            {batch.rightsConfirmedBy ? ` — ${batch.rightsConfirmedBy}` : ""}
+            {batch.notes ? ` (${batch.notes})` : ""}. Không cần xác nhận lại.
+          </p>
+          <button
+            type="button"
+            onClick={() => setStep(5)}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700"
+          >
+            Tiếp tục chạy →
+          </button>
+        </div>
+      ) : step === 4 && batch ? (
         <form action={confirmDispatch} className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-lg font-bold">Bước 4 — Xác nhận quyền sử dụng</h2>
           {confirmState.error && (
@@ -668,7 +737,7 @@ export default function ImportWizard({
             Xác nhận → chạy nhập
           </button>
         </form>
-      )}
+      ) : null}
 
       {step === 5 && batch && (
         <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">

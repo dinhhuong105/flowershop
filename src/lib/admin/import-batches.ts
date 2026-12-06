@@ -25,6 +25,7 @@ import {
   type NormalizedRow,
   type ParseError,
 } from "@/lib/import/parse";
+import { edengiftRowMeta } from "@/lib/import/edengift";
 import { SafeFetchError, safeFetch, HTML_NOT_DATA_MESSAGE } from "@/lib/safe-fetch";
 import { checkRateLimitFailClosed } from "@/lib/rate-limit";
 import { isReservedSlug } from "@/lib/reserved-slugs";
@@ -742,21 +743,111 @@ export async function createImportBatch(input: {
     input.kind === "feed" ? "FEED_URL" : format === "json" ? "JSON" : "CSV";
   const fileSha256 = createHash("sha256").update(content, "utf8").digest("hex");
   const parsed = format === "csv" ? parseCsv(content) : parseJson(content);
-  if (parsed.rows.length === 0 && parsed.errors.length > 0) {
+  return createImportBatchFromRows({
+    sourceName,
+    kind: input.kind,
+    sourceKind,
+    fileName,
+    fileSha256,
+    sourceUrl,
+    createdBy: input.createdBy,
+    rows: parsed.rows,
+    parseErrors: parsed.errors,
+    lines: assignRowLines(parsed, format),
+    now,
+  });
+}
+
+/** Tạo lô nhập từ các dòng ĐÃ CHUẨN HÓA (Ngày 61, EdenGift) — cùng
+ *  giới hạn + bảng + audit với createImportBatch (tệp/feed), chỉ
+ *  khác nguồn dòng: crawl HTML thay vì đọc tệp. Dùng chung cho mọi
+ *  nguồn dòng đã chuẩn hóa sau này; KHÔNG phải đường import mới
+ *  (preview → ánh xạ → xác nhận quyền → runImportChunk → duyệt
+ *  vẫn đi qua đúng các hàm có sẵn). */
+export async function createImportBatchFromRows(input: {
+  sourceName: string;
+  kind: ImportBatchKind;
+  sourceKind: ImportSourceKind;
+  fileName: string | null;
+  fileSha256: string | null;
+  sourceUrl: string | null;
+  createdBy: string;
+  rows: NormalizedRow[];
+  parseErrors: ParseError[];
+  lines: number[];
+  now?: Date;
+  /** Lô EdenGift tạo sẵn ở trạng thái đã xác nhận quyền theo quyết
+   *  định của Henry 06/12/2026 (xem EDENGIFT_RIGHTS_*); lô thường
+   *  để mặc định false và admin xác nhận ở bước 4 wizard. */
+  rightsConfirmed?: boolean;
+  rightsConfirmedBy?: string | null;
+  rightsConfirmedAt?: Date | null;
+  notes?: string | null;
+  /** Ghi đè ánh xạ danh mục / danh mục mặc định (EdenGift: tất cả
+   *  về danh mục hoa-tuoi đã có). */
+  mappingOverrides?: {
+    categoryMapping?: Record<string, number | "skip">;
+    defaultCategoryId?: number | null;
+  };
+}): Promise<CreateImportBatchResult> {
+  const nameError = validateSourceName(input.sourceName);
+  if (nameError) return { ok: false, error: nameError };
+  const sourceName = input.sourceName.trim();
+  const now = input.now ?? new Date();
+
+  const running = await getRunningBatch();
+  if (running) {
     return {
       ok: false,
-      error: `Không đọc được dữ liệu: ${parsed.errors[0].reason}`,
+      error: `Đang có lô "${running.sourceName}" chạy — chờ lô đó xong hoặc hủy rồi mới tạo lô mới.`,
     };
   }
-  // B9: lô quá 2.000 hàng bị từ chối. Bộ đọc đã cắt ở 2.000 dòng
-  // (lỗi toàn cục → nhánh trên) nên nhánh này chỉ phòng thủ khi
-  // bộ đọc trả nhiều dòng hơn giới hạn.
-  if (parsed.rows.length > MAX_IMPORT_ROWS) {
+  // B9: bắt đầu lô tối đa 5 lần/giờ và 20 lần/ngày (toàn cục).
+  // Bộ đếm lỗi → ĐÓNG (fail-closed), không tạo lô.
+  let hourCount: number;
+  let dayCount: number;
+  try {
+    const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+    [hourCount, dayCount] = await Promise.all([
+      db.importBatch.count({ where: { createdAt: { gte: hourAgo } } }),
+      countBatchesToday(now),
+    ]);
+  } catch {
+    return {
+      ok: false,
+      error: "Không kiểm được giới hạn tạo lô — thử lại sau.",
+    };
+  }
+  if (hourCount >= IMPORT_MAX_BATCHES_PER_HOUR) {
+    return {
+      ok: false,
+      error: `Đã đủ ${IMPORT_MAX_BATCHES_PER_HOUR} lô trong 1 giờ — thử lại sau.`,
+    };
+  }
+  if (dayCount >= IMPORT_MAX_BATCHES_PER_DAY) {
+    return {
+      ok: false,
+      error: `Đã đủ ${IMPORT_MAX_BATCHES_PER_DAY} lô trong ngày — tạo tiếp vào ngày mai.`,
+    };
+  }
+
+  const rows = input.rows;
+  const parseErrors = input.parseErrors;
+  if (rows.length === 0 && parseErrors.length > 0) {
+    return {
+      ok: false,
+      error: `Không đọc được dữ liệu: ${parseErrors[0].reason}`,
+    };
+  }
+  if (rows.length === 0) {
+    return { ok: false, error: "Không có dòng nào để nhập." };
+  }
+  // B9: lô quá 2.000 hàng bị từ chối.
+  if (rows.length > MAX_IMPORT_ROWS) {
     return { ok: false, error: `Vượt quá ${MAX_IMPORT_ROWS} dòng mỗi lô.` };
   }
-  // A3c: tổng ảnh của lô ≤ 500 — vượt thì từ chối tạo lô (tách nhỏ
-  // tệp ra thay vì nhập dở rồi thiếu ảnh âm thầm).
-  const totalImages = parsed.rows.reduce((n, r) => n + r.imageUrls.length, 0);
+  // A3c: tổng ảnh của lô ≤ 500 — vượt thì từ chối tạo lô.
+  const totalImages = rows.reduce((n, r) => n + r.imageUrls.length, 0);
   if (totalImages > IMPORT_MAX_IMAGES_PER_BATCH) {
     return {
       ok: false,
@@ -770,8 +861,7 @@ export async function createImportBatch(input: {
   // chỉ giữ khi còn tồn tại trong tệp mới; trường nào nhớ là null
   // (tệp cũ không có cột đó) thì tự nhận diện lại — nếu không, tệp
   // mới có thêm cột salePrice/description sẽ bị bỏ qua âm thầm.
-  const sampleKeys =
-    parsed.rows.length > 0 ? Object.keys(parsed.rows[0].raw) : [];
+  const sampleKeys = rows.length > 0 ? Object.keys(rows[0].raw) : [];
   const saved = await getSavedMapping(sourceName);
   const mappingJson: ImportMappingJson = saved
     ? { ...saved, mapping: mergeSavedMapping(saved.mapping, sampleKeys) }
@@ -779,8 +869,17 @@ export async function createImportBatch(input: {
         ...emptyMappingJson(),
         mapping: mergeSavedMapping(null, sampleKeys),
       };
-  const lines = assignRowLines(parsed, format);
-  const rowPayloads = parsed.rows.map((row, i) =>
+  if (input.mappingOverrides?.categoryMapping !== undefined) {
+    mappingJson.categoryMapping = input.mappingOverrides.categoryMapping;
+  }
+  if (input.mappingOverrides?.defaultCategoryId !== undefined) {
+    mappingJson.defaultCategoryId = input.mappingOverrides.defaultCategoryId;
+  }
+  const lines =
+    input.lines.length === rows.length
+      ? input.lines
+      : rows.map((_r, i) => i + 1);
+  const rowPayloads = rows.map((row, i) =>
     trimRowPayload({ ...row, line: lines[i] }, mappingJson.mapping),
   );
 
@@ -797,16 +896,20 @@ export async function createImportBatch(input: {
       data: {
         sourceName,
         kind: input.kind,
-        sourceKind,
-        fileName,
-        fileSha256,
-        sourceUrl,
+        sourceKind: input.sourceKind,
+        fileName: input.fileName,
+        fileSha256: input.fileSha256,
+        sourceUrl: input.sourceUrl,
+        rightsConfirmed: input.rightsConfirmed ?? false,
+        rightsConfirmedAt: input.rightsConfirmedAt ?? null,
+        rightsConfirmedBy: input.rightsConfirmedBy ?? null,
+        notes: input.notes ?? null,
         createdBy: input.createdBy,
         status: "PREVIEW",
-        rowsTotal: parsed.rows.length,
+        rowsTotal: rows.length,
         mappingJson: mappingJson as unknown as object,
         payload: {
-          parseErrors: parsed.errors,
+          parseErrors,
           runStartedAt: null,
           runLeaseUntil: null,
         } as unknown as object,
@@ -818,7 +921,7 @@ export async function createImportBatch(input: {
         data: rowPayloads.map((payload, i) => ({
           batchId: batch.id,
           rowIndex: i,
-          externalId: parsed.rows[i].externalId,
+          externalId: rows[i].externalId,
           status: "PENDING" as const,
           payload: payload as unknown as object,
         })),
@@ -828,7 +931,7 @@ export async function createImportBatch(input: {
       {
         key: `import:${batch.id}`,
         oldValue: null,
-        newValue: `Đã tạo lô "${sourceName}" (${parsed.rows.length} dòng)`,
+        newValue: `Đã tạo lô "${sourceName}" (${rows.length} dòng)`,
       },
     ]);
     return batch;
@@ -1169,11 +1272,14 @@ function classifyRow(
   }
   if (sku !== null) ctx.seenSkus.add(sku);
 
-  // Slug từ tên, duy nhất bằng hậu tố. Trùng slug HỆ THỐNG trong
+  // Slug từ tên, duy nhất bằng hậu tố. Dòng EdenGift (Ngày 61) lấy
+  // slug GỐC từ href /products/<slug> (meta trong raw — tên và slug
+  // khác nhau, không tự sinh từ tên). Trùng slug HỆ THỐNG trong
   // cùng danh mục → BỎ QUA (không bao giờ ghi đè SP hệ thống);
   // trùng slug đặt trước/danh mục/trang tĩnh/SP đã nhập → thêm hậu
   // tố -2, -3… (B5).
-  let base = slugifyName(row.name);
+  const edengiftMeta = edengiftRowMeta(row);
+  let base = edengiftMeta.slug ?? slugifyName(row.name);
   if (base === "") {
     base = slugifyName(row.externalId);
     if (base === "") return { action: "error", reason: "không tạo được đường dẫn từ tên" };
@@ -1308,6 +1414,12 @@ export async function confirmImportRights(
   if (!batch) return { ok: false, error: "Không tìm thấy lô nhập." };
   if (batch.status !== "PREVIEW") {
     return { ok: false, error: "Lô này đã qua bước xác nhận." };
+  }
+  // Ngày 61: lô EdenGift đã xác nhận quyền sẵn theo quyết định của
+  // Henry 06/12/2026 (rightsConfirmedBy="Henry, 06/12/2026") — không
+  // cho xác nhận lại để khỏi ghi đè vết audit bằng tên admin.
+  if (batch.rightsConfirmed) {
+    return { ok: false, error: "Lô này đã xác nhận quyền sử dụng rồi." };
   }
   if (!rightsConfirmed) {
     return { ok: false, error: "Bắt buộc tick xác nhận quyền sử dụng dữ liệu." };
@@ -1591,6 +1703,11 @@ export async function runImportChunk(
     const imageWarnings = imageErrors.map((e) => e.reason);
     try {
       const productId = await db.$transaction(async (tx) => {
+        // Ngày 61: dòng EdenGift mang tags/isFastDelivery/sourceUrl
+        // (URL chi tiết từng SP) trong raw — chỉ áp cho dòng EdenGift
+        // (meta.isEdenGift); dòng thường giữ đúng như trước (tags []
+        // lúc tạo, không đụng tags/isFastDelivery lúc cập nhật).
+        const rowMeta = edengiftRowMeta(row);
         const data = {
           name: row.name,
           description: row.description,
@@ -1602,10 +1719,16 @@ export async function runImportChunk(
           sku: d.sku,
           source: "import",
           sourceName: batch.sourceName,
-          sourceUrl: batch.sourceUrl,
+          sourceUrl:
+            rowMeta.isEdenGift && rowMeta.sourceUrl !== null
+              ? rowMeta.sourceUrl
+              : batch.sourceUrl,
           sourceExternalId: row.externalId,
           importedAt: now,
           importBatchId: batchId,
+          ...(rowMeta.isEdenGift
+            ? { tags: rowMeta.tags, isFastDelivery: rowMeta.isFastDelivery }
+            : {}),
         };
         let id: number;
         if (d.action === "create") {
@@ -1614,7 +1737,7 @@ export async function runImportChunk(
           // needsReview/isActive hiện có — SP đã duyệt không bị ẩn
           // lại chỉ vì feed nhập lại.
           const createdRow = await tx.product.create({
-            data: { ...data, slug: d.slug, isActive: false, needsReview: true, sortOrder: 0, tags: [], seoTitle: "", seoDescription: "" },
+            data: { ...data, slug: d.slug, isActive: false, needsReview: true, sortOrder: 0, tags: rowMeta.isEdenGift ? rowMeta.tags : [], seoTitle: "", seoDescription: "" },
             select: { id: true, sku: true },
           });
           id = createdRow.id;
