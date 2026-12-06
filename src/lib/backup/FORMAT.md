@@ -36,7 +36,7 @@ thực" và trả `headerAuthenticated: false` (v2 trả `true`).
 {
   "formatVersion": "2",
   "createdAt": "2026-11-30T11:00:00.000Z",
-  "migration": "20261206002527_add_vouchers",
+  "migration": "20261206082924_voucher_redemption_refund",
   "models": ["SiteSetting", "ShippingZone", "..."],
   "rowCounts": { "Product": 21, "Order": 3 },
   "contentSha256": "<hex sha256 của JSONL gốc>",

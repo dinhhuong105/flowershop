@@ -513,13 +513,51 @@ export async function transitionOrder(
       data: { status: to },
     });
     if (changed.count === 0) return { ok: false, error: CONCURRENT_ERROR };
+    // Ngày 60 P4 — hủy đơn CÓ trả lại lượt mã (Henry quyết 06/12/2026
+    // theo khuyến nghị của Claude): trả lượt trong cùng transaction
+    // hủy đơn; idempotent nhờ 2 lớp — hủy lần 2 đã bị chặn bởi
+    // updateMany trạng thái ở trên, và claim có điều kiện
+    // refundedAt IS NULL ở dưới (cùng mẫu chống tranh lượt lúc đặt
+    // đơn, src/lib/order.ts). Đánh dấu redemption, không xóa hàng,
+    // không đụng tiền đơn (total/subtotal/shippingFee giữ nguyên).
+    let refundNote: string | null = null;
+    if (to === "CANCELLED") {
+      const redemption = await tx.voucherRedemption.findUnique({
+        where: { orderId: order.id },
+        select: { id: true, voucherId: true, code: true, refundedAt: true },
+      });
+      if (redemption && redemption.refundedAt === null) {
+        const claimed = await tx.voucherRedemption.updateMany({
+          where: { orderId: order.id, refundedAt: null },
+          data: { refundedAt: new Date() },
+        });
+        if (claimed.count === 1) {
+          const decremented = await tx.voucher.updateMany({
+            where: { id: redemption.voucherId, usedCount: { gt: 0 } },
+            data: { usedCount: { decrement: 1 } },
+          });
+          if (decremented.count === 0) {
+            // Dữ liệu lệch: usedCount đã 0 nhưng redemption chưa
+            // đánh dấu — không fail lần hủy, ghi log để admin đối
+            // soát tay; vẫn commit hủy đơn.
+            console.error(
+              `[cancel-refund] usedCount đã 0 nhưng redemption chưa đánh dấu — đơn ${code}, voucher ${redemption.voucherId}.`,
+            );
+          }
+          refundNote = `Đã trả 1 lượt mã ${redemption.code}.`;
+        }
+      }
+    }
     await tx.orderEvent.create({
       data: {
         orderId: order.id,
         type: "STATUS_CHANGE",
         fromStatus: expectedStatus,
         toStatus: to,
-        note: to === "CANCELLED" ? opts.reason!.trim() : null,
+        note:
+          to === "CANCELLED"
+            ? `${opts.reason!.trim()}${refundNote ? ` ${refundNote}` : ""}`
+            : null,
       },
     });
     // COD thu tiền khi giao xong → đánh dấu PAID cùng giao dịch.

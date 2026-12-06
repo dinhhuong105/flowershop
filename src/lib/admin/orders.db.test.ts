@@ -607,3 +607,181 @@ describe("xử lý một đơn không làm 'nhảy thứ tự' các đơn còn l
     assert.equal(cancelEvent?.note, reason);
   });
 });
+
+// Ngày 60 P4 — hủy đơn CÓ trả lại lượt mã (khuyến nghị của Claude,
+// Henry quyết 06/12/2026 "theo khuyến nghị của Claude đi").
+// Hành vi kỳ vọng (đặc tả ~/workspace/day60-shots/p4-dac-ta-huy-don-csv.md, §A1):
+// trả lượt trong cùng transaction hủy đơn, idempotent (hủy hai lần
+// chỉ trả một lần), đánh dấu redemption.refundedAt, không xóa
+// redemption, không đụng tiền đơn.
+describe("Ngày 60 P4 — hủy đơn trả lại lượt mã", () => {
+  const CODE_R1 = "DBTST60001"; // mã 1 lượt (maxUses 1, usedCount 1)
+  const CODE_R2 = "DBTST60002"; // mã 1 lượt, hủy lần 2
+  const CODE_R3 = "DBTST60003"; // không dùng mã
+  const CODE_R4 = "DBTST60004"; // mã nhiều lượt (maxUses 5, usedCount 2)
+  const CODE_R5 = "DBTST60005"; // hai lần hủy song song
+  const CODE_R6 = "DBTST60006"; // mã đã hết hạn/tắt sau lúc đặt
+  const CODE_R7 = "DBTST60007"; // dữ liệu lệch: usedCount 0, redemption chưa đánh dấu
+  const CODES = [CODE_R1, CODE_R2, CODE_R3, CODE_R4, CODE_R5, CODE_R6, CODE_R7];
+  const VOUCHER_CODES = ["DB60R1", "DB60R2", "DB60R3", "DB60R4", "DB60R5", "DB60R6", "DB60R7"];
+  const REASON = "Khách đổi ý — trả lại lượt mã";
+
+  async function createVoucherOrder(
+    code: string,
+    voucherCode: string,
+    opts: { maxUses?: number | null; usedCount?: number; expiresAt?: Date | null; isActive?: boolean } = {},
+  ) {
+    const voucher = await db.voucher.create({
+      data: {
+        code: voucherCode,
+        type: "PERCENT",
+        value: 10,
+        minOrder: 0,
+        maxUses: opts.maxUses ?? 1,
+        usedCount: opts.usedCount ?? 1,
+        expiresAt: opts.expiresAt ?? null,
+        isActive: opts.isActive ?? true,
+      },
+    });
+    const order = await createTestOrder(code, "NEW");
+    await db.voucherRedemption.create({
+      data: {
+        voucherId: voucher.id,
+        orderId: order.id,
+        code: voucherCode,
+        discountAmount: 20000,
+      },
+    });
+    return { voucher, order };
+  }
+
+  async function voucherState(code: string) {
+    const v = await db.voucher.findUniqueOrThrow({ where: { code } });
+    const redemption = await db.voucherRedemption.findFirst({
+      where: { voucherId: v.id },
+    });
+    return { usedCount: v.usedCount, redemption };
+  }
+
+  before(async () => {
+    await db.order.deleteMany({ where: { code: { in: CODES } } });
+    await db.voucher.deleteMany({ where: { code: { in: VOUCHER_CODES } } });
+  });
+
+  after(async () => {
+    await db.order.deleteMany({ where: { code: { in: CODES } } });
+    await db.voucher.deleteMany({ where: { code: { in: VOUCHER_CODES } } });
+  });
+
+  it("hủy 1 lần trả đúng 1 lượt: usedCount về 0, redemption đánh dấu refundedAt, KHÔNG bị xóa", async () => {
+    await createVoucherOrder(CODE_R1, "DB60R1", { maxUses: 1, usedCount: 1 });
+    const result = await transitionOrder(CODE_R1, "CANCELLED", "NEW", { reason: REASON });
+    assert.equal(result.ok, true);
+    const { usedCount, redemption } = await voucherState("DB60R1");
+    assert.equal(usedCount, 0, "usedCount phải giảm đúng 1");
+    assert.ok(redemption, "redemption phải còn nguyên, không bị xóa");
+    assert.ok(
+      redemption!.refundedAt instanceof Date,
+      "redemption phải được đánh dấu refundedAt",
+    );
+    // Nhật ký đơn ghi nhận đã trả lượt.
+    const detail = await getAdminOrder(CODE_R1);
+    const cancelEvent = detail?.events.find(
+      (e) => e.type === "STATUS_CHANGE" && e.toStatus === "CANCELLED",
+    );
+    assert.ok(cancelEvent?.note?.includes("Đã trả 1 lượt mã DB60R1"));
+  });
+
+  it("hủy lần 2 không trả thêm: lỗi như cũ, usedCount không đổi, refundedAt giữ nguyên", async () => {
+    await createVoucherOrder(CODE_R2, "DB60R2", { maxUses: 1, usedCount: 1 });
+    assert.equal(
+      (await transitionOrder(CODE_R2, "CANCELLED", "NEW", { reason: REASON })).ok,
+      true,
+    );
+    const before = await voucherState("DB60R2");
+    assert.equal(before.usedCount, 0);
+    const refundedAtBefore = before.redemption!.refundedAt!.getTime();
+    const second = await transitionOrder(CODE_R2, "CANCELLED", "CANCELLED", {
+      reason: REASON,
+    });
+    assert.equal(second.ok, false, "hủy lần 2 phải lỗi");
+    const after = await voucherState("DB60R2");
+    assert.equal(after.usedCount, 0, "không được trả thêm lượt");
+    assert.equal(
+      after.redemption!.refundedAt!.getTime(),
+      refundedAtBefore,
+      "refundedAt giữ nguyên",
+    );
+  });
+
+  it("đơn không dùng mã hủy bình thường, không ảnh hưởng voucher nào", async () => {
+    await db.voucher.create({
+      data: {
+        code: "DB60R3",
+        type: "PERCENT",
+        value: 10,
+        minOrder: 0,
+        maxUses: null,
+        usedCount: 2,
+        isActive: true,
+      },
+    });
+    await createTestOrder(CODE_R3, "NEW");
+    assert.equal(
+      (await transitionOrder(CODE_R3, "CANCELLED", "NEW", { reason: REASON })).ok,
+      true,
+    );
+    const { usedCount, redemption } = await voucherState("DB60R3");
+    assert.equal(usedCount, 2, "voucher không liên quan phải giữ nguyên");
+    assert.equal(redemption, null);
+  });
+
+  it("mã nhiều lượt chỉ trừ 1 (usedCount 2 → 1, không về 0)", async () => {
+    await createVoucherOrder(CODE_R4, "DB60R4", { maxUses: 5, usedCount: 2 });
+    assert.equal(
+      (await transitionOrder(CODE_R4, "CANCELLED", "NEW", { reason: REASON })).ok,
+      true,
+    );
+    const { usedCount } = await voucherState("DB60R4");
+    assert.equal(usedCount, 1);
+  });
+
+  it("hai lần hủy song song: đúng 1 lần thành công, usedCount chỉ trừ 1", async () => {
+    await createVoucherOrder(CODE_R5, "DB60R5", { maxUses: 1, usedCount: 1 });
+    const [first, second] = await Promise.all([
+      transitionOrder(CODE_R5, "CANCELLED", "NEW", { reason: REASON }),
+      transitionOrder(CODE_R5, "CANCELLED", "NEW", { reason: REASON }),
+    ]);
+    const oks = [first.ok, second.ok].filter(Boolean).length;
+    assert.equal(oks, 1, "chỉ đúng 1 lần hủy thành công");
+    const { usedCount } = await voucherState("DB60R5");
+    assert.equal(usedCount, 0, "chỉ trừ đúng 1 lượt dù bấm đúp");
+  });
+
+  it("mã đã hết hạn/tắt sau lúc đặt vẫn trả lượt bình thường", async () => {
+    await createVoucherOrder(CODE_R6, "DB60R6", {
+      maxUses: 1,
+      usedCount: 1,
+      expiresAt: new Date(Date.now() - 1000),
+      isActive: false,
+    });
+    assert.equal(
+      (await transitionOrder(CODE_R6, "CANCELLED", "NEW", { reason: REASON })).ok,
+      true,
+    );
+    const { usedCount, redemption } = await voucherState("DB60R6");
+    assert.equal(usedCount, 0);
+    assert.ok(redemption!.refundedAt instanceof Date);
+  });
+
+  it("dữ liệu lệch (usedCount đã 0, redemption chưa đánh dấu): hủy vẫn ok, không âm", async () => {
+    await createVoucherOrder(CODE_R7, "DB60R7", { maxUses: 1, usedCount: 0 });
+    assert.equal(
+      (await transitionOrder(CODE_R7, "CANCELLED", "NEW", { reason: REASON })).ok,
+      true,
+    );
+    const { usedCount, redemption } = await voucherState("DB60R7");
+    assert.equal(usedCount, 0, "usedCount không được âm");
+    assert.ok(redemption!.refundedAt instanceof Date, "vẫn đánh dấu đã trả");
+  });
+});

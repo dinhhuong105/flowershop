@@ -337,6 +337,10 @@ model VoucherRedemption {
   order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   code           String // bản chụp mã tại thời điểm đặt
   discountAmount Int // số tiền đã giảm (VND)
+  // Ngày 60 P4: lúc trả lại lượt do hủy đơn (null = chưa trả).
+  // Đánh dấu thay vì xóa hàng — hủy hai lần chỉ trả một lần nhờ
+  // claim có điều kiện refundedAt IS NULL trong transitionOrder.
+  refundedAt     DateTime?
   createdAt      DateTime @default(now())
 
   @@map("voucher_redemptions")

@@ -36,7 +36,7 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 import { db } from "./db";
 import { createOrder, VoucherError, type CreateOrderInput } from "./order";
 import { VOUCHER_GENERIC_ERROR } from "./voucher";
-import { getAdminOrder } from "./admin/orders";
+import { getAdminOrder, transitionOrder } from "./admin/orders";
 import { exportOrders } from "./admin/export";
 
 const createdOrderCodes: string[] = [];
@@ -186,6 +186,8 @@ before(async () => {
       { code: "T57EXP", type: "PERCENT", value: 10, minOrder: 0, maxUses: null, usedCount: 0, expiresAt: new Date(Date.now() - 1000), isActive: true },
       { code: "T57OFF", type: "PERCENT", value: 10, minOrder: 0, maxUses: null, usedCount: 0, isActive: false },
       { code: "T58ONCE", type: "PERCENT", value: 20, minOrder: 0, maxUses: 1, usedCount: 0, isActive: true },
+      // Ngày 60 P4: mã 1 lượt riêng cho vòng đời đặt → hủy → đặt lại.
+      { code: "T58REFUND", type: "PERCENT", value: 20, minOrder: 0, maxUses: 1, usedCount: 0, isActive: true },
     ],
   });
 });
@@ -313,6 +315,37 @@ describe("voucher khi tạo đơn (Ngày 57 B)", () => {
       select: { id: true },
     });
     assert.equal(redemption.orderId, winner?.id);
+  });
+
+  // Ngày 60 P4 — vòng đời đặt → hủy → đặt lại: hủy đơn trả lượt
+  // (redemption đánh dấu refundedAt, usedCount về 0) thì mã 1 lượt
+  // dùng lại được cho đơn mới.
+  it("vòng đời đặt → hủy → đặt lại: hủy trả lượt, mã 1 lượt dùng lại được", async () => {
+    assert.ok(tempProductId);
+    const cartId1 = await makeCart(tempProductId, 1);
+    const first = await createOrder(baseInput(cartId1, { voucherCode: "T58REFUND" }));
+    createdOrderCodes.push(first.code);
+    assert.equal(first.discountAmount, 40000);
+    let voucher = await db.voucher.findUnique({ where: { code: "T58REFUND" } });
+    assert.equal(voucher?.usedCount, 1);
+    const cancelled = await transitionOrder(first.code, "CANCELLED", "NEW", {
+      reason: "Khách đổi ý — trả lượt mã",
+    });
+    assert.equal(cancelled.ok, true);
+    voucher = await db.voucher.findUnique({ where: { code: "T58REFUND" } });
+    assert.equal(voucher?.usedCount, 0, "hủy phải trả lại lượt");
+    const redemption = await db.voucherRedemption.findFirst({
+      where: { voucherId: voucher!.id },
+    });
+    assert.ok(redemption, "redemption phải còn nguyên sau hủy");
+    assert.ok(redemption!.refundedAt instanceof Date, "redemption phải đánh dấu refundedAt");
+    // Đặt lại cùng mã phải thành công (lượt đã về).
+    const cartId2 = await makeCart(tempProductId, 1);
+    const second = await createOrder(baseInput(cartId2, { voucherCode: "T58REFUND" }));
+    createdOrderCodes.push(second.code);
+    assert.equal(second.discountAmount, 40000);
+    voucher = await db.voucher.findUnique({ where: { code: "T58REFUND" } });
+    assert.equal(voucher?.usedCount, 1);
   });
 
   it("exportOrders: total đã trừ giảm, discountAmount khớp, tiền hàng + ship − giảm = total", async () => {

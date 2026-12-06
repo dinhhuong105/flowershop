@@ -61,6 +61,7 @@ import {
 } from "./index";
 import { restoreBackup, topoSortCategories, countExportedTables } from "./restore";
 import { createOrder } from "../order";
+import { transitionOrder } from "../admin/orders";
 
 const TEST_DB_NAME = "hoa_shop_backup_restore_test";
 
@@ -359,7 +360,7 @@ describe("khôi phục --confirm trên DB phụ trống", () => {
       { id: 9001, categoryId: catId, name: "A", slug: "trung-slug", price: 1000 },
       { id: 9002, categoryId: catId, name: "B", slug: "trung-slug", price: 2000 },
     ];
-    const bad = encryptBackupPayload(dupTables, "20261206002527_add_vouchers");
+    const bad = encryptBackupPayload(dupTables, "20261206082924_voucher_redemption_refund");
     await assert.rejects(restoreBackup(client, bad.buffer, { dryRun: false }));
     // Rollback: mọi bảng vẫn trống (kể cả bảng đã chèn trước Product).
     const counters = client as unknown as Record<string, { count: () => Promise<number> }>;
@@ -432,6 +433,13 @@ describe("Ngày 58 P2.2 — sao lưu/khôi phục có Voucher + VoucherRedemptio
       orderCode = created.code;
       assert.equal(created.discountAmount, 20000);
 
+      // Ngày 60 P4: hủy đơn trả lượt — refundedAt + usedCount 0 phải
+      // đi-về qua sao lưu/khôi phục nguyên vẹn.
+      const cancelled = await transitionOrder(orderCode, "CANCELLED", "NEW", {
+        reason: "Hủy test BK58 — trả lượt mã",
+      });
+      assert.equal(cancelled.ok, true);
+
       // Bản sao lưu MỚI (sau khi gieo dữ liệu) rồi khôi phục vào
       // DB phụ trống dựng bằng migrate deploy hiện tại.
       const fresh = await createBackup(db);
@@ -448,7 +456,7 @@ describe("Ngày 58 P2.2 — sao lưu/khôi phục có Voucher + VoucherRedemptio
       assert.equal(restoredVoucher.id, voucher.id);
       assert.equal(restoredVoucher.type, "PERCENT");
       assert.equal(restoredVoucher.value, 10);
-      assert.equal(restoredVoucher.usedCount, 1);
+      assert.equal(restoredVoucher.usedCount, 0, "đơn đã hủy → lượt đã trả về");
       const restoredOrder = await client.order.findUniqueOrThrow({ where: { code: orderCode } });
       assert.equal(restoredOrder.total, 200000 + zone.fee - 20000);
       const restoredRedemption = await client.voucherRedemption.findFirstOrThrow({
@@ -457,6 +465,10 @@ describe("Ngày 58 P2.2 — sao lưu/khôi phục có Voucher + VoucherRedemptio
       assert.equal(restoredRedemption.orderId, restoredOrder.id);
       assert.equal(restoredRedemption.code, "BK58V10");
       assert.equal(restoredRedemption.discountAmount, 20000);
+      assert.ok(
+        restoredRedemption.refundedAt instanceof Date,
+        "refundedAt phải khôi phục nguyên vẹn",
+      );
 
       // Sequence Voucher nối tiếp: mã mới lấy id = max + 1.
       const maxVoucher = await client.voucher.findFirstOrThrow({ orderBy: { id: "desc" } });
@@ -662,7 +674,7 @@ describe("Ngày 28 A5 — khôi phục chèn theo lô 500 hàng", () => {
         price: 100000,
       })),
     };
-    const big = encryptBackupPayload(tables, "20261206002527_add_vouchers");
+    const big = encryptBackupPayload(tables, "20261206082924_voucher_redemption_refund");
     await dropTestDbIfExists();
     const client = await createEmptyTestDb();
     await client.page.deleteMany(); // hàng do migration chèn sẵn
