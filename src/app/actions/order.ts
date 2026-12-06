@@ -34,7 +34,13 @@ import {
 } from "@/lib/order";
 import { isBankConfiguredFromSettings } from "@/lib/bank";
 import { getSettings } from "@/lib/settings-cache";
-import { normalizeVoucherCode, validateVoucher } from "@/lib/voucher";
+import {
+  normalizeVoucherCode,
+  validateVoucherForCustomer,
+  VOUCHER_PREVIEW_RATE_LIMIT,
+  VOUCHER_PREVIEW_RATE_WINDOW_MS,
+  voucherPreviewRateLimitKey,
+} from "@/lib/voucher";
 import { sendOrderNotification } from "@/lib/telegram";
 import { sendPendingOrderEmails } from "@/lib/email";
 
@@ -59,6 +65,24 @@ function fail(
   return { ok: false, fieldErrors, formError, values, duplicateCode: null };
 }
 
+// Ngày 58 P1.2: giới hạn xem trước mã giảm giá theo IP — 10
+// lần/phút, fail-closed (bộ đếm DB lỗi thì ĐÓNG, "Hệ thống đang
+// bận"), dùng module rate-limit chung. Trả thông báo lỗi khi bị
+// chặn, null khi được phép. Dùng chung cho cả xem trước mã và gửi
+// đơn có mã để một IP không dò mã qua cả hai đường.
+async function checkVoucherPreviewLimit(): Promise<string | null> {
+  const ip = clientIpFromHeaders(await headers());
+  const limited = await checkRateLimitFailClosed({
+    key: voucherPreviewRateLimitKey(hashIp(ip)),
+    limit: VOUCHER_PREVIEW_RATE_LIMIT,
+    windowMs: VOUCHER_PREVIEW_RATE_WINDOW_MS,
+  });
+  if (limited.allowed) return null;
+  return limited.counterUnavailable
+    ? "Hệ thống đang bận, vui lòng thử lại sau."
+    : "Bạn đã thử mã giảm giá quá nhiều lần, vui lòng thử lại sau.";
+}
+
 // Xem trước mã giảm giá ở checkout (Ngày 57 B): kiểm mã với tiền
 // hàng hiện tại của giỏ, trả số tiền sẽ giảm. Chỉ để HIỂN THỊ —
 // placeOrder/createOrder kiểm lại trong giao dịch rồi mới trừ tiền,
@@ -73,12 +97,16 @@ export async function previewVoucherAction(code: string): Promise<{
   if (clean === "") {
     return { ok: false, discount: 0, error: "Nhập mã giảm giá.", code: "" };
   }
+  const limitedError = await checkVoucherPreviewLimit();
+  if (limitedError) {
+    return { ok: false, discount: 0, error: limitedError, code: clean };
+  }
   const cart = await getCart();
   if (cart.subtotal <= 0) {
     return { ok: false, discount: 0, error: "Giỏ hàng trống.", code: clean };
   }
   const voucher = await db.voucher.findUnique({ where: { code: clean } });
-  const checked = validateVoucher(voucher, cart.subtotal);
+  const checked = validateVoucherForCustomer(voucher, cart.subtotal);
   if (!checked.ok) {
     return { ok: false, discount: 0, error: checked.error, code: clean };
   }
@@ -169,6 +197,14 @@ export async function placeOrder(
   }
 
   let order;
+  // Ngày 58 P1.2: gửi đơn kèm mã cũng chịu giới hạn xem trước mã
+  // (10 lần/phút/IP) — không dò mã bằng cách gửi đơn liên tục.
+  if (values.voucherCode !== "") {
+    const limitedError = await checkVoucherPreviewLimit();
+    if (limitedError) {
+      return fail(values, { voucherCode: limitedError });
+    }
+  }
   try {
     order = await createOrder({
       cartId,

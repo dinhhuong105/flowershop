@@ -139,3 +139,37 @@ describe("fail-closed / fail-open khi bộ đếm lỗi (Ngày 19 A4)", () => {
     await resetRateLimit(key);
   });
 });
+
+// Ngày 58 P1.2 — khóa + ngưỡng xem trước mã giảm giá mà
+// previewVoucherAction / placeOrder dùng (fail-closed): 10 lần/phút
+// theo IP đã băm. Lần thứ 11 trong cùng phút bị chặn; lần bị chặn
+// không ghi thêm sự kiện.
+describe("giới hạn xem trước mã giảm giá (Ngày 58 P1.2)", () => {
+  it("10 lần đầu allowed, lần 11 bị chặn (fail-closed)", async () => {
+    const { hashIp } = await import("./admin/rate-limit");
+    const {
+      VOUCHER_PREVIEW_RATE_LIMIT,
+      VOUCHER_PREVIEW_RATE_WINDOW_MS,
+      voucherPreviewRateLimitKey,
+    } = await import("./voucher");
+    const key = voucherPreviewRateLimitKey(hashIp(`127.0.0.1-${Date.now()}`));
+    for (let i = 0; i < VOUCHER_PREVIEW_RATE_LIMIT; i++) {
+      const r = await checkRateLimitFailClosed({
+        key,
+        limit: VOUCHER_PREVIEW_RATE_LIMIT,
+        windowMs: VOUCHER_PREVIEW_RATE_WINDOW_MS,
+      });
+      assert.equal(r.allowed, true, `lần ${i + 1} phải được phép`);
+      assert.equal(r.counterUnavailable, false);
+    }
+    const blocked = await checkRateLimitFailClosed({
+      key,
+      limit: VOUCHER_PREVIEW_RATE_LIMIT,
+      windowMs: VOUCHER_PREVIEW_RATE_WINDOW_MS,
+    });
+    assert.equal(blocked.allowed, false);
+    assert.equal(blocked.counterUnavailable, false);
+    assert.ok(blocked.retryAfterSeconds > 0 && blocked.retryAfterSeconds <= 60);
+    await resetRateLimit(key);
+  });
+});

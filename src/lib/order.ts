@@ -12,7 +12,7 @@ import { getDisplayPrice } from "@/lib/pricing";
 import { enqueueOrderEmails } from "@/lib/email";
 import {
   normalizeVoucherCode,
-  validateVoucher,
+  validateVoucherForCustomer,
 } from "@/lib/voucher";
 
 // Mã giảm giá không dùng được khi tạo đơn (Ngày 57 B): mã sai,
@@ -176,7 +176,7 @@ export async function createOrder(input: CreateOrderInput): Promise<CreatedOrder
     if (rawVoucherCode !== "") {
       const code = normalizeVoucherCode(rawVoucherCode);
       const voucher = await tx.voucher.findUnique({ where: { code } });
-      const checked = validateVoucher(voucher, subtotal);
+      const checked = validateVoucherForCustomer(voucher, subtotal);
       if (!checked.ok) throw new VoucherError(checked.error);
       discountAmount = checked.discount;
       voucherId = voucher!.id;

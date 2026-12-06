@@ -64,3 +64,40 @@ export function validateVoucher(
   }
   return { ok: true, discount };
 }
+
+// Ngày 58 P1.2 — lỗi trả cho KHÁCH gộp thành MỘT câu chung cho mã
+// không tồn tại / đã tắt / hết hạn: kẻ dò mã không học được mã nào
+// có thật (câu phân biệt cũ lộ mã tồn tại). Chưa đủ đơn tối thiểu,
+// hết lượt, không áp dụng được giữ câu riêng — không nằm trong ba
+// trường hợp phải gộp.
+export const VOUCHER_GENERIC_ERROR = "Mã giảm giá không hợp lệ hoặc đã hết hạn.";
+
+export function validateVoucherForCustomer(
+  voucher: VoucherInput | null,
+  subtotal: number,
+  now: Date = new Date(),
+):
+  | { ok: true; discount: number }
+  | { ok: false; error: string } {
+  const checked = validateVoucher(voucher, subtotal, now);
+  if (checked.ok) return checked;
+  if (
+    voucher === null ||
+    !voucher.isActive ||
+    (voucher.expiresAt !== null && voucher.expiresAt.getTime() <= now.getTime())
+  ) {
+    return { ok: false, error: VOUCHER_GENERIC_ERROR };
+  }
+  return checked;
+}
+
+// Ngày 58 P1.2 — giới hạn xem trước mã giảm giá: 10 lần/phút theo
+// IP (đã băm), fail-closed, dùng module rate-limit chung. Cả
+// previewVoucherAction và placeOrder (khi có mã) dùng chung khóa
+// này để một IP không dò mã qua cả hai đường.
+export const VOUCHER_PREVIEW_RATE_LIMIT = 10;
+export const VOUCHER_PREVIEW_RATE_WINDOW_MS = 60 * 1000;
+
+export function voucherPreviewRateLimitKey(ipHash: string): string {
+  return `voucher-preview:ip:${ipHash}`;
+}
