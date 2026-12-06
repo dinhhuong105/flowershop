@@ -4,6 +4,8 @@
 //   cleanup   — xóa mọi dữ liệu mang tiền tố E2E + dọn rate_limit_events
 //   seed-backup-hold / clear-backup-hold — gieo/dọn trạng thái giữ
 //     sao lưu để thử route xác nhận số liệu giảm (Ngày 31 B).
+//   seed-voucher — gieo mã giảm giá E2E10 (giảm 10%, không giới
+//     hạn) cho suite Ngày 58; cleanup() dọn mã E2E.
 // Chỉ chạy khi DATABASE_URL trỏ localhost (như clean-test-data.ts).
 // Tiền tố nhận diện: SKU "E2E-%", slug "e2e-%", tên "E2E %",
 // đơn có senderName bắt đầu "E2E", lô nhập sourceName "E2E-%".
@@ -83,6 +85,9 @@ async function cleanup() {
   const backupConfirmed = await db.siteSetting.deleteMany({
     where: { key: BACKUP_COUNTS_CONFIRMED_AT_KEY },
   });
+  // Mã giảm giá E2E (đơn E2E đã xóa ở trên nên redemption đã
+  // cascade theo; xóa mã sau đơn để không vướng FK Restrict).
+  const vouchers = await db.voucher.deleteMany({ where: { code: { startsWith: "E2E" } } });
   // Ảnh mồ côi mang tên băm thì không nhận diện được bằng tiền tố —
   // chỉ dọn khi suite tự ghi lại URL ảnh đã tải (không làm ở đây).
   console.log(
@@ -99,6 +104,7 @@ async function cleanup() {
       pendingSessions: pending.count,
       backupHold: backupHold.count,
       backupCountsConfirmedAt: backupConfirmed.count,
+      vouchers: vouchers.count,
     }),
   );
 }
@@ -107,6 +113,35 @@ async function cleanup() {
 async function deleteOrder(code: string) {
   const o = await db.order.deleteMany({ where: { code } });
   console.log(JSON.stringify({ deleted: o.count }));
+}
+
+// Gieo mã giảm giá cho suite Ngày 58 (e2e): E2E10 giảm 10% tiền
+// hàng, không giới hạn lượt, không hết hạn. Upsert để chạy lại
+// sau lần dở dang vẫn được; cleanup() dọn mã E2E.
+async function seedVoucher() {
+  const v = await db.voucher.upsert({
+    where: { code: "E2E10" },
+    update: {
+      type: "PERCENT",
+      value: 10,
+      minOrder: 0,
+      maxUses: null,
+      usedCount: 0,
+      expiresAt: null,
+      isActive: true,
+    },
+    create: {
+      code: "E2E10",
+      type: "PERCENT",
+      value: 10,
+      minOrder: 0,
+      maxUses: null,
+      usedCount: 0,
+      expiresAt: null,
+      isActive: true,
+    },
+  });
+  console.log(JSON.stringify({ code: v.code, id: v.id }));
 }
 
 // Dữ liệu riêng cho suite shop: 8 danh mục phụ (đủ nhiều để menu
@@ -195,8 +230,9 @@ async function main() {
   else if (cmd === "seed-backup-hold") await seedBackupHold();
   else if (cmd === "clear-backup-hold") await clearBackupHold();
   else if (cmd === "delete-order") await deleteOrder(process.argv[3] ?? "");
+  else if (cmd === "seed-voucher") await seedVoucher();
   else {
-    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | seed-backup-hold | clear-backup-hold | delete-order <code>");
+    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | seed-backup-hold | clear-backup-hold | delete-order <code> | seed-voucher");
     process.exitCode = 1;
   }
   await db.$disconnect();

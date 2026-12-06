@@ -1,0 +1,193 @@
+// Suite Ngày 58 — 3 luồng mới:
+//   (b) áp mã giảm giá ở checkout rồi đặt đơn thành công (tổng sau
+//       giảm đúng: tiền hàng + ship − giảm = tổng; trang cảm ơn và
+//       chi tiết đơn admin đều hiện dòng giảm giá);
+//   (a) tra cứu sai SĐT → không thấy dữ liệu đơn;
+//   (c) đổi khoảng ngày ở /admin/revenue → số liệu đổi đúng.
+// Đơn mang tên người gửi "E2E ..." để cleanup nhận diện được; mã
+// E2E10 do e2e-db seed-voucher gieo (giảm 10%, không giới hạn).
+import { sleep } from "./lib/cdp.mjs";
+
+const SENDER = "E2E Day58 Khach";
+const SENDER_PHONE = "0901234567";
+const RECEIVER_PHONE = "0912345678";
+const WRONG_PHONE = "0999999999";
+const VOUCHER = "E2E10";
+let orderCode = null;
+
+async function addFirstProductToCart(ctx, qty = 1) {
+  await ctx.nav("/hoa-tuoi");
+  const slug = await ctx.eval(`(() => {
+    const a = [...document.querySelectorAll('main a[href*="/hoa-tuoi/"]')].find(x => x.getAttribute('href').split('/').length === 3);
+    return a ? a.getAttribute('href').split('/').pop() : null;
+  })()`);
+  if (!slug) throw new Error("không lấy được slug SP");
+  await ctx.nav(`/hoa-tuoi/${slug}`);
+  for (let i = 1; i < qty; i++) {
+    await ctx.click('button[aria-label="Tăng số lượng"]');
+  }
+  await ctx.click('[data-testid="add-to-cart"]');
+  await sleep(1000);
+  return slug;
+}
+
+export async function run(ctx) {
+  const { checks } = ctx;
+
+  // --- Gieo mã E2E10 ---
+  const seed = await ctx.e2edb("seed-voucher");
+  checks.check("gieo mã E2E10", seed.ok && seed.out.includes("E2E10"), seed.out);
+
+  // --- (b) Áp mã ở checkout rồi đặt đơn ---
+  await addFirstProductToCart(ctx, 1);
+  await ctx.nav("/checkout");
+  await ctx.fillById("field-senderName", SENDER);
+  await ctx.fillById("field-senderPhone", SENDER_PHONE);
+  await ctx.fillById("field-address", "E2E 123 Đường Test, Quận 1");
+  const zoneVal = await ctx.eval(`(() => {
+    const sel = document.querySelector('#field-zoneId');
+    if (!sel || sel.options.length < 2) return '';
+    return sel.options[1].value;
+  })()`);
+  checks.check("chọn được khu vực giao hàng", zoneVal !== "", zoneVal);
+  if (zoneVal) await ctx.fill("#field-zoneId", zoneVal);
+  await ctx.eval(`(() => {
+    document.querySelector('input[name="deliveryMethod"][value="SCHEDULED"]')?.click();
+  })()`);
+  await sleep(500);
+  const tomorrow = new Date(Date.now() + 7 * 3600 * 1000 + 24 * 3600 * 1000).toISOString().slice(0, 10);
+  await ctx.fillById("field-deliveryDate", tomorrow);
+  await sleep(600);
+  const slotOk = await ctx.eval(`(() => {
+    const radios = [...document.querySelectorAll('input[name="deliverySlot"]')].filter(r => !r.disabled);
+    if (!radios.length) return 'no-slot';
+    radios[0].click();
+    return radios[0].value;
+  })()`);
+  checks.check("chọn được khung giờ giao", slotOk !== "no-slot", String(slotOk));
+  await ctx.eval(`(() => {
+    const cod = document.querySelector('input[name="paymentMethod"][value="COD"]');
+    cod?.click();
+  })()`);
+
+  // Áp mã giảm giá, chờ báo đã áp dụng kèm số tiền giảm.
+  await ctx.fillById("field-voucherCode", VOUCHER);
+  await ctx.clickText("Áp dụng");
+  await ctx.waitFor(`document.body.innerText.includes('Đã áp dụng mã ${VOUCHER}')`, {
+    timeoutMs: 10000,
+    label: "hiện 'Đã áp dụng mã E2E10'",
+  });
+  const appliedText = await ctx.eval(`(() => {
+    const m = document.body.innerText.match(/Đã áp dụng mã ${VOUCHER} — giảm ([\\d.]+) ₫/);
+    return m ? m[1] : '';
+  })()`);
+  checks.check("áp mã E2E10 hiện số tiền giảm", appliedText !== "", appliedText);
+
+  await ctx.clickText("Tiến hành đặt hàng");
+  await ctx.waitFor(`location.pathname.startsWith('/order/')`, { timeoutMs: 15000, label: "về trang cảm ơn /order/<mã>" });
+  await sleep(800);
+  const thankUrl = await ctx.url();
+  orderCode = thankUrl.split("/order/")[1]?.split("?")[0] ?? null;
+  let t = await ctx.text();
+  checks.check("đặt đơn có mã xong về trang cảm ơn có mã đơn", !!orderCode && /^[0-9A-Z]{10}$/.test(orderCode) && /Đặt hàng thành công/.test(t), thankUrl);
+  // Đọc các dòng tiền trên trang cảm ơn: Tạm tính / Phí giao /
+  // Giảm giá (mã E2E10) / Tổng cộng — dòng sau nhãn là số tiền.
+  const money = await ctx.eval(`(() => {
+    const lines = document.body.innerText.split('\\n').map(s => s.trim());
+    const amountAfter = (pred) => {
+      const i = lines.findIndex(pred);
+      if (i < 0 || i + 1 >= lines.length) return null;
+      const m = lines[i + 1].match(/^[−\\-]?([\\d.]+) ₫$/);
+      return m ? Number(m[1].replace(/\\./g, '')) : null;
+    };
+    return {
+      subtotal: amountAfter(l => l === 'Tạm tính'),
+      shipping: amountAfter(l => l.startsWith('Phí giao hàng')),
+      discount: amountAfter(l => l.startsWith('Giảm giá (mã ${VOUCHER})')),
+      total: amountAfter(l => l === 'Tổng cộng'),
+    };
+  })()`);
+  checks.check(
+    "trang cảm ơn hiện dòng giảm giá mã E2E10 (> 0)",
+    money.discount !== null && money.discount > 0,
+    JSON.stringify(money),
+  );
+  checks.check(
+    "tổng tiền sau giảm đúng: tiền hàng + ship − giảm = tổng",
+    money.subtotal !== null &&
+      money.shipping !== null &&
+      money.discount !== null &&
+      money.total !== null &&
+      money.subtotal + money.shipping - money.discount === money.total,
+    JSON.stringify(money),
+  );
+  await ctx.screenshot("day58-thankyou-voucher-1440");
+
+  // --- Admin thấy dòng giảm giá trên chi tiết đơn (P1.1, mức e2e) ---
+  await ctx.loginAdmin(ctx.shared.adminPassword);
+  await ctx.nav(`/admin/orders/${orderCode}`);
+  await sleep(800);
+  t = await ctx.text();
+  checks.check("admin chi tiết đơn hiện dòng giảm giá mã E2E10", t.includes(`Giảm giá (mã ${VOUCHER})`), "");
+
+  // --- (a) Tra cứu sai SĐT → không thấy dữ liệu đơn ---
+  await ctx.nav("/tra-cuu-don-hang");
+  await ctx.fillById("field-code", orderCode);
+  await ctx.fillById("field-phone", WRONG_PHONE);
+  await ctx.clickText("Tra cứu đơn hàng");
+  await sleep(1200);
+  t = await ctx.text();
+  checks.check("tra cứu sai SĐT → báo không tìm thấy", /Không tìm thấy đơn hàng/.test(t), "");
+  const hasResult = await ctx.eval(`!!document.querySelector('[data-testid="lookup-result"]')`);
+  checks.check("tra cứu sai SĐT → không hiện kết quả tra cứu", !hasResult, String(hasResult));
+  checks.check("tra cứu sai SĐT → không lộ tên người đặt", !t.includes(SENDER), "");
+
+  // --- Hoàn tất đơn để có doanh thu hôm nay (chuẩn bị cho (c)) ---
+  await ctx.nav(`/admin/orders/${orderCode}`);
+  for (const label of ["Xác nhận đơn", "Bắt đầu giao", "Hoàn tất giao"]) {
+    const clicked = await ctx.eval(`(() => {
+      const b = document.querySelector('button[aria-label=${JSON.stringify(label)}]');
+      if (!b) return 'missing';
+      b.click();
+      return 'ok';
+    })()`);
+    checks.check(`đổi trạng thái: bấm '${label}'`, clicked === "ok", clicked);
+    await sleep(1500);
+  }
+  t = await ctx.text();
+  checks.check("đơn đã hoàn tất (huy hiệu 'Đã giao')", /Đã giao/.test(t), "");
+
+  // --- (c) Đổi khoảng ngày ở /admin/revenue ---
+  const todayVn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  // Đọc "Tổng doanh thu" qua DOM (nhãn <p> → phần tử kế tiếp),
+  // KHÔNG regex innerText: Chrome chèn dòng trống giữa nhãn và số
+  // ("Tổng doanh thu\n\n745.900 ₫") nên regex 1 \n rớt cả hai lần.
+  const readTotal = async (from, to) => {
+    await ctx.nav(`/admin/revenue?from=${from}&to=${to}`);
+    await sleep(800);
+    return ctx.eval(`(() => {
+      const label = [...document.querySelectorAll('p')].find(p => p.textContent.trim() === 'Tổng doanh thu');
+      if (!label || !label.nextElementSibling) return null;
+      const m = label.nextElementSibling.textContent.match(/([\\d.]+)/);
+      return m ? Number(m[1].replace(/\\./g, '')) : null;
+    })()`);
+  };
+  const todayTotal = await readTotal(todayVn, todayVn);
+  const noteOk = await ctx.eval(`document.body.innerText.includes('chưa trừ giảm giá')`);
+  const janTotal = await readTotal("2025-01-01", "2025-01-31");
+  checks.check("trang revenue ghi rõ top SP chưa trừ giảm giá", noteOk === true, String(noteOk));
+  checks.check("doanh thu hôm nay > 0 (có đơn vừa hoàn tất)", todayTotal !== null && todayTotal > 0, String(todayTotal));
+  checks.check("doanh thu 01/2025 = 0 (không có đơn hoàn tất)", janTotal === 0, String(janTotal));
+  checks.check(
+    "đổi khoảng ngày làm số liệu đổi đúng",
+    todayTotal !== null && janTotal !== null && todayTotal !== janTotal,
+    `${todayTotal} vs ${janTotal}`,
+  );
+}
+
+export async function cleanup(ctx) {
+  if (!orderCode) return;
+  const r = await ctx.e2edb("delete-order", orderCode);
+  ctx.log(`day58 cleanup: xóa đơn ${orderCode}: ${r.out}`);
+  orderCode = null;
+}

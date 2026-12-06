@@ -136,6 +136,9 @@ export default async function AdminRevenuePage({
           </div>
 
           <h2 className="mt-8 text-xl font-bold text-slate-900">Sản phẩm bán chạy</h2>
+          <p className="mt-2 text-sm text-slate-600">
+            Top sản phẩm tính theo giá dòng, chưa trừ giảm giá, không gồm phí ship.
+          </p>
           {result.report.topProducts.length === 0 ? (
             <p className="mt-3 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
               Chưa có đơn hoàn tất nào trong khoảng ngày này.
