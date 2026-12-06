@@ -257,6 +257,10 @@ export async function createOrder(input: CreateOrderInput): Promise<CreatedOrder
         deliveryMethod: order.deliveryMethod,
         paymentMethod: order.paymentMethod,
         senderEmail: order.senderEmail,
+        // Ngày 58 P1.1: email cần biết mức giảm + mã (ghi trong cùng
+        // giao dịch; redemption tạo ngay sau vẫn cùng commit).
+        discountAmount,
+        voucherCode: voucherCodeSnapshot,
       });
     } catch (error) {
       console.error(

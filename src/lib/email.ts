@@ -185,7 +185,17 @@ export type OrderEmailData = {
   deliveryMethod: string;
   paymentMethod: string;
   senderEmail: string | null;
+  // Ngày 58 P1.1: mức giảm + mã đã dùng (không có = đơn không dùng mã).
+  discountAmount?: number;
+  voucherCode?: string | null;
 };
+
+// Dòng giảm giá dùng chung cho cả hai mẫu email (null khi đơn không
+// dùng mã) — dạng "Giảm giá (mã X): −N" để khớp các nơi khác.
+function discountTextLine(order: OrderEmailData): string | null {
+  if (!order.voucherCode || !order.discountAmount) return null;
+  return `Giảm giá (mã ${order.voucherCode}): −${formatVND(order.discountAmount)}`;
+}
 
 export type BuiltEmail = { subject: string; text: string; html: string };
 
@@ -209,10 +219,14 @@ function wrapHtml(title: string, lines: Array<{ label: string; value: string }>,
 // Email báo chủ shop: KHÔNG đưa SĐT/địa chỉ/tên khách — mở admin để xem.
 export function buildOwnerNewOrderEmail(order: OrderEmailData, adminOrderUrl: string): BuiltEmail {
   const subject = stripCrLf(`Đơn mới ${order.code} — ${formatVND(order.total)}`);
+  const discount = discountTextLine(order);
   const lines = [
     { label: "Mã đơn", value: order.code },
     { label: "Số sản phẩm", value: String(order.itemCount) },
     { label: "Tổng tiền", value: formatVND(order.total) },
+    ...(discount
+      ? [{ label: `Giảm giá (mã ${order.voucherCode})`, value: `−${formatVND(order.discountAmount ?? 0)}` }]
+      : []),
     { label: "Ngày giao", value: `${formatVnDate(order.deliveryDate)} (${deliverySlotLabel(order.deliverySlot)})` },
     { label: "Khu vực", value: order.area },
     { label: "Giao hàng", value: deliveryMethodLabel(order.deliveryMethod) },
@@ -223,6 +237,7 @@ export function buildOwnerNewOrderEmail(order: OrderEmailData, adminOrderUrl: st
     `Đơn mới ${order.code}\n` +
     `Số sản phẩm: ${order.itemCount}\n` +
     `Tổng tiền: ${formatVND(order.total)}\n` +
+    (discount ? `${discount}\n` : "") +
     `Ngày giao: ${formatVnDate(order.deliveryDate)} (${deliverySlotLabel(order.deliverySlot)})\n` +
     `Khu vực: ${order.area}\n` +
     `Giao hàng: ${deliveryMethodLabel(order.deliveryMethod)}\n` +
@@ -248,9 +263,13 @@ export function buildCustomerConfirmationEmail(
   hotline: string,
 ): BuiltEmail {
   const subject = stripCrLf(`Xác nhận đơn hàng ${order.code}`);
+  const discount = discountTextLine(order);
   const lines = [
     { label: "Mã đơn", value: order.code },
     { label: "Tổng tiền", value: formatVND(order.total) },
+    ...(discount
+      ? [{ label: `Giảm giá (mã ${order.voucherCode})`, value: `−${formatVND(order.discountAmount ?? 0)}` }]
+      : []),
     { label: "Ngày giao", value: `${formatVnDate(order.deliveryDate)} (${deliverySlotLabel(order.deliverySlot)})` },
     { label: "Tra cứu đơn", value: lookupUrl },
   ];
@@ -259,6 +278,7 @@ export function buildCustomerConfirmationEmail(
     `Cảm ơn bạn đã đặt hoa tại ${siteConfig.name}.\n` +
     `Mã đơn: ${order.code}\n` +
     `Tổng tiền: ${formatVND(order.total)}\n` +
+    (discount ? `${discount}\n` : "") +
     `Ngày giao: ${formatVnDate(order.deliveryDate)} (${deliverySlotLabel(order.deliverySlot)})\n` +
     `Tra cứu đơn: ${lookupUrl}\n` +
     (hotline !== "" ? `Hotline: ${hotline}\n` : "") +

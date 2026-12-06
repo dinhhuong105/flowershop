@@ -175,6 +175,40 @@ describe("buildCustomerConfirmationEmail", () => {
   });
 });
 
+// Ngày 58 P1.1 (RED-FIRST): email có chỗ hiện tiền đơn thì phải có
+// dòng giảm giá khi đơn dùng mã; đơn không mã thì không có dòng.
+describe("email đơn có mã giảm giá (Ngày 58 P1.1)", () => {
+  it("email chủ shop: có dòng 'Giảm giá (mã X): −N' (text + html)", () => {
+    const mail = buildOwnerNewOrderEmail(
+      { ...baseOrder, total: 300000, discountAmount: 50000, voucherCode: "SALE10" },
+      "http://localhost:3000/admin/orders/ABC1234567",
+    );
+    assert.ok(mail.text.includes("Giảm giá (mã SALE10): −50.000 ₫"), mail.text);
+    // HTML tách nhãn/giá trị thành hai ô nên kiểm từng phần.
+    assert.ok(mail.html.includes("Giảm giá (mã SALE10)"), mail.html);
+    assert.ok(mail.html.includes("−50.000 ₫"), mail.html);
+    assert.ok(mail.text.includes("Tổng tiền: 300.000 ₫"), mail.text);
+  });
+
+  it("email khách: có dòng giảm giá; đơn không mã thì không có dòng", () => {
+    const withCode = buildCustomerConfirmationEmail(
+      { ...baseOrder, total: 300000, discountAmount: 50000, voucherCode: "SALE10" },
+      "http://localhost:3000/order/ABC1234567",
+      "0901234567",
+    );
+    assert.ok(withCode.text.includes("Giảm giá (mã SALE10): −50.000 ₫"), withCode.text);
+    assert.ok(withCode.html.includes("Giảm giá (mã SALE10)"), withCode.html);
+    assert.ok(withCode.html.includes("−50.000 ₫"), withCode.html);
+    const noCode = buildCustomerConfirmationEmail(
+      baseOrder,
+      "http://localhost:3000/order/ABC1234567",
+      "0901234567",
+    );
+    assert.ok(!noCode.text.includes("Giảm giá"));
+    assert.ok(!noCode.html.includes("Giảm giá"));
+  });
+});
+
 describe("validateNotifyValues", () => {
   it("bật mà chưa nhập email chủ shop → lỗi; email sai → lỗi; hợp lệ → không lỗi", () => {
     const missing = validateNotifyValues({ notifyEnabled: true, notifyOwnerEmail: "" });

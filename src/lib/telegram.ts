@@ -14,7 +14,9 @@ import {
 } from "./settings";
 import { formatVnDateTime } from "./vn-datetime";
 
-export type OrderWithItems = Prisma.OrderGetPayload<{ include: { items: true } }>;
+export type OrderWithItems = Prisma.OrderGetPayload<{
+  include: { items: true; redemption: true };
+}>;
 
 // Giới hạn độ dài thông báo Telegram (H-4c, đặc tả Ngày 5 mục 9):
 // cắt ở 4000 ký tự (dưới giới hạn 4096 của Telegram).
@@ -74,6 +76,12 @@ export function buildTelegramMessage(order: OrderWithItems): string {
   ];
   if (order.deliverySurcharge > 0) {
     tail.push(`Phụ phí giao hàng: ${formatVND(order.deliverySurcharge)}`);
+  }
+  // Ngày 58 P1.1: dòng giảm giá để các dòng cộng đúng bằng tổng.
+  if (order.redemption) {
+    tail.push(
+      `Giảm giá (mã ${escapeHtml(order.redemption.code)}): −${formatVND(order.redemption.discountAmount)}`,
+    );
   }
   tail.push(
     `<b>Tổng cộng: ${formatVND(order.total)}</b>`,
@@ -136,7 +144,7 @@ export async function isTelegramNotifyEnabled(): Promise<boolean> {
 export async function sendOrderNotification(orderId: number): Promise<boolean> {
   const order = await db.order.findUnique({
     where: { id: orderId },
-    include: { items: { orderBy: { id: "asc" } } },
+    include: { items: { orderBy: { id: "asc" } }, redemption: true },
   });
   if (!order) return false;
   if (!(await isTelegramNotifyEnabled())) return false;

@@ -602,7 +602,7 @@ export async function resendOrderNotification(
   if (!ORDER_CODE_RE.test(code)) return { ok: false, error: "Không tìm thấy đơn hàng." };
   const order = await db.order.findUnique({
     where: { code },
-    include: { items: { orderBy: { id: "asc" } } },
+    include: { items: { orderBy: { id: "asc" } }, redemption: true },
   });
   if (!order) return { ok: false, error: "Không tìm thấy đơn hàng." };
   if (order.notifiedAt !== null) {

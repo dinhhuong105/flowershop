@@ -245,6 +245,12 @@ export default async function AdminOrderDetailPage({
                 <dd className="font-bold text-slate-900">{formatVND(order.deliverySurcharge)}</dd>
               </div>
             ) : null}
+            {order.voucherCode && order.discountAmount > 0 ? (
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-500">Giảm giá (mã {order.voucherCode})</dt>
+                <dd className="font-bold text-slate-900">−{formatVND(order.discountAmount)}</dd>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-3 text-base">
               <dt className="font-bold text-slate-900">Tổng cộng</dt>
               <dd className="font-bold text-slate-900">{formatVND(order.total)}</dd>

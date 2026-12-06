@@ -94,6 +94,39 @@ describe("buildTelegramMessage: thoát HTML (H-4b)", () => {
   });
 });
 
+// Ngày 58 P1.1 (RED-FIRST): đơn có mã phải hiện dòng giảm giá để
+// các dòng tiền cộng đúng bằng tổng; đơn không mã thì không có dòng.
+describe("buildTelegramMessage: dòng giảm giá (Ngày 58 P1.1)", () => {
+  it("đơn có mã → có dòng 'Giảm giá (mã X): −N', các dòng cộng đúng bằng tổng", () => {
+    const msg = buildTelegramMessage(
+      sampleOrder({
+        subtotal: 200000,
+        shippingFee: 25000,
+        deliverySurcharge: 0,
+        total: 205000,
+        redemption: {
+          id: 1,
+          voucherId: 1,
+          orderId: 1,
+          code: "SALE10",
+          discountAmount: 20000,
+          createdAt: new Date("2026-11-23T02:00:00Z"),
+        },
+      } as Partial<OrderWithItems>),
+    );
+    assert.ok(msg.includes("Tạm tính: 200.000 ₫"), msg);
+    assert.ok(msg.includes("Phí giao hàng: 25.000 ₫"), msg);
+    assert.ok(msg.includes("Giảm giá (mã SALE10): −20.000 ₫"), msg);
+    assert.ok(msg.includes("Tổng cộng: 205.000 ₫"), msg);
+    // 200.000 + 25.000 − 20.000 = 205.000.
+  });
+
+  it("đơn không mã → không có dòng giảm giá", () => {
+    const msg = buildTelegramMessage(sampleOrder());
+    assert.ok(!msg.includes("Giảm giá"));
+  });
+});
+
 // Ngày 9 D9-5: gửi thật tới mock Telegram (chế độ ok) phải trả 200
 // và nội dung đã thoát — nếu không, tên có < hoặc & làm Telegram trả
 // 400 và nút gửi lại thất bại vĩnh viễn với đơn đó.

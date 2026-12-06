@@ -7,7 +7,9 @@ import type { Prisma } from "@prisma/client";
 import { formatVND } from "@/lib/format";
 import { maskPhone } from "@/lib/phone-mask";
 
-export type OrderWithItems = Prisma.OrderGetPayload<{ include: { items: true } }>;
+export type OrderWithItems = Prisma.OrderGetPayload<{
+  include: { items: true; redemption: true };
+}>;
 
 function formatVnDate(date: Date): string {
   return new Intl.DateTimeFormat("vi-VN", {
@@ -48,6 +50,12 @@ export default function OrderDetails({ order }: { order: OrderWithItems }) {
           <div className="flex justify-between gap-3">
             <dt className="text-ink-soft">Phụ phí giao hàng</dt>
             <dd className="font-bold text-ink">{formatVND(order.deliverySurcharge)}</dd>
+          </div>
+        ) : null}
+        {order.redemption ? (
+          <div className="flex justify-between gap-3">
+            <dt className="text-ink-soft">Giảm giá (mã {order.redemption.code})</dt>
+            <dd className="font-bold text-ink">−{formatVND(order.redemption.discountAmount)}</dd>
           </div>
         ) : null}
         <div className="flex justify-between gap-3 border-t border-line pt-3 text-base">
