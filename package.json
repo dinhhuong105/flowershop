@@ -57,7 +57,8 @@
     "verify": "bash scripts/verify.sh",
     "verify:full": "bash scripts/verify.sh && E2E_SKIP_BUILD=1 npm run test:e2e",
     "test:blob-v1:mock": "BLOB_V1_MOCK_STORE=1 tsx --test src/lib/admin/blob-v1.db.test.ts",
-    "test:registration": "node scripts/check-test-registration.mjs"
+    "test:registration": "node scripts/check-test-registration.mjs",
+    "test:isactive-writes": "node scripts/check-isactive-writes.mjs"
   },
   "version": "0.1.0"
 }

@@ -125,6 +125,9 @@ run_step "lint" npm run lint
 # Chống bỏ sót test (Ngày 63 P2): file test trên đĩa mà chưa đăng
 # ký trong package.json thì FAIL ngay, trước khi chạy unit.
 run_step "test-registration" npm run test:registration
+# Chống đường ghi isActive lọt hàng rào (Ngày 64 P1): file src/ nào
+# ghi Product.isActive ngoài danh sách cho phép thì FAIL ngay.
+run_step "test-isactive-writes" npm run test:isactive-writes
 run_step "unit" npm test
 # Test og-image của go-live-check.sh (Ngày 47, phát hiện 2 Ngày 46):
 # shell test nhanh, không cần server/DB/build nên chạy ngay sau unit.
