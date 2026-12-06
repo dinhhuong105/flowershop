@@ -133,6 +133,12 @@ export default function Footer({
                   </Link>
                 </li>
               ) : null}
+              {/* Tra cứu đơn hàng (Ngày 57 A): link cố định, không phụ thuộc trang legacy. */}
+              <li>
+                <Link href="/tra-cuu-don-hang" className="hover:text-white hover:underline">
+                  Tra cứu đơn hàng
+                </Link>
+              </li>
             </ul>
           </nav>
         ) : null}

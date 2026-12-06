@@ -43,6 +43,16 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Ngày 57 A: trang tra cứu đơn công khai cũng chứa thông tin
+        // cá nhân (trạng thái đơn của khách) — no-store + noindex như
+        // trang /order/:code.
+        source: "/tra-cuu-don-hang",
+        headers: [
+          { key: "Cache-Control", value: "no-store" },
+          { key: "X-Robots-Tag", value: "noindex" },
+        ],
+      },
+      {
         source: "/login",
         headers: [{ key: "Cache-Control", value: "no-store" }],
       },
