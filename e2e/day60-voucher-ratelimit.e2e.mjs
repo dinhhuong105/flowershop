@@ -51,6 +51,21 @@ async function voucherErrorText(ctx) {
 export async function run(ctx) {
   const { checks, log } = ctx;
 
+  // Cách ly ngân sách rate-limit của suite này (Ngày 60 fix):
+  // các suite chạy trước trong cùng lần chạy đều ghi sự kiện vào
+  // CÙNG khóa voucher-preview:ip:<sha256("127.0.0.1")> vì cùng IP
+  // 127.0.0.1 — day58: 1 lần xem trước mã E2E10 + 1 lần đặt đơn
+  // kèm mã (placeOrder cũng kiểm giới hạn này), day59voucher: 1
+  // lần xem trước mã mới — và cửa sổ trượt chỉ 60 giây nên trong
+  // battery đầy đủ cả 3 sự kiện đó vẫn còn hiệu lực khi suite này
+  // bắt đầu: lần 8 đã bị chặn (run1c: 11 PASS, 4 FAIL). Xóa các
+  // sự kiện cũ TRƯỚC 11 lần thử để suite đo đúng ngân sách
+  // 10 lần/phút của chính nó. Chỉ dọn DB test (helper đã chặn
+  // DB không phải localhost); không đổi hành vi production,
+  // không đổi ngưỡng 10 lần/phút.
+  const cleared = await ctx.e2edb("clear-voucher-preview-limits");
+  log(`day60ratelimit: xóa sự kiện voucher-preview trước suite: ${cleared.out}`);
+
   await addFirstProductToCart(ctx);
   await ctx.nav("/checkout");
   await ctx.fillById("field-voucherCode", WRONG_CODE);
