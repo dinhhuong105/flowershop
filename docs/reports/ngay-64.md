@@ -109,7 +109,7 @@
 
 - `git diff 19827c1 --stat` (trên branch `day64-work`, đã commit 6 commit P0–P5; chưa tính báo cáo này): **16 file, +450 / −80** (không tính `.github/workflows/ci.yml` — file local-only, KHÔNG đưa vào commit). Commit: `e01b691` (P0), `ab1bbff` (P1), `2f36fde` (P2), `f1f6834` (P3), `ba99906` (P4), `efa1b3a` (P5).
 - **Kết luận: Ngày 64 ĐẠT ở P0 (đã xác minh), P1, P2, P3, P4, P5.** Không phát hiện đường lọt isActive ở luồng thường (P1); hàng rào hoãn đã ghim chống gỡ lén (P2); 76 điểm sleep() đã quét, 9 suite đều 3 lần liên tiếp xanh (P3); runbook đã diễn tập trên DB local và sửa 4 chỗ sai/mơ hồ + ghi giới hạn (P4); trang chờ Henry đã sẵn (P5). **Đề xuất giữ tag v1.0-rc25** (Pi Em quyết ở §10) vì KHÔNG đổi code production — chỉ đổi test + tài liệu.
-- Báo cáo này: [SỐ DÒNG] dòng, sha256 [SHA] (tại commit [SHA] — §10 của Pi Em; commit này chỉ thay sha256 + số dòng, nội dung không đổi).
+- Báo cáo này: 125 dòng, sha256 a9a73b4cc3e7a2a259564dd70d3d1f6cd01c74f27aa78ffa2835caace4aac527 (tại commit 39888aa — §10 của Pi Em; commit này chỉ thay sha256 + số dòng, nội dung không đổi).
 
 ## §10. Kiểm độc lập của Pi Em (07/12 ~06:18–06:35 giờ VN)
 
