@@ -84,7 +84,7 @@
 
 - `git diff 0986c29 --stat` (cây làm việc trên branch `day62-work`, chưa commit; tính cả file mới qua intent-to-add): **16 file, +999 / −20** (không tính `.github/workflows/ci.yml` — file local-only, KHÔNG đưa vào commit).
 - **Kết luận: Ngày 62 ĐẠT ở P0 (đã xác minh), P1 (đã xác minh dashboard + live 7/7), P2, P3.** Hàng đợi duyệt (P2) đủ lọc + cờ + duyệt hàng loạt an toàn; 2 mục chặn mới (P3) đã vào admin; P0 đã có build log trực tiếp; P1 đã có xác nhận store trong Vercel Storage và lệnh `--image-host` đầy đủ trong checklist. Đề xuất tag **v1.0-rc24** (Pi Em quyết ở §10) vì mọi cổng đều xanh và battery 2 lần liên tiếp EXIT=0.
-- sha256 của báo cáo này: (Pi Em điền ở §10 sau khi commit — như Ngày 61.)
+- Báo cáo này: 99 dòng, sha256 0dd4cee9582e4327f20fcbf44cdf29a9e44262a3b0f36a1941e83abea683d722 (tại commit 4ee19a1 — §10 của Pi Em; commit này chỉ thay sha256 + số dòng, nội dung không đổi).
 
 ## §10. Kiểm độc lập của Pi Em (07/12 ~01:54–02:15 giờ VN)
 
