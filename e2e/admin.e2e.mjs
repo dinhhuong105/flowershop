@@ -62,7 +62,9 @@ async function importBatch(ctx, sourceName, rows) {
   if (mapped.startsWith("no-")) throw new Error(`ánh xạ danh mục: ${mapped}`);
   await ctx.clickText("Lưu ánh xạ");
   await ctx.waitFor(`document.body.innerText.includes('Bước 3 — Xem trước')`, { timeoutMs: 15000, label: "vào bước 3 xem trước" });
-  await sleep(1500);
+  // P3 Ngày 64: chờ nút "Tiếp tục xác nhận" hiện thay chờ cứng 1500ms
+  // (bước tiếp theo sau helper này bấm đúng nút đó).
+  await ctx.waitFor(`[...document.querySelectorAll('button')].some(b => b.offsetParent !== null && b.textContent.includes('Tiếp tục xác nhận'))`, { timeoutMs: 10000, label: "nút Tiếp tục xác nhận hiện" });
   return { csvPath };
 }
 
@@ -75,7 +77,8 @@ export async function run(ctx) {
   await ctx.fillById("login-username", "admin");
   await ctx.fillById("login-password", "sai-mat-khau-e2e");
   await ctx.clickText("Đăng nhập");
-  await sleep(1200);
+  // P3 Ngày 64: chờ thông báo sai mật khẩu thay chờ cứng 1200ms.
+  await ctx.waitFor(`/không đúng|sai/i.test(document.body.innerText)`, { timeoutMs: 10000, label: "thông báo đăng nhập sai hiện" });
   let t = await ctx.text();
   let u = await ctx.url();
   checks.check("đăng nhập sai mật khẩu bị từ chối, ở lại /login", u.startsWith("/login") && /không đúng|sai/i.test(t), u);
@@ -129,6 +132,7 @@ export async function run(ctx) {
     note = await ctx.eval(`(document.querySelector('[aria-label="Tiến độ tải ảnh"]')?.textContent || '')`);
     if (note.includes("Đã tải lên")) break;
   }
+  // (P3 Ngày 64: vòng poll trên đã có điều kiện — giữ nguyên.)
   checks.check("tải ảnh 8 MP qua giao diện: trình duyệt thu nhỏ (MB → KB)", /MB → .*KB/.test(note), note.slice(0, 120));
   const hiddenImgs = await ctx.eval(`[...document.querySelectorAll('input[name="images"]')].map(i => i.value)`);
   checks.check("ảnh đã lưu dạng -d.webp", hiddenImgs.length === 1 && /-d\.webp$/.test(hiddenImgs[0]), JSON.stringify(hiddenImgs));
@@ -218,14 +222,17 @@ export async function run(ctx) {
       row?.querySelector('input[data-testid="bulk-product-checkbox"]')?.click();
     }
   })()`);
-  await sleep(800);
+  // P3 Ngày 64: chờ thanh thao tác hàng loạt hiện thay chờ cứng 800ms.
+  await ctx.waitFor(`!!document.querySelector('[data-testid="bulk-product-bar"]')`, { timeoutMs: 10000, label: "thanh thao tác hàng loạt hiện" });
   const bulkVisible = await ctx.eval(`!!document.querySelector('[data-testid="bulk-product-bar"]')`);
   checks.check("chọn 2 SP hiện thanh thao tác hàng loạt", bulkVisible);
   if (bulkVisible) {
     await ctx.clickText("Ẩn 2 sản phẩm");
-    await sleep(600);
+    // P3 Ngày 64: chờ hộp xác nhận mở thay chờ cứng 600ms.
+    await ctx.waitFor(`!!document.querySelector('dialog[open]')`, { timeoutMs: 10000, label: "hộp xác nhận ẩn hàng loạt mở" });
     await ctx.clickText("Ẩn sản phẩm");
-    await sleep(1500);
+    // P3 Ngày 64: chờ hộp xác nhận đóng (action xong) thay chờ cứng 1500ms.
+    await ctx.waitFor(`!document.querySelector('dialog[open]')`, { timeoutMs: 10000, label: "hộp xác nhận ẩn đóng" });
     const shopAfterBulk = await (await fetch(`${ctx.shared.base}/hoa-tuoi`)).text();
     checks.check("ẩn hàng loạt: cả 2 SP biến khỏi shop", !shopAfterBulk.includes("E2E Hoa Test"));
     // Hiện lại hàng loạt để dọn trạng thái.
@@ -236,11 +243,14 @@ export async function run(ctx) {
         row?.querySelector('input[data-testid="bulk-product-checkbox"]')?.click();
       }
     })()`);
-    await sleep(800);
+    // P3 Ngày 64: chờ thanh thao tác hàng loạt hiện lại thay chờ cứng 800ms.
+    await ctx.waitFor(`!!document.querySelector('[data-testid="bulk-product-bar"]')`, { timeoutMs: 10000, label: "thanh thao tác hàng loạt hiện lại" });
     await ctx.clickText("Hiện 2 sản phẩm");
-    await sleep(600);
+    // P3 Ngày 64: chờ hộp xác nhận mở thay chờ cứng 600ms.
+    await ctx.waitFor(`!!document.querySelector('dialog[open]')`, { timeoutMs: 10000, label: "hộp xác nhận hiện hàng loạt mở" });
     await ctx.clickText("Hiện sản phẩm");
-    await sleep(1500);
+    // P3 Ngày 64: chờ hộp xác nhận đóng (action xong) thay chờ cứng 1500ms.
+    await ctx.waitFor(`!document.querySelector('dialog[open]')`, { timeoutMs: 10000, label: "hộp xác nhận hiện đóng" });
   }
 
   // --- Bộ nhập 30 hàng ---
@@ -259,14 +269,16 @@ export async function run(ctx) {
   checks.check("xem trước nhập: thấy tổng 30 dòng + có lỗi", /Bước 3 — Xem trước/.test(t) && previewNums.includes("30"), previewNums);
   checks.check("xem trước nhập: liệt kê dòng lỗi", /Dòng (29|30|31)/.test(t) || /Lỗi/.test(t), t.slice(0, 200));
   await ctx.clickText("Tiếp tục xác nhận");
-  await sleep(800);
+  // P3 Ngày 64: chờ ô xác nhận quyền hiện thay chờ cứng 800ms.
+  await ctx.waitFor(`!!document.querySelector('input[name="rightsConfirmed"]')`, { timeoutMs: 10000, label: "ô xác nhận quyền hiện" });
   await ctx.eval(`(() => { document.querySelector('input[name="rightsConfirmed"]')?.click(); })()`);
   await ctx.fillById("imp-retype", "E2E-Nhap-30");
   await ctx.clickText("Xác nhận");
   await ctx.waitFor(`document.body.innerText.includes('Bước 5 — Chạy nhập')`, { timeoutMs: 12000, label: "vào bước 5 chạy" });
   await ctx.clickText("Bắt đầu chạy");
   await ctx.waitFor(`document.body.innerText.includes('Bước 6 — Kết quả')`, { timeoutMs: 30000, label: "chạy xong vào bước 6" });
-  await sleep(1000);
+  // P3 Ngày 64: chờ dòng "Tạo mới" hiện thay chờ cứng 1000ms.
+  await ctx.waitFor(`/Tạo mới/.test(document.body.innerText)`, { timeoutMs: 10000, label: "kết quả tạo mới hiện" });
   t = await ctx.text();
   checks.check("chạy nhập 30 hàng xong: tạo mới 28", /Tạo mới/.test(t) && t.includes("28"), t.slice(0, 300));
   // Lấy id lô A từ bảng "Các lô nhập gần đây" (link Mở của dòng lô).
@@ -279,7 +291,8 @@ export async function run(ctx) {
   })()`);
   checks.check("lấy được id lô nhập A từ bảng lô gần đây", !!batchAId, batchAId || "");
   await ctx.clickText("Xem hàng chờ duyệt", "a");
-  await sleep(1200);
+  // P3 Ngày 64: chờ SP nhập hiện ở hàng chờ thay chờ cứng 1200ms.
+  await ctx.waitFor(`document.body.innerText.includes('E2E Nhập 1')`, { timeoutMs: 10000, label: "SP nhập hiện ở hàng chờ duyệt" });
   t = await ctx.text();
   checks.check("hàng chờ duyệt liệt kê SP nhập", t.includes("E2E Nhập 1"));
   const bulkBar2 = await ctx.eval(`(() => {
@@ -287,7 +300,8 @@ export async function run(ctx) {
     return true;
   })()`);
   void bulkBar2;
-  await sleep(800);
+  // P3 Ngày 64: chờ thanh thao tác hàng loạt hiện thay chờ cứng 800ms.
+  await ctx.waitFor(`!!document.querySelector('[data-testid="bulk-product-bar"]')`, { timeoutMs: 10000, label: "thanh thao tác hàng loạt hiện (chọn tất cả)" });
   checks.check(
     "chọn tất cả hàng chờ duyệt hiện thanh hàng loạt",
     await ctx.eval(`!!document.querySelector('[data-testid="bulk-product-bar"]')`),
@@ -308,7 +322,8 @@ export async function run(ctx) {
   checks.check("hàng rào P1: nút duyệt hàng loạt bị khóa", gate.btnDisabled === true, gateState);
   // Bỏ chọn rồi kiểm SP vẫn ở hàng chờ và chưa lên shop.
   await ctx.eval(`(() => { document.querySelector('input[aria-label="Chọn tất cả sản phẩm trên trang"]')?.click(); })()`);
-  await sleep(500);
+  // P3 Ngày 64: chờ SP nhập vẫn hiện ở hàng chờ thay chờ cứng 500ms.
+  await ctx.waitFor(`document.body.innerText.includes('E2E Nhập 1')`, { timeoutMs: 10000, label: "SP nhập vẫn ở hàng chờ sau khi bỏ chọn" });
   t = await ctx.text();
   checks.check("duyệt hàng loạt bị chặn: 28 SP nhập vẫn ở hàng chờ duyệt", t.includes("E2E Nhập 1"));
   // Kiểm qua trang SP trực tiếp (danh mục phân trang 12/trang nên
@@ -324,7 +339,8 @@ export async function run(ctx) {
   const rowsB = [1, 2, 3].map((i) => ({ name: `E2E Từ chối ${i}`, sku: `E2E-REJ-0${i}`, price: "120000", category: "Hoa Tươi" }));
   await importBatch(ctx, "E2E-Nhap-TuChoi", rowsB);
   await ctx.clickText("Tiếp tục xác nhận");
-  await sleep(800);
+  // P3 Ngày 64: chờ ô xác nhận quyền hiện thay chờ cứng 800ms.
+  await ctx.waitFor(`!!document.querySelector('input[name="rightsConfirmed"]')`, { timeoutMs: 10000, label: "ô xác nhận quyền hiện (lô B)" });
   await ctx.eval(`(() => { document.querySelector('input[name="rightsConfirmed"]')?.click(); })()`);
   await ctx.fillById("imp-retype", "E2E-Nhap-TuChoi");
   await ctx.clickText("Xác nhận");
@@ -336,7 +352,8 @@ export async function run(ctx) {
   // xếp theo sortOrder/id nên lô B nằm ở trang sau) — lọc q="Từ chối"
   // để chỉ còn 3 hàng lô B trên trang rồi chọn đúng 3 hàng đó.
   await ctx.nav("/admin/products?source=review&q=" + encodeURIComponent("Từ chối"));
-  await sleep(1200);
+  // P3 Ngày 64: chờ hàng lô B hiện thay chờ cứng 1200ms.
+  await ctx.waitFor(`document.body.innerText.includes('E2E Từ chối')`, { timeoutMs: 10000, label: "hàng lô B hiện ở hàng chờ đã lọc" });
   await ctx.eval(`(() => {
     // Chỉ bấm ô ở hàng ĐANG HIỆN: mỗi SP có cả dòng bảng desktop
     // lẫn thẻ mobile trong DOM (cùng testid); bấm cả hai thì chọn
@@ -347,22 +364,26 @@ export async function run(ctx) {
     });
     return true;
   })()`);
-  await sleep(800);
+  // P3 Ngày 64: chờ nút từ chối hàng loạt hiện thay chờ cứng 800ms.
+  await ctx.waitFor(`[...document.querySelectorAll('button')].some(x => /Từ chối \\d+ sản phẩm/.test(x.textContent))`, { timeoutMs: 10000, label: "nút từ chối hàng loạt hiện" });
   const rejectBtn = await ctx.eval(`(() => {
     const b = [...document.querySelectorAll('button')].find(x => /Từ chối \\d+ sản phẩm/.test(x.textContent));
     if (!b) return 'missing';
     b.click(); return b.textContent.trim();
   })()`);
-  await sleep(700);
+  // P3 Ngày 64: chờ hộp xác nhận từ chối mở thay chờ cứng 700ms.
+  await ctx.waitFor(`!!document.querySelector('dialog[open]')`, { timeoutMs: 10000, label: "hộp xác nhận từ chối mở" });
   await ctx.clickText("Từ chối sản phẩm");
-  await sleep(2000);
+  // P3 Ngày 64: chờ SP lô B biến khỏi hàng chờ thay chờ cứng 2000ms.
+  await ctx.waitFor(`!document.body.innerText.includes('E2E Từ chối 1')`, { timeoutMs: 10000, label: "SP lô B biến khỏi hàng chờ" });
   t = await ctx.text();
   checks.check("từ chối hàng loạt: SP lô B biến khỏi hàng chờ duyệt", !t.includes("E2E Từ chối 1"), rejectBtn);
   // Lô C nhỏ (2 hàng) → hoàn tác: chỉ xóa hàng còn chờ duyệt.
   const rowsC = [1, 2].map((i) => ({ name: `E2E Undo ${i}`, sku: `E2E-UNDO-0${i}`, price: "130000", category: "Hoa Tươi" }));
   await importBatch(ctx, "E2E-Nhap-Undo", rowsC);
   await ctx.clickText("Tiếp tục xác nhận");
-  await sleep(800);
+  // P3 Ngày 64: chờ ô xác nhận quyền hiện thay chờ cứng 800ms.
+  await ctx.waitFor(`!!document.querySelector('input[name="rightsConfirmed"]')`, { timeoutMs: 10000, label: "ô xác nhận quyền hiện (lô C)" });
   await ctx.eval(`(() => { document.querySelector('input[name="rightsConfirmed"]')?.click(); })()`);
   await ctx.fillById("imp-retype", "E2E-Nhap-Undo");
   await ctx.clickText("Xác nhận");
@@ -378,16 +399,24 @@ export async function run(ctx) {
   checks.check("lấy được id lô nhập C", !!batchCId, batchCId || "");
   if (batchCId) {
     await ctx.nav(`/admin/products/import?batch=${batchCId}`);
-    await sleep(1500);
+    // P3 Ngày 64: chờ nút Hoàn tác lô hiện thay chờ cứng 1500ms.
+    await ctx.waitFor(`[...document.querySelectorAll('button')].some(b => b.offsetParent !== null && b.textContent.trim() === 'Hoàn tác lô')`, { timeoutMs: 10000, label: "nút Hoàn tác lô hiện (lô C)" });
     await ctx.clickText("Hoàn tác lô");
-    await sleep(700);
+    // P3 Ngày 64: chờ hộp xác nhận mở thay chờ cứng 700ms.
+    await ctx.waitFor(`!!document.querySelector('dialog[open]')`, { timeoutMs: 10000, label: "hộp xác nhận hoàn tác mở (lô C)" });
     await ctx.eval(`(() => {
       const b = [...document.querySelectorAll('button')].find(x => x.offsetParent !== null && x.textContent.trim() === 'Hoàn tác lô' && x.closest('dialog'));
       b?.click();
     })()`);
-    await sleep(2000);
+    // P3 Ngày 64: chờ thông báo "Đã hoàn tác: xóa …" hiện thay chờ cứng
+    // 2000ms — phải khớp đúng thông báo kết quả của action, KHÔNG dùng
+    // /Hoàn tác/i chung chung (nút "Hoàn tác lô" trên trang cũng khớp
+    // nên chờ đó qua ngay trước khi action chạy xong — lần 1 đã rớt
+    // đúng chỗ này: nav sang hàng chờ khi lô A chưa xóa xong).
+    await ctx.waitFor(`document.body.innerText.includes('Đã hoàn tác: xóa')`, { timeoutMs: 30000, label: "thông báo hoàn tác lô C hiện" });
     await ctx.nav("/admin/products?source=review");
-    await sleep(1200);
+    // P3 Ngày 64: chờ SP lô C biến khỏi hàng chờ thay chờ cứng 1200ms.
+    await ctx.waitFor(`!document.body.innerText.includes('E2E Undo 1')`, { timeoutMs: 10000, label: "SP lô C biến khỏi hàng chờ" });
     t = await ctx.text();
     checks.check("hoàn tác lô C: SP chờ duyệt của lô biến khỏi hàng chờ duyệt", !t.includes("E2E Undo 1"));
   }
@@ -399,18 +428,24 @@ export async function run(ctx) {
   // còn mở nên không kiểm lại quy tắc đó ở đây.)
   if (batchAId) {
     await ctx.nav(`/admin/products/import?batch=${batchAId}`);
-    await sleep(1500);
+    // P3 Ngày 64: chờ nút Hoàn tác lô hiện thay chờ cứng 1500ms.
+    await ctx.waitFor(`[...document.querySelectorAll('button')].some(b => b.offsetParent !== null && b.textContent.trim() === 'Hoàn tác lô')`, { timeoutMs: 10000, label: "nút Hoàn tác lô hiện (lô A)" });
     await ctx.clickText("Hoàn tác lô");
-    await sleep(700);
+    // P3 Ngày 64: chờ hộp xác nhận mở thay chờ cứng 700ms.
+    await ctx.waitFor(`!!document.querySelector('dialog[open]')`, { timeoutMs: 10000, label: "hộp xác nhận hoàn tác mở (lô A)" });
     await ctx.eval(`(() => {
       const b = [...document.querySelectorAll('button')].find(x => x.offsetParent !== null && x.textContent.trim() === 'Hoàn tác lô' && x.closest('dialog'));
       b?.click();
     })()`);
-    await sleep(2000);
+    // P3 Ngày 64: chờ thông báo "Đã hoàn tác: xóa …" hiện thay chờ cứng
+    // 2000ms — phải khớp đúng thông báo kết quả của action (xem ghi chú
+    // ở lô C: /Hoàn tác/i chung chung khớp cả nút nên qua ngay).
+    await ctx.waitFor(`document.body.innerText.includes('Đã hoàn tác: xóa')`, { timeoutMs: 30000, label: "thông báo hoàn tác lô A hiện" });
     t = await ctx.text();
     checks.check("hoàn tác lô A chạy xong (có thông báo)", /Hoàn tác|đã hoàn tác/i.test(t), t.slice(0, 150));
     await ctx.nav("/admin/products?source=review");
-    await sleep(1200);
+    // P3 Ngày 64: chờ SP lô A biến khỏi hàng chờ thay chờ cứng 1200ms.
+    await ctx.waitFor(`!document.body.innerText.includes('E2E Nhập 1')`, { timeoutMs: 10000, label: "SP lô A biến khỏi hàng chờ" });
     t = await ctx.text();
     checks.check("hoàn tác lô A: SP nhập biến khỏi hàng chờ duyệt", !t.includes("E2E Nhập 1"));
     const shopAfterUndoA = await fetch(`${ctx.shared.base}/hoa-tuoi/e2e-nhap-1`);
@@ -466,12 +501,14 @@ export async function run(ctx) {
   const origHotline = await ctx.eval(`document.querySelector('#cs-hotline')?.value || ''`);
   await ctx.fillById("cs-hotline", "0900000001");
   await ctx.clickText("Lưu thông tin liên hệ");
-  await sleep(1500);
+  // P3 Ngày 64: chờ ô hotline hiện số mới thay chờ cứng 1500ms.
+  await ctx.waitFor(`document.querySelector('#cs-hotline')?.value === '0900000001'`, { timeoutMs: 10000, label: "hotline mới đã lưu" });
   const savedHotline = await ctx.eval(`document.querySelector('#cs-hotline')?.value || ''`);
   checks.check("lưu hotline mới trong Cài đặt → Liên hệ", savedHotline === "0900000001", savedHotline);
   await ctx.fillById("cs-hotline", origHotline);
   await ctx.clickText("Lưu thông tin liên hệ");
-  await sleep(1500);
+  // P3 Ngày 64: chờ ô hotline về số gốc thay chờ cứng 1500ms.
+  await ctx.waitFor(`document.querySelector('#cs-hotline')?.value === ${JSON.stringify(origHotline)}`, { timeoutMs: 10000, label: "hotline gốc đã trả lại" });
   const restoredHotline = await ctx.eval(`document.querySelector('#cs-hotline')?.value || ''`);
   checks.check("trả lại hotline gốc", restoredHotline === origHotline, restoredHotline);
 
@@ -492,7 +529,8 @@ export async function run(ctx) {
   await ctx.fillById("bk-accountName", "E2E TEST");
   await ctx.fillById("bk-confirmPassword", pw);
   await ctx.clickText("Lưu thông tin ngân hàng");
-  await sleep(2000);
+  // P3 Ngày 64: chờ thông báo đã lưu thay chờ cứng 2000ms.
+  await ctx.waitFor(`/Đã lưu|thành công/i.test(document.body.innerText)`, { timeoutMs: 10000, label: "thông báo lưu ngân hàng hiện" });
   t = await ctx.text();
   checks.check("lưu cài đặt ngân hàng (có nhập lại mật khẩu)", !/không đúng|sai mật khẩu/i.test(t) && /Đã lưu|thành công/i.test(t), t.slice(0, 150));
   await ctx.screenshot("admin-bank-1440");

@@ -19,7 +19,8 @@ async function addFirstProductToCart(ctx, qty = 1) {
     await ctx.click('button[aria-label="Tăng số lượng"]');
   }
   await ctx.click('[data-testid="add-to-cart"]');
-  await sleep(1000);
+  // P3 Ngày 64: chờ có điều kiện thay chờ cứng 1000ms.
+  await ctx.waitFor(`document.body.innerText.includes('✓ Đã thêm') || document.body.innerText.includes('Đã thêm vào giỏ hàng')`, { timeoutMs: 10000, label: "thêm vào giỏ xong" });
   return slug;
 }
 
@@ -39,7 +40,8 @@ export async function run(ctx) {
 
   // --- Sửa số lượng → tổng đổi (bấm nút + trong giỏ) ---
   await ctx.click('button[aria-label^="Tăng số lượng"]');
-  await sleep(1800);
+  // P3 Ngày 64: chờ tổng tiền đổi thay chờ cứng 1800ms.
+  await ctx.waitFor(`(() => { const el = document.querySelector('[data-testid="cart-subtotal"]'); return !!el && el.textContent !== ${JSON.stringify(subtotal1)}; })()`, { timeoutMs: 10000, label: "tổng tiền giỏ đổi sau khi tăng số lượng" });
   const subtotal2 = await ctx.eval(`(() => {
     const el = document.querySelector('[data-testid="cart-subtotal"]');
     return el ? el.textContent : '';
@@ -72,10 +74,14 @@ export async function run(ctx) {
   })();
   checks.check("xóa dòng hàng hiện toast Hoàn tác", removed === "toast-ok", removed);
   await ctx.clickText("Hoàn tác");
-  await sleep(1500);
+  // P3 Ngày 64: chờ giỏ có hàng lại thay chờ cứng 1500ms.
+  await ctx.waitFor(`/₫/.test(document.body.innerText) && !/đang trống/i.test(document.body.innerText)`, { timeoutMs: 10000, label: "hoàn tác thêm lại dòng hàng" });
   t = await ctx.text();
   checks.check("Hoàn tác thêm lại đúng dòng hàng", /₫/.test(t) && !/đang trống/i.test(t));
   // Xóa lần 2, để toast hết hạn → giỏ trống.
+  // P3 Ngày 64: GIỮ chờ cứng 6500ms — chờ toast HẾT HẠN là chờ thời
+  // gian thật, không có điều kiện DOM nào thay thế được (toast phải
+  // tự biến mất sau ~5-6 giây thì giỏ mới trống).
   await clickRemove();
   await sleep(6500);
   await ctx.nav("/cart");
@@ -89,7 +95,8 @@ export async function run(ctx) {
   await ctx.fillById("field-senderPhone", "0901234567");
   // Chưa điền địa chỉ/ngày giao → gửi → phải báo lỗi, focus trường lỗi đầu.
   await ctx.clickText("Tiến hành đặt hàng");
-  await sleep(1200);
+  // P3 Ngày 64: chờ thông báo lỗi hiện thay chờ cứng 1200ms.
+  await ctx.waitFor(`!!document.querySelector('[role="alert"]')`, { timeoutMs: 10000, label: "thông báo lỗi checkout hiện" });
   const errState = await ctx.eval(`(() => {
     const active = document.activeElement;
     return {
@@ -118,11 +125,13 @@ export async function run(ctx) {
   await ctx.eval(`(() => {
     document.querySelector('input[name="deliveryMethod"][value="SCHEDULED"]')?.click();
   })()`);
-  await sleep(500);
+  // P3 Ngày 64: chờ ô ngày giao sẵn sàng thay chờ cứng 500ms.
+  await ctx.waitFor(`(() => { const el = document.querySelector('#field-deliveryDate'); return !!el && !el.disabled; })()`, { timeoutMs: 10000, label: "ô ngày giao sẵn sàng" });
   // Ngày giao = ngày mai (giờ VN = UTC+7).
   const tomorrow = new Date(Date.now() + 7 * 3600 * 1000 + 24 * 3600 * 1000).toISOString().slice(0, 10);
   await ctx.fillById("field-deliveryDate", tomorrow);
-  await sleep(600);
+  // P3 Ngày 64: chờ khung giờ giao hiện thay chờ cứng 600ms.
+  await ctx.waitFor(`[...document.querySelectorAll('input[name="deliverySlot"]')].some(r => !r.disabled)`, { timeoutMs: 10000, label: "khung giờ giao hiện" });
   const slotOk = await ctx.eval(`(() => {
     const radios = [...document.querySelectorAll('input[name="deliverySlot"]')].filter(r => !r.disabled);
     if (!radios.length) return 'no-slot';
@@ -137,7 +146,8 @@ export async function run(ctx) {
   })()`);
   await ctx.clickText("Tiến hành đặt hàng");
   await ctx.waitFor(`location.pathname.startsWith('/order/')`, { timeoutMs: 15000, label: "về trang cảm ơn /order/<mã>" });
-  await sleep(800);
+  // P3 Ngày 64: chờ tiêu đề cảm ơn hiện thay chờ cứng 800ms.
+  await ctx.waitFor(`document.body.innerText.includes('Đặt hàng thành công')`, { timeoutMs: 10000, label: "trang cảm ơn hiện" });
   const thankUrl = await ctx.url();
   orderCode = thankUrl.split("/order/")[1]?.split("?")[0] ?? null;
   t = await ctx.text();
@@ -148,12 +158,14 @@ export async function run(ctx) {
   // --- Admin thấy đơn ---
   await ctx.loginAdmin(ctx.shared.adminPassword);
   await ctx.nav("/admin/orders");
-  await sleep(1000);
+  // P3 Ngày 64: chờ mã đơn hiện ở danh sách thay chờ cứng 1000ms.
+  await ctx.waitFor(`document.body.innerText.includes(${JSON.stringify(orderCode || "")})`, { timeoutMs: 10000, label: "đơn mới hiện ở danh sách đơn" });
   t = await ctx.text();
   checks.check("admin thấy đơn mới trong danh sách đơn", !!orderCode && t.includes(orderCode), orderCode || "");
   if (orderCode) {
     await ctx.nav(`/admin/orders/${orderCode}`);
-    await sleep(800);
+    // P3 Ngày 64: chờ tên người gửi hiện ở chi tiết đơn thay chờ cứng 800ms.
+    await ctx.waitFor(`document.body.innerText.includes(${JSON.stringify(SENDER)})`, { timeoutMs: 10000, label: "chi tiết đơn hiện tên người gửi" });
     t = await ctx.text();
     checks.check("admin mở được chi tiết đơn (tên + tổng tiền)", t.includes(SENDER) && /₫/.test(t));
   }

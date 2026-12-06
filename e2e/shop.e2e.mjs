@@ -39,7 +39,8 @@ export async function run(ctx) {
       const b = [...document.querySelectorAll('header button')].find(x => x.textContent.includes('Xem thêm'));
       b?.click();
     })()`);
-    await sleep(600);
+    // P3 Ngày 64: chờ menu mở thay chờ cứng 600ms.
+    await ctx.waitFor(`!!document.querySelector('[data-testid="more-menu"], [aria-label="Danh mục khác"]')`, { timeoutMs: 10000, label: "menu Xem thêm mở" });
     const moreText = await ctx.eval(`(() => {
       const dd = document.querySelector('[data-testid="more-menu"], [aria-label="Danh mục khác"]');
       return (dd ? dd.innerText : document.body.innerText).slice(0, 400);
@@ -56,7 +57,8 @@ export async function run(ctx) {
     b.click();
     return { has: true };
   })()`);
-  await sleep(600);
+  // P3 Ngày 64: chờ menu mở thay chờ cứng 600ms.
+  if (more1024.has) await ctx.waitFor(`!!document.querySelector('[data-testid="more-menu"], [aria-label="Danh mục khác"]')`, { timeoutMs: 10000, label: "menu Xem thêm mở (1024)" });
   if (more1024.has) {
     const moreText = await ctx.eval(`(() => {
       const dd = document.querySelector('[data-testid="more-menu"], [aria-label="Danh mục khác"]');
@@ -75,7 +77,8 @@ export async function run(ctx) {
     if (!b) return false;
     b.click(); return true;
   })()`);
-  await sleep(600);
+  // P3 Ngày 64: chờ menu mobile hiện chữ Hoa thay chờ cứng 600ms.
+  if (mobileMenu) await ctx.waitFor(`/Hoa/.test(document.body.innerText)`, { timeoutMs: 10000, label: "menu mobile hiện danh mục" });
   t = await ctx.text();
   checks.check("390: mở menu mobile thấy danh mục", mobileMenu && /Hoa/.test(t));
   await ctx.screenshot("shop-mobile-menu-390");
@@ -104,7 +107,10 @@ export async function run(ctx) {
   await ctx.nav("/hoa-tuoi");
   await ctx.fill("#sx", "gia-tang");
   await ctx.eval(`document.querySelector('#sx')?.closest('form')?.requestSubmit()`);
-  await sleep(1200);
+  // P3 Ngày 64: chờ URL đổi sang sx=gia-tang thay chờ cứng 1200ms.
+  // (waitUrl chỉ kiểm pathname nên KHÔNG dùng được cho query param —
+  // lần 1 rớt đúng chỗ này; chờ location.href.)
+  await ctx.waitFor(`location.href.includes('sx=gia-tang')`, { timeoutMs: 10000, label: "URL chứa sx=gia-tang" });
   const u = await ctx.url();
   prices = await ctx.eval(readPrices);
   checks.check("select Sắp xếp đổi URL + thứ tự", u.includes("sx=gia-tang") && prices.length >= 2 && prices.every((v, i) => i === 0 || v >= prices[i - 1]), u);
@@ -120,7 +126,8 @@ export async function run(ctx) {
   if (slug) {
     await armPerfObserver(ctx.cdp, page);
     await ctx.nav(`/hoa-tuoi/${slug}`);
-    await sleep(1500);
+    // P3 Ngày 64: chờ trang SP có giá + nút mua thay chờ cứng 1500ms.
+    await ctx.waitFor(`/₫/.test(document.body.innerText) && /thêm vào giỏ/i.test(document.body.innerText)`, { timeoutMs: 10000, label: "trang SP có giá + nút mua" });
     t = (await ctx.text()).replace(/\s+/g, " ");
     // innerText phản ánh text-transform: uppercase của CSS nên so
     // khớp không phân biệt hoa/thường.

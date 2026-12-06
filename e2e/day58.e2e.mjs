@@ -6,7 +6,6 @@
 //   (c) đổi khoảng ngày ở /admin/revenue → số liệu đổi đúng.
 // Đơn mang tên người gửi "E2E ..." để cleanup nhận diện được; mã
 // E2E10 do e2e-db seed-voucher gieo (giảm 10%, không giới hạn).
-import { sleep } from "./lib/cdp.mjs";
 
 const SENDER = "E2E Day58 Khach";
 const SENDER_PHONE = "0901234567";
@@ -27,7 +26,8 @@ async function addFirstProductToCart(ctx, qty = 1) {
     await ctx.click('button[aria-label="Tăng số lượng"]');
   }
   await ctx.click('[data-testid="add-to-cart"]');
-  await sleep(1000);
+  // P3 Ngày 64: chờ có điều kiện thay chờ cứng 1000ms.
+  await ctx.waitFor(`document.body.innerText.includes('✓ Đã thêm') || document.body.innerText.includes('Đã thêm vào giỏ hàng')`, { timeoutMs: 10000, label: "thêm vào giỏ xong" });
   return slug;
 }
 
@@ -54,10 +54,12 @@ export async function run(ctx) {
   await ctx.eval(`(() => {
     document.querySelector('input[name="deliveryMethod"][value="SCHEDULED"]')?.click();
   })()`);
-  await sleep(500);
+  // P3 Ngày 64: chờ ô ngày giao sẵn sàng thay chờ cứng 500ms.
+  await ctx.waitFor(`(() => { const el = document.querySelector('#field-deliveryDate'); return !!el && !el.disabled; })()`, { timeoutMs: 10000, label: "ô ngày giao sẵn sàng" });
   const tomorrow = new Date(Date.now() + 7 * 3600 * 1000 + 24 * 3600 * 1000).toISOString().slice(0, 10);
   await ctx.fillById("field-deliveryDate", tomorrow);
-  await sleep(600);
+  // P3 Ngày 64: chờ khung giờ giao hiện thay chờ cứng 600ms.
+  await ctx.waitFor(`[...document.querySelectorAll('input[name="deliverySlot"]')].some(r => !r.disabled)`, { timeoutMs: 10000, label: "khung giờ giao hiện" });
   const slotOk = await ctx.eval(`(() => {
     const radios = [...document.querySelectorAll('input[name="deliverySlot"]')].filter(r => !r.disabled);
     if (!radios.length) return 'no-slot';
@@ -85,7 +87,8 @@ export async function run(ctx) {
 
   await ctx.clickText("Tiến hành đặt hàng");
   await ctx.waitFor(`location.pathname.startsWith('/order/')`, { timeoutMs: 15000, label: "về trang cảm ơn /order/<mã>" });
-  await sleep(800);
+  // P3 Ngày 64: chờ tiêu đề cảm ơn hiện thay chờ cứng 800ms.
+  await ctx.waitFor(`document.body.innerText.includes('Đặt hàng thành công')`, { timeoutMs: 10000, label: "trang cảm ơn hiện" });
   const thankUrl = await ctx.url();
   orderCode = thankUrl.split("/order/")[1]?.split("?")[0] ?? null;
   let t = await ctx.text();
@@ -126,7 +129,8 @@ export async function run(ctx) {
   // --- Admin thấy dòng giảm giá trên chi tiết đơn (P1.1, mức e2e) ---
   await ctx.loginAdmin(ctx.shared.adminPassword);
   await ctx.nav(`/admin/orders/${orderCode}`);
-  await sleep(800);
+  // P3 Ngày 64: chờ dòng giảm giá hiện thay chờ cứng 800ms.
+  await ctx.waitFor(`document.body.innerText.includes(${JSON.stringify(`Giảm giá (mã ${VOUCHER})`)})`, { timeoutMs: 10000, label: "dòng giảm giá hiện ở chi tiết đơn" });
   t = await ctx.text();
   checks.check("admin chi tiết đơn hiện dòng giảm giá mã E2E10", t.includes(`Giảm giá (mã ${VOUCHER})`), "");
 
@@ -135,7 +139,8 @@ export async function run(ctx) {
   await ctx.fillById("field-code", orderCode);
   await ctx.fillById("field-phone", WRONG_PHONE);
   await ctx.clickText("Tra cứu đơn hàng");
-  await sleep(1200);
+  // P3 Ngày 64: chờ thông báo không tìm thấy thay chờ cứng 1200ms.
+  await ctx.waitFor(`document.body.innerText.includes('Không tìm thấy đơn hàng')`, { timeoutMs: 10000, label: "thông báo không tìm thấy hiện" });
   t = await ctx.text();
   checks.check("tra cứu sai SĐT → báo không tìm thấy", /Không tìm thấy đơn hàng/.test(t), "");
   const hasResult = await ctx.eval(`!!document.querySelector('[data-testid="lookup-result"]')`);
@@ -144,7 +149,9 @@ export async function run(ctx) {
 
   // --- Hoàn tất đơn để có doanh thu hôm nay (chuẩn bị cho (c)) ---
   await ctx.nav(`/admin/orders/${orderCode}`);
-  for (const label of ["Xác nhận đơn", "Bắt đầu giao", "Hoàn tất giao"]) {
+  const statusLabels = ["Xác nhận đơn", "Bắt đầu giao", "Hoàn tất giao"];
+  for (let si = 0; si < statusLabels.length; si++) {
+    const label = statusLabels[si];
     const clicked = await ctx.eval(`(() => {
       const b = document.querySelector('button[aria-label=${JSON.stringify(label)}]');
       if (!b) return 'missing';
@@ -152,7 +159,14 @@ export async function run(ctx) {
       return 'ok';
     })()`);
     checks.check(`đổi trạng thái: bấm '${label}'`, clicked === "ok", clicked);
-    await sleep(1500);
+    // P3 Ngày 64: chờ nút trạng thái kế tiếp (hoặc huy hiệu 'Đã giao'
+    // ở bước cuối) thay chờ cứng 1500ms — nút chỉ xuất hiện sau khi
+    // máy chủ cập nhật + trang render lại.
+    if (si < statusLabels.length - 1) {
+      await ctx.waitFor(`!![...document.querySelectorAll('button[aria-label]')].find(b => b.getAttribute('aria-label') === ${JSON.stringify(statusLabels[si + 1])})`, { timeoutMs: 15000, label: `nút trạng thái kế tiếp (${statusLabels[si + 1]}) hiện` });
+    } else {
+      await ctx.waitFor(`document.body.innerText.includes('Đã giao')`, { timeoutMs: 15000, label: "huy hiệu 'Đã giao' hiện" });
+    }
   }
   t = await ctx.text();
   checks.check("đơn đã hoàn tất (huy hiệu 'Đã giao')", /Đã giao/.test(t), "");
@@ -167,7 +181,8 @@ export async function run(ctx) {
   // chẩn đoán 3 null ở run 1 Ngày 58 — KHÔNG tự kết luận là flake.
   const readTotal = async (from, to, tag) => {
     await ctx.nav(`/admin/revenue?from=${from}&to=${to}`);
-    await sleep(800);
+    // P3 Ngày 64: chờ nhãn tổng doanh thu hiện thay chờ cứng 800ms.
+    await ctx.waitFor(`[...document.querySelectorAll('p')].some(p => p.textContent.trim() === 'Tổng doanh thu')`, { timeoutMs: 10000, label: "nhãn tổng doanh thu hiện" });
     const res = await ctx.eval(`(() => {
       const ps = [...document.querySelectorAll('p')];
       const label = ps.find(p => p.textContent.trim() === 'Tổng doanh thu');

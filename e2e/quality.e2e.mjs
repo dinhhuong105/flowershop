@@ -58,8 +58,23 @@ export async function run(ctx) {
   for (const [p, needle, minLen] of noJsChecks) {
     try {
       await ctx.cdp.send("Page.navigate", { url: `${ctx.shared.base}${p}` }, noJsPage);
-      await sleep(1800);
-      const bodyText = await evaljs(ctx.cdp, noJsPage, "document.body.innerText");
+      // P3 Ngày 64: poll nội dung thay chờ cứng 1800ms (trang tắt JS
+      // nên không dùng ctx.waitFor của phiên chính — poll trực tiếp
+      // qua evaljs trên noJsPage, tối đa ~10s).
+      let bodyText = "";
+      for (let i = 0; i < 25; i++) {
+        try {
+          // P3 Ngày 64 (sửa lần 2): document.body có thể null ngay sau
+          // navigate (trang chưa parse xong <body>) → evaljs ném
+          // TypeError và catch ngoài đánh FAIL ngay (lần 1 rớt "/").
+          // Đọc có guard + nuốt lỗi từng vòng, chỉ tính là "chưa sẵn".
+          bodyText = await evaljs(ctx.cdp, noJsPage, "document.body ? document.body.innerText : ''");
+        } catch {
+          bodyText = "";
+        }
+        if (bodyText.length > minLen && needle.test(bodyText)) break;
+        await sleep(400);
+      }
       checks.check(`tắt JS: ${p} vẫn có nội dung`, bodyText.length > minLen && needle.test(bodyText), `len=${bodyText.length}`);
     } catch (err) {
       checks.check(`tắt JS: ${p} vẫn có nội dung`, false, String(err).slice(0, 200));
@@ -84,11 +99,27 @@ export async function run(ctx) {
     await ctx.viewport(w, w < 768 ? 844 : 1000);
     await armPerfObserver(ctx.cdp, page);
     await ctx.nav(p);
-    await sleep(2000);
+    // P3 Ngày 64: chờ nội dung chính render thay chờ cứng 2000ms.
+    // (Sửa lần 3: LCP KHÔNG ghi được ở Chrome headless này — probe
+    // trực tiếp trang / đã tải xong: window.__lcp.ms vẫn null VÀ
+    // getEntriesByType('largest-contentful-paint') rỗng, dù observer
+    // đã arm và trang render đầy đủ. Không chờ LCP nữa; vòng ổn định
+    // CLS phía dưới mới là điều kiện lắng thực sự trước khi đo.)
+    await ctx.waitFor(`document.body.innerText.length > 100`, { timeoutMs: 10000, label: "nội dung trang CLS hiện" });
     await ctx.eval(`(async () => { const h = document.body.scrollHeight;
       for (let y = 0; y <= h; y += 400) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 120)); }
       window.scrollTo(0, 0); })()`, true);
-    await sleep(1200);
+    // P3 Ngày 64: chờ CLS ổn định (số layout-shift không tăng trong
+    // 2 lần đo liên tiếp cách nhau 400ms) thay chờ cứng 1200ms.
+    // (Sửa lần 2: getEntriesByType('layout-shift') cũng trả [] như LCP
+    // — CLS thật nằm ở window.__cls do observer cộng dồn. Lần 1 so
+    // sánh 0===0 nên vòng lặp thoát ngay, không chờ gì cả.)
+    for (let i = 0; i < 25; i++) {
+      const c1 = await ctx.eval(`Math.round((window.__cls || 0) * 1000) / 1000`);
+      await sleep(400);
+      const c2 = await ctx.eval(`Math.round((window.__cls || 0) * 1000) / 1000`);
+      if (c1 === c2) break;
+    }
     const perf = await collectPerf(ctx.cdp, page);
     checks.check(`CLS < 0,1 — ${p} @${w}`, perf.cls < 0.1, `cls=${perf.cls}`);
   }
@@ -100,7 +131,8 @@ export async function run(ctx) {
     await ctx.viewport(w, w < 768 ? 844 : 1000);
     for (const p of axePages) {
       await ctx.nav(p);
-      await sleep(1200);
+      // P3 Ngày 64: chờ nội dung trang hiện thay chờ cứng 1200ms.
+      await ctx.waitFor(`document.body.innerText.length > 100`, { timeoutMs: 10000, label: "nội dung trang axe hiện" });
       let violations = [];
       try {
         violations = await runAxe(ctx.cdp, page, ctx.repoRoot);

@@ -19,7 +19,6 @@
 // chạy sau / suite sau bắt đầu sạch (cửa sổ trượt chỉ 60 giây).
 // Không tạo mã giảm giá, không đặt đơn, không chạm dữ liệu thật.
 import { createHash } from "node:crypto";
-import { sleep } from "./lib/cdp.mjs";
 
 const WRONG_CODE = "E2EWRONG99"; // mã không tồn tại, không bao giờ được tạo
 const INVALID_ERROR = "Mã giảm giá không hợp lệ hoặc đã hết hạn.";
@@ -38,7 +37,9 @@ async function addFirstProductToCart(ctx) {
   if (!slug) throw new Error("không lấy được slug SP");
   await ctx.nav(`/hoa-tuoi/${slug}`);
   await ctx.click('[data-testid="add-to-cart"]');
-  await sleep(1000);
+  // P3 Ngày 64: chờ có điều kiện (nút hiện "✓ Đã thêm" / toast) thay
+  // chờ cứng 1000ms — nút chỉ hiện ~1,2 giây nên poll 400ms bắt được.
+  await ctx.waitFor(`document.body.innerText.includes('✓ Đã thêm') || document.body.innerText.includes('Đã thêm vào giỏ hàng')`, { timeoutMs: 10000, label: "thêm vào giỏ xong" });
 }
 
 async function voucherErrorText(ctx) {

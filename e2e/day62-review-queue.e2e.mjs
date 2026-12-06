@@ -13,7 +13,6 @@
 // và duyệt lẻ B bằng trang sửa (mặc định không chọn sẵn).
 // Dọn 3 SP qua e2e-db cleanup-review-queue (finally) — không đụng SP
 // thật, không tạo đơn, không chạm dữ liệu thật.
-import { sleep } from "./lib/cdp.mjs";
 
 const A = "E2E RV Hoa Hồng Sinh Nhật";
 const B = "E2E RV Kệ Hoa Khai Trương";
@@ -150,7 +149,8 @@ export async function run(ctx) {
     );
     checks.check("tick checkbox SP B", (await tickVisibleRow(ctx, B)) === "ok", "");
     checks.check("tick checkbox SP C", (await tickVisibleRow(ctx, C)) === "ok", "");
-    await sleep(500);
+    // P3 Ngày 64: chờ thanh thao tác hiện thay chờ cứng 500ms.
+    await ctx.waitFor(`document.body.innerText.includes('Đã chọn 2 sản phẩm')`, { timeoutMs: 10000, label: "thanh thao tác hiện sau khi tick 2 SP" });
     text = await reviewText(ctx);
     checks.check("đã chọn 2 SP thì hiện thanh thao tác", text.includes("Đã chọn 2 sản phẩm"), "");
     const approveDisabled = await ctx.eval(`(() => {
@@ -182,7 +182,8 @@ export async function run(ctx) {
       timeoutMs: 15000,
       label: "duyệt lẻ xong quay về hàng đợi",
     });
-    await sleep(500);
+    // P3 Ngày 64: bỏ chờ cứng 500ms — waitFor trên đã xác nhận về
+    // hàng đợi; nav() tiếp theo tự chờ readyState complete + 800ms.
     // Về lại hàng đợi: B hết chờ duyệt, A và C còn.
     await ctx.nav("/admin/products?source=review");
     text = await reviewText(ctx);

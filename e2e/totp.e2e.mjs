@@ -63,7 +63,8 @@ export async function run(ctx) {
   checks.check("xác nhận bật 2FA hiện 10 mã khôi phục (một lần duy nhất)", codes.length === 10, `n=${codes.length}`);
   recoveryCode = codes[0] || null;
   await ctx.click('[data-testid="totp-codes-saved"]');
-  await sleep(800);
+  // P3 Ngày 64: chờ trạng thái hiện "đang bật" thay chờ cứng 800ms.
+  await ctx.waitFor(`/đang bật|đã bật/i.test(document.querySelector('[data-testid="totp-status"]')?.textContent || '')`, { timeoutMs: 10000, label: "trạng thái 2FA đang bật" });
   const statusOn = await ctx.eval(`document.querySelector('[data-testid="totp-status"]')?.textContent || ''`);
   checks.check("sau khi bật, trạng thái 2FA là đang bật", /đang bật|đã bật/i.test(statusOn), statusOn);
   await ctx.screenshot("totp-enabled-1440");
@@ -78,7 +79,8 @@ export async function run(ctx) {
   // --- Sai mã bị từ chối ---
   await ctx.fillById("verify-code", wrongTotpCode(manualKey));
   await ctx.click('button[type="submit"]');
-  await sleep(1200);
+  // P3 Ngày 64: chờ thông báo mã không đúng thay chờ cứng 1200ms.
+  await ctx.waitFor(`/không đúng/i.test(document.body.innerText)`, { timeoutMs: 10000, label: "thông báo mã sai hiện" });
   let u = await ctx.url();
   t = await ctx.text();
   checks.check("nhập sai mã TOTP bị từ chối, ở lại trang xác minh", u.startsWith("/login/verify") && /không đúng/i.test(t), u);
@@ -98,7 +100,8 @@ export async function run(ctx) {
   await loginPasswordOnly(ctx);
   await ctx.fillById("verify-code", code2);
   await ctx.click('button[type="submit"]');
-  await sleep(1200);
+  // P3 Ngày 64: chờ thông báo mã không đúng thay chờ cứng 1200ms.
+  await ctx.waitFor(`/không đúng/i.test(document.body.innerText)`, { timeoutMs: 10000, label: "thông báo dùng lại mã hiện" });
   u = await ctx.url();
   t = await ctx.text();
   checks.check("dùng lại mã TOTP vừa dùng bị từ chối", u.startsWith("/login/verify") && /không đúng/i.test(t), u);
@@ -117,7 +120,8 @@ export async function run(ctx) {
     await loginPasswordOnly(ctx);
     await ctx.fillById("verify-code", recoveryCode);
     await ctx.click('button[type="submit"]');
-    await sleep(1200);
+    // P3 Ngày 64: chờ ở lại trang xác minh thay chờ cứng 1200ms.
+    await ctx.waitFor(`location.pathname.startsWith('/login/verify') && /không đúng/i.test(document.body.innerText)`, { timeoutMs: 10000, label: "mã khôi phục dùng lại bị từ chối" });
     u = await ctx.url();
     checks.check("mã khôi phục đã dùng rồi thì bị từ chối lần 2", u.startsWith("/login/verify"), u);
     // Vào lại bằng TOTP để tắt 2FA — mã mới phải ở bước khác
@@ -134,7 +138,8 @@ export async function run(ctx) {
   await ctx.fillById("totp-disable-password", pw);
   await ctx.fillById("totp-disable-code", totpCode(manualKey));
   await ctx.click('[data-testid="totp-disable"]');
-  await sleep(1500);
+  // P3 Ngày 64: chờ trạng thái về chưa bật thay chờ cứng 1500ms.
+  await ctx.waitFor(`/chưa bật|đang tắt|tắt/i.test(document.querySelector('[data-testid="totp-status"]')?.textContent || '')`, { timeoutMs: 10000, label: "trạng thái 2FA về chưa bật" });
   const statusOff = await ctx.eval(`document.querySelector('[data-testid="totp-status"]')?.textContent || ''`);
   checks.check("tắt 2FA xong trạng thái về chưa bật", /chưa bật|đang tắt|tắt/i.test(statusOff), statusOff);
   // Đăng nhập lại không còn hỏi mã.
@@ -164,17 +169,21 @@ export async function cleanup(ctx) {
         await waitNextStep();
         await ctx.fillById("verify-code", totpCode(manualKey));
         await ctx.click('button[type="submit"]');
-        await sleep(1500);
+        // P3 Ngày 64: chờ vào /admin thay chờ cứng 1500ms (cleanup:
+        // hết giờ thì ném lỗi để catch ngoài ghi log, như cũ).
+        await ctx.waitFor(`location.pathname.startsWith('/admin')`, { timeoutMs: 8000, label: "vào /admin để tắt 2FA (cleanup)" });
       }
       if (!(await ctx.url()).startsWith("/admin")) return;
       await ctx.nav("/admin/security");
-      await sleep(800);
+      // P3 Ngày 64: chờ ô trạng thái 2FA hiện thay chờ cứng 800ms.
+      await ctx.waitFor(`!!document.querySelector('[data-testid="totp-status"]')`, { timeoutMs: 10000, label: "ô trạng thái 2FA hiện (cleanup)" });
     }
     await waitNextStep();
     await ctx.fillById("totp-disable-password", ctx.shared.adminPassword);
     await ctx.fillById("totp-disable-code", totpCode(manualKey));
     await ctx.click('[data-testid="totp-disable"]');
-    await sleep(1200);
+    // P3 Ngày 64: chờ trạng thái về chưa bật thay chờ cứng 1200ms.
+    await ctx.waitFor(`/chưa bật|đang tắt|tắt/i.test(document.querySelector('[data-testid="totp-status"]')?.textContent || '')`, { timeoutMs: 10000, label: "trạng thái 2FA về chưa bật (cleanup)" });
     ctx.log("totp cleanup: đã tắt 2FA còn sót.");
   } catch (err) {
     ctx.log(`totp cleanup: không tắt được 2FA còn sót: ${err}`);

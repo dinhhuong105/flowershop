@@ -12,7 +12,6 @@
 // giờ VN đã nhập) và thông báo áp mã không chứa giờ.
 // Mã mang tiền tố E2E để cleanup cuối của runner dọn; không đặt đơn
 // nên không cần dọn đơn.
-import { sleep } from "./lib/cdp.mjs";
 
 const TZ = "America/Los_Angeles";
 let code = null;
@@ -28,7 +27,8 @@ async function addFirstProductToCart(ctx) {
   if (!slug) throw new Error("không lấy được slug SP");
   await ctx.nav(`/hoa-tuoi/${slug}`);
   await ctx.click('[data-testid="add-to-cart"]');
-  await sleep(1000);
+  // P3 Ngày 64: chờ có điều kiện thay chờ cứng 1000ms.
+  await ctx.waitFor(`document.body.innerText.includes('✓ Đã thêm') || document.body.innerText.includes('Đã thêm vào giỏ hàng')`, { timeoutMs: 10000, label: "thêm vào giỏ xong" });
 }
 
 export async function run(ctx) {
@@ -75,7 +75,8 @@ export async function run(ctx) {
 
   // --- Trang liệt kê: dòng của mã mới phải hiện 23:59 + đúng ngày VN ---
   await ctx.nav("/admin/vouchers");
-  await sleep(800);
+  // P3 Ngày 64: chờ dòng mã mới hiện thay chờ cứng 800ms.
+  await ctx.waitFor(`[...document.querySelectorAll('tbody tr')].some(x => x.textContent.includes(${JSON.stringify(code)}))`, { timeoutMs: 10000, label: "dòng mã mới hiện ở trang liệt kê" });
   const row = await ctx.eval(`(() => {
     const rows = [...document.querySelectorAll('tbody tr')];
     const r = rows.find(x => x.textContent.includes(${JSON.stringify(code)}));
@@ -97,7 +98,8 @@ export async function run(ctx) {
 
   // --- Mở lại form sửa: ô datetime-local vẫn hiện đúng 23:59 ngày mai VN ---
   await ctx.nav(row.href);
-  await sleep(800);
+  // P3 Ngày 64: chờ ô hạn có giá trị thay chờ cứng 800ms.
+  await ctx.waitFor(`(document.querySelector('#field-expiresAt')?.value || '').length > 0`, { timeoutMs: 10000, label: "ô hạn đã có giá trị" });
   const back = await ctx.eval(`(() => {
     const el = document.querySelector('#field-expiresAt');
     return el ? el.value : '';
