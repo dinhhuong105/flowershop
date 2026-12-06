@@ -57,3 +57,9 @@ backup-*.bin
 
 # Bằng chứng khi test:head rớt (Ngày 29 F) — HTML đầy đủ + log server, không commit.
 docs/baselines/head/failures/
+
+# Snapshot crawl EdenGift (Ngày 61): JSON + ảnh tải về chỉ để kiểm
+# lại trước khi import, không bao giờ commit (nằm ngoài repo ở
+# ~/workspace/day61-shots/edengift-snapshot; chặn luôn nếu ai chạy
+# script với --out trong repo).
+edengift-snapshot/

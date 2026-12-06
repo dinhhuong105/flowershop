@@ -5,10 +5,19 @@
 //
 // Căn cứ: Henry quyết 06/12/2026 đổi quy tắc EdenGift — chấp nhận
 // lấy dữ liệu thật từ https://edengift.com.vn/categories/hoa-tuoi
-// (xem ~/workspace/edengift-import-khao-sat.md §3).
+// (xem ~/workspace/edengift-import-khao-sat.md §3) + đặc tả Claude
+// Ngày 61 (~/workspace/ngay-61-dac-ta.md).
 //
-// Cấu trúc trang đã xác minh 06/12 (fixture thật trong
-// src/lib/import/fixtures/edengift/):
+// Phạm vi dữ liệu (đặc tả Claude P2 + quyết định của Henry
+// 06/12 ~20:24 — THẮNG khuyến nghị của Claude): CHỈ tên, giá gốc,
+// giá bán, danh mục, ảnh. KHÔNG lấy mô tả, KHÔNG lấy SKU. Nhập CẢ
+// giá gốc và giá bán; shop tự tính % khuyến mãi từ 2 giá
+// (getDisplayPrice), không lấy nhãn giảm có sẵn của EdenGift.
+// Bỏ chuỗi "EdenGift" nếu nằm trong tên. Crawl chậm: UA nhận diện
+// được, tối đa 1 request/2 giây.
+//
+// Cấu trúc trang đã xác minh 06/12 (fixture TỰ VIẾT trong
+// src/lib/import/fixtures/edengift/ — không lưu trang gốc):
 // - Danh mục: mỗi SP là một <article> với <a href="/products/<slug>">,
 //   <img src=".../product.template/<id>/image_1024">, <h3> tên, nhãn
 //   "Giao nhanh", giá bán + giá gốc gạch (line-through). Không có link
@@ -16,12 +25,8 @@
 //   không còn SP mới, giới hạn cứng 10 trang.
 // - Chi tiết: gallery là các <a data-fancybox="product-gallery-<id>"
 //   data-src=".../image_1920"> (mỗi SP thực tế chỉ 1 ảnh — kiểm 3 SP
-//   mẫu; parser vẫn lấy hết nếu gallery có nhiều ảnh); SKU trong
-//   <span> sau "SKU:"; "Còn hàng"/"Hết hàng"; mô tả chỉ lấy đoạn
-//   riêng trong <div class="prose"><div>…</div></div> sau heading
-//   "Câu chuyện phía sau món quà", bỏ dòng giới thiệu chung
-//   ("Một vài ghi chú để bạn hiểu rõ hơn…") + toàn bộ văn bản mẫu
-//   (Tư vấn chọn / Cân nhắc / Giải đáp / Cam kết / đánh giá).
+//   mẫu; parser vẫn lấy hết nếu gallery có nhiều ảnh); "Còn hàng"/
+//   "Hết hàng"; giá bán đứng trước giá gốc.
 //
 // LƯU Ý ĐỘ LỆCH so với thiết kế §3.2 (ghi rõ, không tự đổi phạm vi):
 // - Product.sourceName lưu theo batch.sourceName = "edengift-hoa-tuoi"
@@ -39,8 +44,6 @@ import {
   type NormalizedRow,
 } from "@/lib/import/parse";
 import {
-  MAX_PRODUCT_DESCRIPTION_LENGTH,
-  PRODUCT_SKU_RE,
   PRODUCT_SLUG_RE,
 } from "@/lib/admin/product-validation";
 
@@ -54,20 +57,19 @@ export const EDENGIFT_CATEGORY_NAME = "Hoa tươi";
 export const EDENGIFT_CATEGORY_SLUG = "hoa-tuoi";
 /** Giới hạn cứng số trang danh mục mỗi lần crawl (thiết kế §3.1). */
 export const EDENGIFT_MAX_PAGES = 10;
-/** Nghỉ giữa các lần tải (lịch sự với máy chủ nguồn). */
-export const EDENGIFT_CRAWL_DELAY_MS = 500;
-/** UA trình duyệt cho crawl HTML (tránh bị chặn bot). */
-export const EDENGIFT_BROWSER_USER_AGENT =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+/** Nghỉ giữa các lần tải: tối đa 1 request/2 giây (đặc tả Claude P1). */
+export const EDENGIFT_CRAWL_DELAY_MS = 2000;
+/** UA nhận diện được (đặc tả Claude P1) — KHÔNG giả trình duyệt. */
+export const EDENGIFT_CRAWL_USER_AGENT =
+  "FlowerShop-EdenGift-Import/1.0 (+https://flowershop-steel.vercel.app)";
 /** Căn cứ quyền sử dụng ghi vào lô (quyết định của Henry 06/12/2026). */
 export const EDENGIFT_RIGHTS_CONFIRMED_BY = "Henry, 06/12/2026";
 export const EDENGIFT_RIGHTS_NOTE =
   "Căn cứ: Henry quyết 06/12/2026 đổi quy tắc EdenGift — chấp nhận lấy dữ liệu thật từ edengift.com.vn (danh mục hoa tươi). Bước xác nhận quyền ở wizard vẫn hiển thị trạng thái đã xác nhận theo quyết định này.";
 /** Hết thời gian mỗi lần tải HTML qua safeFetch (VM qua proxy có thể chậm). */
 export const EDENGIFT_FETCH_TIMEOUT_MS = 30_000;
-/** Dòng giới thiệu chung sau heading "Câu chuyện…" — luôn bỏ. */
-export const EDENGIFT_STORY_INTRO =
-  "Một vài ghi chú để bạn hiểu rõ hơn về thiết kế, cách hoàn thiện và trải nghiệm nhận quà.";
+/** Chuỗi phải bỏ khỏi tên SP khi nhập (đặc tả Claude P2). */
+export const EDENGIFT_NAME_STRIP_RE = /eden\s?gift/gi;
 
 export type EdenGiftCard = {
   slug: string;
@@ -83,10 +85,6 @@ export type EdenGiftCard = {
 
 export type EdenGiftDetail = {
   slug: string;
-  /** Chỉ đoạn chuyện riêng; "" khi trang không có đoạn đó. */
-  description: string;
-  /** null khi không có / không khớp mẫu SKU. */
-  sku: string | null;
   inStock: boolean;
   /** URL ảnh gallery đã bỏ query, lớn nhất trước. */
   images: string[];
@@ -107,17 +105,21 @@ export class EdenGiftBlockedError extends Error {
 
 export type HtmlFetcher = (url: string) => Promise<{ status: number; body: string }>;
 
-/** Tải HTML qua safeFetch kind "html" + UA trình duyệt (Ngày 61 R4:
+/** Tải HTML qua safeFetch kind "html" + UA nhận diện được (Ngày 61:
  *  safeFetch tới được cả 2 host, không 429/403; kind "feed" từ chối
- *  HTML theo thiết kế nên crawl bắt buộc dùng kind "html"). */
+ *  HTML theo thiết kế nên crawl bắt buộc dùng kind "html").
+ *  allowLoopbackForTest chỉ dùng cho test local (máy chủ giả) —
+ *  CLI truyền isLoopbackTestAllowed(); production luôn false. */
 export async function fetchHtmlViaSafeFetch(
   url: string,
+  opts: { allowLoopbackForTest?: boolean } = {},
 ): Promise<{ status: number; body: string }> {
   try {
     const r = await safeFetch(url, {
       kind: "html",
-      userAgent: EDENGIFT_BROWSER_USER_AGENT,
+      userAgent: EDENGIFT_CRAWL_USER_AGENT,
       timeoutMs: EDENGIFT_FETCH_TIMEOUT_MS,
+      allowLoopbackForTest: opts.allowLoopbackForTest ?? false,
     });
     return { status: r.status, body: r.body.toString("utf8") };
   } catch (err) {
@@ -234,26 +236,9 @@ export function parseCategoryPage(html: string): EdenGiftCard[] {
 
 // --- Parser trang chi tiết ---
 
-/** Lấy đoạn chuyện riêng sau heading "Câu chuyện phía sau món quà":
- *  ưu tiên khối <div class="prose"><div>…</div></div>; không có thì
- *  lấy văn bản trong section rồi bỏ dòng giới thiệu chung. */
-export function extractStory(html: string): string {
-  const at = html.indexOf("Câu chuyện phía sau món quà");
-  if (at === -1) return "";
-  const after = html.slice(at);
-  const end = after.indexOf("</section>");
-  const seg = end === -1 ? after : after.slice(0, end);
-  const prose = /<div class="prose[^"]*"[^>]*>\s*<div>([\s\S]*?)<\/div>/i.exec(seg);
-  if (prose) return cleanText(prose[1]);
-  const text = cleanText(seg);
-  if (text.startsWith(EDENGIFT_STORY_INTRO)) {
-    return text.slice(EDENGIFT_STORY_INTRO.length).trim();
-  }
-  return text;
-}
-
-/** Parse trang chi tiết: mô tả, SKU, còn hàng, toàn bộ ảnh gallery,
- *  giá, nhãn Giao nhanh. */
+/** Parse trang chi tiết: ảnh gallery, còn hàng, giá, nhãn Giao
+ *  nhanh. KHÔNG lấy mô tả hay SKU (đặc tả Claude P2). Giá bán đứng
+ *  trước giá gốc trong trang (kiểm 3 mẫu thật 06/12). */
 export function parseDetailPage(html: string, slug: string): EdenGiftDetail {
   const canonical = /<link rel="canonical" href="https:\/\/edengift\.com\.vn\/products\/([a-z0-9][a-z0-9-]*)"/i.exec(html);
   const realSlug = canonical ? canonical[1] : slug;
@@ -266,14 +251,6 @@ export function parseDetailPage(html: string, slug: string): EdenGiftDetail {
     const og = /<meta property="og:image" content="(https:\/\/[^"]+)"/i.exec(html);
     if (og) images = dedupeImageUrls([og[1]]);
   }
-  let sku: string | null = null;
-  const skuSpan = /SKU:<\/span>\s*<span[^>]*>([^<]+)<\/span>/i.exec(html);
-  const skuPlain = skuSpan ? skuSpan[1].trim() : null;
-  const skuText = skuPlain ?? /SKU:\s*([A-Za-z0-9-]{2,20})/.exec(html)?.[1] ?? null;
-  if (skuText !== null) {
-    const upper = skuText.trim().toUpperCase();
-    if (PRODUCT_SKU_RE.test(upper)) sku = upper;
-  }
   const amounts: number[] = [];
   for (const m of html.matchAll(/([\d.]+)\s*₫/g)) {
     const v = parseVndNumber(m[1]);
@@ -285,8 +262,6 @@ export function parseDetailPage(html: string, slug: string): EdenGiftDetail {
   const salePrice = orig !== null && sale !== null && sale < orig ? sale : null;
   return {
     slug: realSlug,
-    description: extractStory(html),
-    sku,
     inStock: !/Hết hàng/.test(html),
     images: images.slice(0, MAX_IMAGE_URLS),
     price,
@@ -303,8 +278,8 @@ const OCCASION_KEYWORDS: Array<{ keyword: string; tag: string }> = [
   { keyword: "sinh nhật", tag: "sinh-nhat" },
 ];
 
-export function deriveOccasionTags(name: string, description: string): string[] {
-  const hay = `${name} ${description}`.toLowerCase();
+export function deriveOccasionTags(name: string): string[] {
+  const hay = name.toLowerCase();
   return OCCASION_KEYWORDS.filter((k) => hay.includes(k.keyword)).map((k) => k.tag);
 }
 
@@ -343,42 +318,54 @@ export function edengiftRowMeta(row: NormalizedRow): {
   };
 }
 
-/** Thẻ danh mục + chi tiết → NormalizedRow (§3.2). Trả null khi
- *  thiếu tên/giá hợp lệ (crawl bỏ qua hàng đó, có ghi lý do). */
+/** Bỏ chuỗi "EdenGift" khỏi tên (đặc tả Claude P2). */
+export function stripEdenGiftFromName(name: string): string {
+  return name
+    .replace(EDENGIFT_NAME_STRIP_RE, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Thẻ danh mục + chi tiết → NormalizedRow (§3.2, sửa theo quyết
+ *  định của Henry 06/12 ~20:24 — THẮNG khuyến nghị của Claude
+ *  (chỉ giá bán): nhập CẢ giá gốc và giá bán; shop tự tính %
+ *  khuyến mãi từ 2 giá qua getDisplayPrice (không lấy nhãn giảm
+ *  có sẵn của EdenGift — parser không đọc nhãn % nào). KHÔNG mô
+ *  tả, KHÔNG SKU, bỏ "EdenGift" trong tên. Trả null khi thiếu
+ *  tên/giá hợp lệ (crawl bỏ qua hàng đó, có ghi lý do).
+ *  Cờ còn hàng giữ lại: đó là dữ liệu vận hành (tránh nhập SP hết
+ *  hàng thành còn hàng), không phải nội dung của họ; SP vẫn chờ
+ *  duyệt nên admin kiểm lại trước khi hiện. */
 export function toNormalizedRow(
   card: EdenGiftCard,
   detail: EdenGiftDetail | null,
 ): NormalizedRow | null {
-  const name = card.name.trim();
+  const name = stripEdenGiftFromName(card.name.trim());
   if (name.length < 3 || name.length > 160) return null;
-  const price = detail?.price ?? card.price;
+  // Giá gốc ưu tiên ở chi tiết rồi ở thẻ; trang chỉ hiện 1 mức giá
+  // thì mức đó là giá bán (không giảm giá) — cùng ngữ nghĩa với
+  // parseDetailPage (price = orig ?? sale).
+  const orig = detail?.price ?? card.price;
+  const sale = detail?.salePrice ?? card.salePrice;
+  const price = orig ?? sale;
   if (price === null || !Number.isInteger(price) || price <= 0 || price > 1_000_000_000) {
     return null;
   }
-  let salePrice = detail?.salePrice ?? card.salePrice;
-  if (salePrice !== null && (!Number.isInteger(salePrice) || salePrice >= price)) {
-    salePrice = null;
+  let salePrice: number | null = null;
+  if (orig !== null && sale !== null && Number.isInteger(sale) && sale > 0 && sale < orig) {
+    salePrice = sale;
   }
-  const description = (detail?.description ?? "").slice(
-    0,
-    MAX_PRODUCT_DESCRIPTION_LENGTH,
-  );
+  const description = "";
   const images =
     detail !== null && detail.images.length > 0
       ? detail.images
       : card.imageUrl !== ""
         ? [card.imageUrl]
         : [];
-  const tags = deriveOccasionTags(card.name, description);
+  const tags = deriveOccasionTags(name);
   const isFastDelivery = card.isFastDelivery || (detail?.isFastDelivery ?? false);
   const stock = detail === null ? null : detail.inStock ? null : 0;
-  // SKU trùng/không khớp mẫu → null (không bịa SKU; kiểm lại ở đây
-  // vì toNormalizedRow là ranh giới tạo dòng, không chỉ parser).
-  const rawSku = detail?.sku ?? null;
-  const sku =
-    rawSku !== null && PRODUCT_SKU_RE.test(rawSku.trim().toUpperCase())
-      ? rawSku.trim().toUpperCase()
-      : null;
+  const sku = null;
   const sourceUrl = card.detailUrl;
   const raw: Record<string, unknown> = {
     externalId: card.slug,

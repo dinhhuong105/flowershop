@@ -14,6 +14,7 @@ import { formatVnDateTime } from "@/lib/vn-datetime";
 import { orderStatusLabel } from "@/lib/order-labels";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import { getBackupHold, getLastAutoBackupAt, getLastBackupAttempt, isBackupAttemptInterrupted, isBackupConfigured } from "@/lib/backup/cron";
+import { formatDeferredSince, getDeferredItems } from "@/lib/admin/deferred-items";
 
 export const dynamic = "force-dynamic";
 
@@ -273,6 +274,41 @@ export default async function AdminDashboardPage() {
           </Link>
         </div>
       ) : null}
+
+      {/* Ngày 61 P4: mục đang hoãn — Henry nhìn thấy ngay khi vào
+          admin (/admin là trang đầu sau đăng nhập). Danh sách tĩnh
+          trong src/lib/admin/deferred-items.ts; thêm mục mới chỉ
+          cần thêm phần tử, không cần migration hay DB. */}
+      <div
+        data-testid="dashboard-deferred-items"
+        className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+      >
+        <h2 className="text-base font-bold">Mục đang hoãn</h2>
+        <p className="mt-1 text-slate-700">
+          Các việc đã quyết định hoãn — chưa làm, chưa quên. Mỗi mục ghi rõ mục đích, độ ưu
+          tiên, hoãn từ khi nào và điều kiện làm lại.
+        </p>
+        <ul className="mt-3 space-y-3">
+          {getDeferredItems().map((item) => (
+            <li
+              key={item.id}
+              data-testid={`deferred-item-${item.id}`}
+              className="rounded-lg border border-amber-200 bg-white p-3 text-slate-800"
+            >
+              <p>
+                <strong>{item.title}</strong>{" "}
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                  Ưu tiên: {item.priority}
+                </span>
+              </p>
+              <p className="mt-1">Mục đích: {item.purpose}</p>
+              <p>Hoãn từ: {formatDeferredSince(item.deferredSince)}</p>
+              <p>Chặn: {item.blocks}</p>
+              <p>Làm lại khi: {item.resumeConditions}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {cards.map((c) => (

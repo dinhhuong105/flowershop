@@ -94,6 +94,7 @@ const SUITES = [
   { name: "day58", file: "./day58.e2e.mjs" },
   { name: "day59voucher", file: "./day59-voucher-form.e2e.mjs" },
   { name: "day60ratelimit", file: "./day60-voucher-ratelimit.e2e.mjs" },
+  { name: "day61edengift", file: "./day61-edengift.e2e.mjs" },
   { name: "admin", file: "./admin.e2e.mjs" },
   { name: "totp", file: "./totp.e2e.mjs" },
   { name: "quality", file: "./quality.e2e.mjs" },

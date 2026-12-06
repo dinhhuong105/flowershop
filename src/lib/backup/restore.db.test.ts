@@ -13,6 +13,8 @@
 // khác AUTH trong .env); không ghi khóa ra đĩa/log.
 
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { readdirSync } from "node:fs";
+import path from "node:path";
 import { gzipSync, type ZlibOptions } from "node:zlib";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
@@ -35,6 +37,22 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 
 import { Prisma, PrismaClient } from "@prisma/client";
 import { db } from "../db";
+
+// Tên migration mới nhất — đọc từ thư mục prisma/migrations (Ngày 61
+// P3): không hardcode nữa, để lần sau thêm migration test vẫn xanh
+// mà không cần sửa test. Dùng cho bản sao lưu hợp lệ mà restore phải
+// chấp nhận (migration phải khớp DB); ca "migration không khớp" vẫn
+// dùng tên bịa "99999999999999_migration_khong_ton_tai" như cũ.
+function latestMigrationName(): string {
+  const names = readdirSync(path.join(process.cwd(), "prisma/migrations"), {
+    withFileTypes: true,
+  })
+    .filter((d) => d.isDirectory() && /^\d+_/.test(d.name))
+    .map((d) => d.name)
+    .sort();
+  assert.ok(names.length > 0, "phải có ít nhất một migration");
+  return names[names.length - 1];
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -360,7 +378,7 @@ describe("khôi phục --confirm trên DB phụ trống", () => {
       { id: 9001, categoryId: catId, name: "A", slug: "trung-slug", price: 1000 },
       { id: 9002, categoryId: catId, name: "B", slug: "trung-slug", price: 2000 },
     ];
-    const bad = encryptBackupPayload(dupTables, "20261206082924_voucher_redemption_refund");
+    const bad = encryptBackupPayload(dupTables, latestMigrationName());
     await assert.rejects(restoreBackup(client, bad.buffer, { dryRun: false }));
     // Rollback: mọi bảng vẫn trống (kể cả bảng đã chèn trước Product).
     const counters = client as unknown as Record<string, { count: () => Promise<number> }>;
@@ -674,7 +692,7 @@ describe("Ngày 28 A5 — khôi phục chèn theo lô 500 hàng", () => {
         price: 100000,
       })),
     };
-    const big = encryptBackupPayload(tables, "20261206082924_voucher_redemption_refund");
+    const big = encryptBackupPayload(tables, latestMigrationName());
     await dropTestDbIfExists();
     const client = await createEmptyTestDb();
     await client.page.deleteMany(); // hàng do migration chèn sẵn

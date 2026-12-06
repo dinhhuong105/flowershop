@@ -2021,7 +2021,7 @@ export async function rejectImportedProducts(ids: number[]): Promise<{
   return { rejected: deletable.length, missing, blocked };
 }
 
-async function deleteOrphanImages(urls: string[]): Promise<void> {
+export async function deleteOrphanImages(urls: string[]): Promise<void> {
   for (const url of new Set(urls)) {
     const used = await db.product.count({ where: { images: { has: url } } });
     if (used === 0) {

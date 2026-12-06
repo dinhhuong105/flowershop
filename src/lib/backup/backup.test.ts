@@ -3,6 +3,8 @@
 // Các ca kiểm: khóa (thiếu/sai/trùng AUTH), round-trip mã hóa,
 // sai khóa, sửa 1 byte, cắt cụt, header + số hàng, test canh DMMF.
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { readdirSync } from "node:fs";
+import path from "node:path";
 import { gzipSync, type ZlibOptions } from "node:zlib";
 import assert from "node:assert/strict";
 import { describe, it, before, after } from "node:test";
@@ -20,6 +22,20 @@ import {
 
 const BACKUP_KEY = randomBytes(32).toString("base64");
 const AUTH_KEY = randomBytes(32).toString("base64");
+
+// Tên migration mới nhất — đọc từ thư mục prisma/migrations (Ngày 61
+// P3): không hardcode nữa, để lần sau thêm migration test vẫn xanh
+// mà không cần sửa test. Thư mục migration có dạng <timestamp>_<tên>.
+function latestMigrationName(): string {
+  const names = readdirSync(path.join(process.cwd(), "prisma/migrations"), {
+    withFileTypes: true,
+  })
+    .filter((d) => d.isDirectory() && /^\d+_/.test(d.name))
+    .map((d) => d.name)
+    .sort();
+  assert.ok(names.length > 0, "phải có ít nhất một migration");
+  return names[names.length - 1];
+}
 
 let savedBackupKey: string | undefined;
 let savedAuthKey: string | undefined;
@@ -110,14 +126,15 @@ describe("serializeValue", () => {
 
 describe("encrypt/decrypt round-trip", () => {
   it("round-trip: header đủ trường, số hàng khớp, dữ liệu khớp (đã tuần tự hóa)", () => {
+    const latestMigration = latestMigrationName();
     const { buffer, header, byteSize, fileName } = encryptBackupPayload(
       sampleTables(),
-      "20261206082924_voucher_redemption_refund",
+      latestMigration,
     );
     assert.equal(byteSize, buffer.length);
     assert.match(fileName, /^backup-\d{8}-\d{6}-o\d+-p\d+-[0-9a-f]{32}\.bin$/);
     assert.equal(header.formatVersion, BACKUP_FORMAT_VERSION);
-    assert.equal(header.migration, "20261206082924_voucher_redemption_refund");
+    assert.equal(header.migration, latestMigration);
     assert.match(header.createdAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     assert.deepEqual(header.models, [...EXPORTED_MODELS]);
     assert.equal(header.rowCounts.Product, 2);

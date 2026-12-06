@@ -11,6 +11,8 @@
 // khác AUTH trong .env); không ghi khóa ra đĩa/log.
 
 import { randomBytes } from "node:crypto";
+import { readdirSync } from "node:fs";
+import path from "node:path";
 import assert from "node:assert/strict";
 import { describe, it, before, after } from "node:test";
 
@@ -32,6 +34,20 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 import { db } from "../db";
 import { createBackup, decryptBackup, EXPORTED_MODELS, EXCLUDED_MODELS } from "./index";
 import type { PrismaClient } from "@prisma/client";
+
+// Tên migration mới nhất — đọc từ thư mục prisma/migrations (Ngày 61
+// P3): không hardcode nữa, để lần sau thêm migration test vẫn xanh
+// mà không cần sửa test. Thư mục migration có dạng <timestamp>_<tên>.
+function latestMigrationName(): string {
+  const names = readdirSync(path.join(process.cwd(), "prisma/migrations"), {
+    withFileTypes: true,
+  })
+    .filter((d) => d.isDirectory() && /^\d+_/.test(d.name))
+    .map((d) => d.name)
+    .sort();
+  assert.ok(names.length > 0, "phải có ít nhất một migration");
+  return names[names.length - 1];
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -68,7 +84,7 @@ describe("createBackup trên DB local", () => {
   it("header khớp count thật từng bảng; bảng loại vắng mặt; AdminTwoFactor được gồm", async () => {
     const { buffer, header } = await createBackup(db);
     assert.equal(header.formatVersion, "2");
-    assert.equal(header.migration, "20261206082924_voucher_redemption_refund");
+    assert.equal(header.migration, latestMigrationName());
     assert.deepEqual(header.models, [...EXPORTED_MODELS]);
     for (const excluded of EXCLUDED_MODELS) {
       assert.ok(!(header.models as string[]).includes(excluded), `bảng loại ${excluded} không được có mặt`);

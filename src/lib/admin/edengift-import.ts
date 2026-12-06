@@ -1,8 +1,17 @@
-// Nhập EdenGift — nối crawl vào luồng import có sẵn (Ngày 61).
-// Server-only (dùng db). Luồng: crawl danh mục (đọc) → tạo
-// ImportBatch kind="feed" qua createImportBatchFromRows → wizard
-// (ánh xạ → xem trước → xác nhận quyền → runImportChunk → duyệt)
-// như mọi lô khác. KHÔNG có đường import riêng.
+// Nhập EdenGift — pha 2: snapshot → lô import (Ngày 61).
+// Server-only (dùng db). Pha 1 (crawl) ghi snapshot ra thư mục
+// ngoài repo; pha 2 (module này + script quản trị) đọc snapshot
+// rồi tạo ImportBatch kind="feed" qua createImportBatchFromRows →
+// wizard (ánh xạ → xem trước → xác nhận quyền → runImportChunk →
+// duyệt) như mọi lô khác. KHÔNG có đường import riêng, KHÔNG crawl
+// trong pha 2 — mọi dữ liệu nhập đều đã có trong snapshot và kiểm
+// lại được trước khi ghi DB.
+//
+// Ảnh: pha 2 giữ imageUrls gốc trong snapshot để đi qua đúng
+// luồng tải ảnh đã có (runImportChunk → safeFetch kind "image" →
+// Blob/local); bản ảnh đã tải ở pha 1 trong snapshot/images/ là
+// bản lưu kiểm chứng + dự phòng khi URL gốc mất. Cờ --no-images
+// (script) bỏ toàn bộ imageUrls trước khi tạo lô.
 //
 // Quyền: lô tạo sẵn ở trạng thái đã xác nhận quyền, căn cứ quyết
 // định của Henry 06/12/2026 (EDENGIFT_RIGHTS_CONFIRMED_BY); bước
@@ -10,11 +19,7 @@
 // cho xác nhận lại để khỏi ghi đè vết audit — xem confirmImportRights).
 //
 // Giới hạn: tạo lô vẫn chịu 5 lô/giờ + 20 lô/ngày toàn cục và tối
-// đa 500 ảnh/lô (createImportBatchFromRows). Crawl toàn bộ danh mục
-// (179 SP) mất vài phút — Server Action Vercel Hobby (~15 s) có thể
-// hết thời gian chờ giữa chừng (không ghi gì vào DB khi đó, an toàn
-// thử lại); đường chạy đầy đủ, tin cậy là script quản trị
-// scripts/edengift-import.ts.
+// đa 500 ảnh/lô (createImportBatchFromRows).
 
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
@@ -28,11 +33,11 @@ import {
   EDENGIFT_CATEGORY_URL,
   EDENGIFT_RIGHTS_CONFIRMED_BY,
   EDENGIFT_RIGHTS_NOTE,
-  crawlEdenGiftCatalog,
-  fetchHtmlViaSafeFetch,
-  type EdenGiftCrawlResult,
-  type HtmlFetcher,
 } from "@/lib/import/edengift";
+import {
+  snapshotRowToNormalizedRow,
+  type EdenGiftSnapshot,
+} from "@/lib/import/edengift-snapshot";
 import type { NormalizedRow } from "@/lib/import/parse";
 
 export type CreateEdenGiftBatchResult = CreateImportBatchResult;
@@ -88,55 +93,48 @@ export async function createEdenGiftImportBatch(
   });
 }
 
-export type RunEdenGiftImportResult =
+export type RunEdenGiftImportFromSnapshotResult =
   | {
       ok: true;
       batchId: number;
       rows: number;
-      pagesFetched: number;
-      productsFound: number;
-      detailErrors: EdenGiftCrawlResult["detailErrors"];
-      skipped: EdenGiftCrawlResult["skipped"];
+      skippedRows: number;
+      noImages: boolean;
     }
-  | { ok: false; error: string; blocked?: boolean };
+  | { ok: false; error: string };
 
-/** Chạy crawl EdenGift rồi tạo lô (không chạy chunk, không duyệt —
- *  hai bước đó admin làm tiếp trong wizard). Bị chặn 429/403 thì
- *  dừng và trả lỗi, không tạo lô dở. */
-export async function runEdenGiftImport(opts?: {
-  createdBy?: string;
-  fetchHtml?: HtmlFetcher;
-  maxPages?: number;
-  delayMs?: number;
-}): Promise<RunEdenGiftImportResult> {
-  const fetchHtml = opts?.fetchHtml ?? fetchHtmlViaSafeFetch;
-  const crawl = await crawlEdenGiftCatalog(fetchHtml, {
-    maxPages: opts?.maxPages,
-    delayMs: opts?.delayMs,
-  });
-  if (crawl.blocked) {
-    return {
-      ok: false,
-      error:
-        "EdenGift chặn truy cập (HTTP 429/403) — đã dừng crawl, thử lại sau.",
-      blocked: true,
-    };
+/** Pha 2: snapshot → lô import (không chạy chunk, không duyệt —
+ *  hai bước đó admin làm tiếp trong wizard). snapshot đã kiểm ở
+ *  readEdenGiftSnapshot; hàng nào không chuyển được thành dòng
+ *  nhập thì bỏ qua và đếm vào skippedRows (không dừng cả lô). */
+export async function runEdenGiftImportFromSnapshot(
+  snapshot: EdenGiftSnapshot,
+  opts?: { createdBy?: string; noImages?: boolean },
+): Promise<RunEdenGiftImportFromSnapshotResult> {
+  const rows: NormalizedRow[] = [];
+  let skippedRows = 0;
+  for (const snapRow of snapshot.rows) {
+    const row = snapshotRowToNormalizedRow(snapRow);
+    if (!row) {
+      skippedRows += 1;
+      continue;
+    }
+    if (opts?.noImages) row.imageUrls = [];
+    rows.push(row);
   }
-  if (crawl.rows.length === 0) {
-    return { ok: false, error: "Không lấy được sản phẩm nào từ EdenGift." };
+  if (rows.length === 0) {
+    return { ok: false, error: "Snapshot không có hàng nào nhập được." };
   }
   const created = await createEdenGiftImportBatch(
-    crawl.rows,
+    rows,
     opts?.createdBy ?? "admin",
   );
   if (!created.ok) return { ok: false, error: created.error };
   return {
     ok: true,
     batchId: created.batchId,
-    rows: crawl.rows.length,
-    pagesFetched: crawl.pagesFetched,
-    productsFound: crawl.productsFound,
-    detailErrors: crawl.detailErrors,
-    skipped: crawl.skipped,
+    rows: rows.length,
+    skippedRows,
+    noImages: opts?.noImages ?? false,
   };
 }

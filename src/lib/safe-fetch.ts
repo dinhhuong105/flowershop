@@ -1,6 +1,6 @@
 // Bộ tải an toàn cho feed/ảnh nhập sản phẩm (Ngày 20, phần C3) +
 // trang HTML (Ngày 61, crawl EdenGift: kind "html" nhận
-// text/html, UA trình duyệt truyền qua opts.userAgent).
+// text/html, UA nhận diện được truyền qua opts.userAgent).
 // Một hàm duy nhất `safeFetch` dùng cho cả feed lẫn ảnh lẫn HTML.
 //
 // Chống SSRF + DNS rebinding:
@@ -53,7 +53,8 @@
 //   nén điểm ảnh.
 //
 // Header gửi đi: `User-Agent` mặc định `FlowerShop-Import/1.0`
-// (opts.userAgent cho phép ghi đè — crawl HTML dùng UA trình duyệt)
+// (opts.userAgent cho phép ghi đè — crawl EdenGift dùng UA nhận diện được,
+//  xem EDENGIFT_CRAWL_USER_AGENT)
 // + `Accept` phù hợp + `Host` (tự động). Không gửi cookie/header
 // xác thực nào. Không in nội dung phản hồi vào log.
 //
@@ -114,7 +115,7 @@ export type SafeFetchOptions = {
   maxBytes?: number;
   resolve?: ResolveFn;
   /** Ghi đè User-Agent (mặc định "FlowerShop-Import/1.0") — crawl
-   *  HTML (Ngày 61) dùng UA trình duyệt để tránh bị chặn bot. */
+   *  EdenGift (Ngày 61) dùng UA nhận diện được, không giả trình duyệt. */
   userAgent?: string;
   /** CHỈ DÙNG CHO TEST — xem ghi chú ở đầu file. */
   allowLoopbackForTest?: boolean;

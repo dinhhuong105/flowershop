@@ -6,6 +6,10 @@
 //     sao lưu để thử route xác nhận số liệu giảm (Ngày 31 B).
 //   seed-voucher — gieo mã giảm giá E2E10 (giảm 10%, không giới
 //     hạn) cho suite Ngày 58; cleanup() dọn mã E2E.
+//   seed-edengift-pending / cleanup-edengift — gieo/dọn 2 SP
+//     EdenGift CHỜ DUYỆT (slug e2e-eden-*, sourceName
+//     "edengift-hoa-tuoi") cho suite Ngày 61; cleanup-edengift
+//     chỉ xóa đúng 2 SP đó (slug e2e-eden-*), không đụng SP thật.
 //   rate-limit-events — liệt kê rate_limit_events theo khóa (chỉ
 //     đọc) cho suite Ngày 60 P3; clear-voucher-preview-limits —
 //     xóa riêng các sự kiện xem trước mã ("voucher-preview:…").
@@ -147,6 +151,72 @@ async function seedVoucher() {
   console.log(JSON.stringify({ code: v.code, id: v.id }));
 }
 
+// Gieo 2 SP EdenGift chờ duyệt cho suite Ngày 61 (e2e): cùng
+// trạng thái mà pha 2 import tạo ra (needsReview=true,
+// isActive=false, chỉ giá bán, không mô tả/SKU). Slug mang tiền
+// tố e2e-eden- để cleanup-edengift dọn đúng 2 SP này; upsert để
+// chạy lại sau lần dở dang vẫn được.
+async function seedEdengiftPending() {
+  const cat = await db.category.findUnique({ where: { slug: "hoa-tuoi" } });
+  if (!cat) throw new Error("[e2e-db] cần danh mục seed hoa-tuoi");
+  const rows = [
+    {
+      slug: "e2e-eden-mot",
+      name: "E2E Kệ Hoa Eden Một",
+      price: 1900000,
+      sourceExternalId: "e2e-eden-mot",
+      sourceUrl: "https://edengift.com.vn/products/e2e-eden-mot",
+    },
+    {
+      slug: "e2e-eden-hai",
+      name: "E2E Giỏ Hoa Eden Hai",
+      price: 1500000,
+      sourceExternalId: "e2e-eden-hai",
+      sourceUrl: "https://edengift.com.vn/products/e2e-eden-hai",
+    },
+  ];
+  for (const r of rows) {
+    await db.product.upsert({
+      where: { categoryId_slug: { categoryId: cat.id, slug: r.slug } },
+      update: {
+        name: r.name,
+        price: r.price,
+        salePrice: null,
+        description: "",
+        sku: null,
+        needsReview: true,
+        isActive: false,
+        source: "import",
+        sourceName: "edengift-hoa-tuoi",
+        sourceExternalId: r.sourceExternalId,
+        sourceUrl: r.sourceUrl,
+        categoryId: cat.id,
+      },
+      create: {
+        ...r,
+        salePrice: null,
+        description: "",
+        sku: null,
+        needsReview: true,
+        isActive: false,
+        source: "import",
+        sourceName: "edengift-hoa-tuoi",
+        categoryId: cat.id,
+        images: [],
+        tags: [],
+      },
+    });
+  }
+  console.log(JSON.stringify({ seeded: 2, slugs: rows.map((r) => r.slug) }));
+}
+
+async function cleanupEdengift() {
+  const deleted = await db.product.deleteMany({
+    where: { slug: { startsWith: "e2e-eden-" } },
+  });
+  console.log(JSON.stringify({ deleted: deleted.count }));
+}
+
 // Dữ liệu riêng cho suite shop: 8 danh mục phụ (đủ nhiều để menu
 // tràn vào "Xem thêm") + 1 bài tin tức đã xuất bản (seed có 0 bài).
 // Mọi thứ mang tiền tố e2e- nên `cleanup` dọn được.
@@ -268,10 +338,12 @@ async function main() {
   else if (cmd === "clear-backup-hold") await clearBackupHold();
   else if (cmd === "delete-order") await deleteOrder(process.argv[3] ?? "");
   else if (cmd === "seed-voucher") await seedVoucher();
+  else if (cmd === "seed-edengift-pending") await seedEdengiftPending();
+  else if (cmd === "cleanup-edengift") await cleanupEdengift();
   else if (cmd === "rate-limit-events") await rateLimitEvents();
   else if (cmd === "clear-voucher-preview-limits") await clearVoucherPreviewLimits();
   else {
-    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | seed-backup-hold | clear-backup-hold | delete-order <code> | seed-voucher | rate-limit-events | clear-voucher-preview-limits");
+    console.error("[e2e-db] lệnh chưa biết: baseline | cleanup | seed-shop | seed-backup-hold | clear-backup-hold | delete-order <code> | seed-voucher | seed-edengift-pending | cleanup-edengift | rate-limit-events | clear-voucher-preview-limits");
     process.exitCode = 1;
   }
   await db.$disconnect();
