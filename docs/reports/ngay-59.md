@@ -104,8 +104,8 @@
 
 ## §8. Đếm file Ngày 59 + kết luận
 
-- Diff so với `eb1b971` (4 commit team + báo cáo này): **15 file, +842/−39** (14 file team +842/−39; báo cáo này +99 dòng).
-- Báo cáo này: 99 dòng, sha256 `PLACEHOLDER_SHA256` (tại commit `PLACEHOLDER_COMMIT`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
+- Diff so với `eb1b971` (4 commit team + báo cáo này): **16 file, +953/−39** (15 file team +842/−39; báo cáo này +111 dòng).
+- Báo cáo này: 111 dòng, sha256 `ea3d918409ae62d66edd864dd826a927b65b1054740bd627d81835afc7cc09d4` (tại commit `fd100d9b4630bcf83e315e5e04ec26269947aaed`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: P1 ĐẠT (live rc20 xác nhận lần 3: health eb1b971, home 200, cron 401); P2 ĐẠT (gộp lỗi hết lượt + giảm bằng 0 vào câu chung, "chưa tới ngày bắt đầu" không tồn tại trong code, câu đơn tối thiểu giữ riêng là rủi ro chấp nhận được — 2 unit mới, Tét Tơ chạy lại 15/15 unit + 7/7 db); P3 ĐẠT (test gọi trực tiếp placeOrder: lần 11 bị chặn, đơn không mã không ảnh hưởng, IP hop cuối, chung khóa preview+placeOrder, fail-closed — 5 db mới, Tét Tơ chạy lại 5/5); P4 ĐẠT (e2e form admin voucher với timezone America/Los_Angeles: liệt kê + form sửa vẫn hiện 23:59 giờ VN, khách áp mã được — 9/9, Tét Tơ chạy lại 9/9); P5 ĐẠT (chẩn đoán null đã thêm; suite day58 chạy 5 lần đều 19/19, null không tái hiện, nguyên nhân CHƯA RÕ); đếm 418 = 1 trong log P4 của team đã giải thích là đếm nhầm PID 14183, không phải lỗi thật; battery 2 lần liên tiếp EXIT=0 (run 1b + run 2) + test:head 6+2, số test không giảm; P1.3 (Ngày 54) CHƯA KIỂM (chờ Henry mở CSV), P2 LIVE CHƯA KIỂM (chờ Henry đồng ý store + đặt token), mục A (diễn tập) vẫn CHƯA KIỂM (vòng 23), P6 chờ Henry (hủy đơn trả lượt + thêm 2 cột CSV); tag rc21 theo §0 do Pi Em quyết định ở §10.
 
 ## §10. Kiểm độc lập của Pi Em (chờ Pi Em điền)
