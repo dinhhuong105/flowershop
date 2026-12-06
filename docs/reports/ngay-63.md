@@ -80,7 +80,7 @@
 
 - `git diff 800fb31 --stat` (trên branch `day63-work`, đã commit 5 commit; chưa tính báo cáo này): **23 file, +953 / −95** (không tính `.github/workflows/ci.yml` — file local-only, KHÔNG đưa vào commit). Commit: `eb66bca` (P1), `e453375` (P2), `a66ce3f` (P4), `20659b6` (P3), `05a21f3` (P1 e2e suite admin).
 - **Kết luận: Ngày 63 ĐẠT ở P0 (đã xác minh), P1, P2, P3, P4.** Hàng rào kỹ thuật (P1) chặn đúng ở tầng lib + UI, tự mở khi Henry gỡ mục khỏi DEFERRED_ITEMS (có test khẳng định); chống bỏ sót test (P2) đã vào battery; search suggest (P3) hết chờ cứng, shop 3 lần đều xanh; runbook (P4) có bước kiểm hàng rào. Đề xuất tag **v1.0-rc25** (Pi Em quyết ở §10) vì có đổi code production (P1) và mọi cổng đều xanh, battery 2 lần liên tiếp EXIT=0.
-- Báo cáo này: 85 dòng, sha256 (điền sau khi commit §10 — xem log đẩy).
+- Báo cáo này: 94 dòng, sha256 ad6c767d388a56b35fa947e6bb5b24bff083598e6b820973a0d94b6e0acae42c (tại commit eca5d83 — §10 của Pi Em; commit này chỉ thay sha256 + số dòng, nội dung không đổi).
 
 ## §10. Kiểm độc lập của Pi Em (07/12 ~04:22–04:40 giờ VN)
 
