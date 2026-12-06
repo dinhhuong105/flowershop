@@ -39,7 +39,7 @@ const createdCartIds: string[] = [];
 let tempProductId: number | null = null;
 let cheapProductId: number | null = null;
 let zoneFee = 0;
-const VOUCHER_CODES = ["T57P10", "T57F50", "T57ONCE", "T57EXP", "T57OFF"];
+const VOUCHER_CODES = ["T57P10", "T57F50", "T57ONCE", "T57EXP", "T57OFF", "T58ONCE"];
 
 async function makeCart(productId: number, quantity: number): Promise<string> {
   const cart = await db.cart.create({
@@ -144,6 +144,7 @@ before(async () => {
       { code: "T57ONCE", type: "PERCENT", value: 20, minOrder: 0, maxUses: 1, usedCount: 0, isActive: true },
       { code: "T57EXP", type: "PERCENT", value: 10, minOrder: 0, maxUses: null, usedCount: 0, expiresAt: new Date(Date.now() - 1000), isActive: true },
       { code: "T57OFF", type: "PERCENT", value: 10, minOrder: 0, maxUses: null, usedCount: 0, isActive: false },
+      { code: "T58ONCE", type: "PERCENT", value: 20, minOrder: 0, maxUses: 1, usedCount: 0, isActive: true },
     ],
   });
 });
@@ -223,6 +224,49 @@ describe("voucher khi tạo đơn (Ngày 57 B)", () => {
     );
     const voucher = await db.voucher.findUnique({ where: { code: "T57ONCE" } });
     assert.equal(voucher?.usedCount, 1);
+  });
+
+  // Ngày 58 P2.1: hai createOrder SONG SONG thật (Promise.all) cùng
+  // mã 1 lượt — ca tuần tự Ngày 57 chỉ chứng minh validateVoucher
+  // chặn đơn thứ hai, chưa chạm tới updateMany có điều kiện chống
+  // tranh. Đúng 1 đơn thành công, usedCount = 1, đúng 1 redemption.
+  it("tranh lượt cuối: hai đơn song song cùng mã 1 lượt → 1 thành công, usedCount = 1, 1 redemption", async () => {
+    assert.ok(tempProductId);
+    const cartId1 = await makeCart(tempProductId, 1);
+    const cartId2 = await makeCart(tempProductId, 1);
+    const results = await Promise.allSettled([
+      createOrder(baseInput(cartId1, { voucherCode: "T58ONCE" })),
+      createOrder(baseInput(cartId2, { voucherCode: "T58ONCE" })),
+    ]);
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+    assert.equal(fulfilled.length, 1, "đúng 1 đơn thành công");
+    assert.equal(rejected.length, 1, "đúng 1 đơn bị từ chối");
+    assert.ok(
+      rejected[0].status === "rejected" && rejected[0].reason instanceof VoucherError,
+      "đơn thua bị từ chối bằng VoucherError",
+    );
+    const winnerCode = (
+      fulfilled[0] as PromiseFulfilledResult<{ code: string }>
+    ).value.code;
+    createdOrderCodes.push(winnerCode);
+    const voucher = await db.voucher.findUnique({ where: { code: "T58ONCE" } });
+    assert.equal(voucher?.usedCount, 1);
+    const redemptions = await db.voucherRedemption.count({
+      where: { voucherId: voucher!.id },
+    });
+    assert.equal(redemptions, 1);
+    const redemption = await db.voucherRedemption.findFirst({
+      where: { voucherId: voucher!.id },
+      select: { orderId: true, discountAmount: true },
+    });
+    assert.ok(redemption);
+    assert.equal(redemption.discountAmount, 40000);
+    const winner = await db.order.findUnique({
+      where: { code: winnerCode },
+      select: { id: true },
+    });
+    assert.equal(redemption.orderId, winner?.id);
   });
 
   it("exportOrders: total đã trừ giảm, discountAmount khớp, tiền hàng + ship − giảm = total", async () => {
