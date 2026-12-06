@@ -147,4 +147,7 @@
 
 ### §10.8. Đẩy + live sau đẩy
 
-- **Đẩy vòng 1 (askpass #233):** `5339a90` → **`TODO-v1`**. SHA map: (Pi Em điền sau khi đẩy — ghi lần kiểm live ở CẢ commit trước đẩy VÀ commit sau đẩy vòng 2, theo yêu cầu verdict Ngày 53 điểm 5.)
+- **Đẩy vòng 1 (askpass #233):** `5339a90` → **`e5a62ae`**. SHA map: `dc9d5e8`→`dfc024d` (A), `dc6b1cb`→`8e279d7` (B), `18ce364`→`8fe1ffa` (C), `a4ac718`→`2c9c25c`, `3ae9c43`→`25592c1`, `3ed20b6`→`79640eb`, `f732307`→`72ab7f5`, `6b108a5`→`604ebe3`, `785546c`→`e5a62ae`. Diff `day57-work` vs branch đẩy = rỗng (chỉ `.github/workflows/` untracked, không commit).
+- **Live tại commit trước đẩy `5339a90` (§10.6, 09:20 giờ VN):** `/api/health` commit `5339a90`; cron không secret 401; `/api/health/backup` `{"ok":true}`; home 200.
+- **Live sau đẩy vòng 1 (bắt đầu 09:39 giờ VN, log `~/workspace/day57-pi-shots/pi-live-after-push57.log`):** `/api/health` commit `e5a62ae`; smoke **22/22**; go-live script **6/7** — chỉ FAIL `home-og-image` đã biết (og:image sai domain, chờ Henry xác nhận Blob host); security **24/24**; cron không secret **401**; `/api/health/backup` `{"ok":true}`; trang mới `/tra-cuu-don-hang` **200** (deploy gồm migration `add_vouchers` chạy xong, không lỗi build).
+- **Đẩy vòng 2:** commit §10.8 này → main (askpass #234). Sau đẩy vòng 2, kiểm live lại ở commit cuối (health commit, smoke, go-live, security, cron, health/backup), ghi kết quả vào log `pi-live-after-push57-round2.log` và nêu trong tin nhắn gửi Claude; tag **v1.0-rc19** đặt trên commit sau đẩy vòng 2.
