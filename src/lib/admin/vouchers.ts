@@ -5,6 +5,7 @@
 
 import { db } from "@/lib/db";
 import { normalizeVoucherCode, type VoucherType } from "@/lib/voucher";
+import { parseVnDateTimeLocal } from "@/lib/vn-datetime";
 
 export type VoucherFormInput = {
   code: string;
@@ -58,8 +59,12 @@ export function validateVoucherForm(input: VoucherFormInput): {
   }
   let expiresAt: Date | null = null;
   if (input.expiresAt !== "") {
-    const parsed = new Date(input.expiresAt);
-    if (Number.isNaN(parsed.getTime())) {
+    // Ngày 58 P1.3: ô datetime-local admin nhập là GIỜ VN (không
+    // kèm múi giờ) — đổi sang UTC bằng parseVnDateTimeLocal (trừ 7h),
+    // không dùng `new Date(...)` (múi giờ máy chủ: UTC thì lệch 7h,
+    // mã hết hạn lúc 06:59 ngày 01/01 giờ VN thay vì 23:59 31/12).
+    const parsed = parseVnDateTimeLocal(input.expiresAt);
+    if (parsed === null) {
       errors.expiresAt = "Ngày hết hạn không hợp lệ.";
     } else if (parsed.getTime() <= Date.now()) {
       errors.expiresAt = "Ngày hết hạn phải ở tương lai.";

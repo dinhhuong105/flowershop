@@ -108,7 +108,7 @@ export default function VoucherForm({
       </div>
       <div>
         <label htmlFor="field-expiresAt" className="block text-sm font-semibold text-slate-900">
-          Ngày hết hạn (để trống = không hết hạn)
+          Ngày hết hạn (giờ Việt Nam, để trống = không hết hạn)
         </label>
         <input
           id="field-expiresAt"

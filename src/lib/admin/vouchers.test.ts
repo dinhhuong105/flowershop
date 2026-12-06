@@ -50,4 +50,35 @@ describe("validateVoucherForm (Ngày 57 B)", () => {
   it("giới hạn lượt = 0 → lỗi maxUses", () => {
     assert.ok(validateVoucherForm(input({ maxUses: "0" })).errors.maxUses);
   });
+
+  // Ngày 58 P1.3 (RED-FIRST): ô datetime-local admin nhập là GIỜ
+  // VN — "2099-12-31T23:59" giờ VN phải lưu thành 16:59Z (trừ 7h),
+  // không phải 23:59Z. Test chạy với TZ=UTC để bắt lỗi dùng
+  // `new Date(...)` (múi giờ máy chủ).
+  it("ngày hết hạn nhập theo giờ VN: 31/12 23:59 VN → 16:59Z", () => {
+    const { errors, values } = validateVoucherForm(
+      input({ expiresAt: "2099-12-31T23:59" }),
+    );
+    assert.deepEqual(errors, {});
+    assert.ok(values);
+    assert.equal(values.expiresAt?.getTime(), Date.UTC(2099, 11, 31, 16, 59));
+  });
+
+  it("đổ ngược vào form sửa cũng theo giờ VN (round-trip)", async () => {
+    const { formatVnDateTimeLocal } = await import("../vn-datetime");
+    const { errors, values } = validateVoucherForm(
+      input({ expiresAt: "2099-12-31T23:59" }),
+    );
+    assert.deepEqual(errors, {});
+    assert.ok(values?.expiresAt);
+    assert.equal(formatVnDateTimeLocal(values.expiresAt), "2099-12-31T23:59");
+  });
+
+  it("ngày không tồn tại (30/02) → lỗi expiresAt", () => {
+    const { errors, values } = validateVoucherForm(
+      input({ expiresAt: "2099-02-30T10:00" }),
+    );
+    assert.ok(errors.expiresAt);
+    assert.equal(values, null);
+  });
 });

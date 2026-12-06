@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getAdminVoucher } from "@/lib/admin/vouchers";
 import { updateVoucherAction } from "@/app/actions/admin-vouchers";
+import { formatVnDateTimeLocal } from "@/lib/vn-datetime";
 import VoucherForm from "@/components/admin/VoucherForm";
 
 export const dynamic = "force-dynamic";
@@ -12,11 +13,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// Ngày 58 P1.3: đổ ngược ngày hết hạn vào ô datetime-local theo
+// GIỜ VN (trước đây dùng getter giờ máy chủ nên trên server UTC
+// hiện sai 7 giờ so với giờ admin đã nhập).
 function toInputDate(d: Date | null): string {
-  if (!d) return "";
-  const dt = new Date(d);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+  return formatVnDateTimeLocal(d);
 }
 
 export default async function AdminVoucherEditPage({
