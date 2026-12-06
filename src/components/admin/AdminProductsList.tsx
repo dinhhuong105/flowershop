@@ -34,7 +34,17 @@ import AdminIconButton, { PencilIcon } from "@/components/admin/AdminIconButton"
 
 const checkboxClass = "h-5 w-5 accent-blue-600";
 
-export default function AdminProductsList({ products }: { products: AdminProductRow[] }) {
+export default function AdminProductsList({
+  products,
+  bulkApproveBlocked = false,
+  activationBlocked = false,
+}: {
+  products: AdminProductRow[];
+  /** Hàng rào Ngày 63 P1: true thì khóa nút duyệt hàng loạt. */
+  bulkApproveBlocked?: boolean;
+  /** Hàng rào Ngày 63 P1: true thì khóa ô "Đồng thời Hiện". */
+  activationBlocked?: boolean;
+}) {
   const router = useRouter();
   const [selected, setSelected] = useState<number[]>([]);
   const [pendingAction, setPendingAction] = useState<"hide" | "show" | null>(null);
@@ -209,12 +219,18 @@ export default function AdminProductsList({ products }: { products: AdminProduct
           </button>
           <button
             type="button"
+            disabled={bulkApproveBlocked}
+            title={
+              bulkApproveBlocked
+                ? "Đang bị chặn bởi mục đang hoãn (xem banner phía trên)."
+                : undefined
+            }
             onClick={() => {
               setApprovePending(true);
               setDoneMessage(null);
               approveDialogRef.current?.showModal();
             }}
-            className="flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-5 text-sm font-bold text-white transition-opacity hover:opacity-90"
+            className="flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Duyệt {selected.length} sản phẩm
           </button>
@@ -272,10 +288,12 @@ export default function AdminProductsList({ products }: { products: AdminProduct
                 type="checkbox"
                 name="alsoShow"
                 checked={alsoShow}
+                disabled={activationBlocked}
                 onChange={(e) => setAlsoShow(e.target.checked)}
                 className="h-5 w-5 accent-blue-600"
               />
               Đồng thời Hiện (cho bán ngay)
+              {activationBlocked ? " — đang bị chặn bởi mục đang hoãn" : ""}
             </label>
             <div className="mt-5 flex flex-wrap gap-3">
               <button

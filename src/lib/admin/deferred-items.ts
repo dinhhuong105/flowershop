@@ -23,6 +23,11 @@ export type DeferredItem = {
   blocks: string;
   /** Điều kiện để làm lại (nếu có). */
   resumeConditions: string;
+  /** Hàng rào kỹ thuật (Ngày 63 P1): mục này còn trong danh sách
+   *  thì chặn thao tác tương ứng ở tầng máy chủ (xem import-gates.ts).
+   *  Henry gỡ mục khỏi danh sách thì hàng rào tự mở. */
+  blocksImportActivation?: boolean;
+  blocksBulkApprove?: boolean;
 };
 
 export const DEFERRED_ITEMS: DeferredItem[] = [
@@ -47,6 +52,7 @@ export const DEFERRED_ITEMS: DeferredItem[] = [
     blocks: "Chặn go-live; chặn bật isActive cho bất kỳ sản phẩm import nào.",
     resumeConditions:
       "Henry quyết: dùng ảnh tự chụp, xin phép, hoặc chỉ dùng ảnh đã được cho phép.",
+    blocksImportActivation: true,
   },
   {
     id: "edengift-promo-price",
@@ -58,6 +64,7 @@ export const DEFERRED_ITEMS: DeferredItem[] = [
     blocks: "Chặn go-live; chặn duyệt hàng loạt sản phẩm import.",
     resumeConditions:
       "Henry xác nhận giữ nguyên -5% hay chỉnh giá trước khi duyệt hàng loạt.",
+    blocksBulkApprove: true,
   },
 ];
 

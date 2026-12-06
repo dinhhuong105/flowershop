@@ -12,6 +12,10 @@ import {
   type ProductSource,
 } from "./product-source";
 import { isNameSlugMismatched } from "./review-queue";
+import {
+  assertImportActivationAllowed,
+  isImportedSource,
+} from "./import-gates";
 
 export { BULK_PRODUCTS_MAX };
 
@@ -415,6 +419,12 @@ export async function updateAdminProduct(
   // chỉ ghi các trường thay đổi thật (giá đổi → product:<sku>.price).
   const existing = await db.product.findUnique({ where: { id } });
   if (!existing) return null;
+  // Hàng rào Ngày 63 P1: lưu form BẬT hiện cho SP import bị chặn
+  // khi mục quyền ảnh còn mở. Chỉ chặn chuyển ẩn → hiện (SP đang
+  // bán lưu lại isActive=true không phải kích hoạt nên vẫn được).
+  if (values.isActive && !existing.isActive && isImportedSource(existing.source)) {
+    assertImportActivationAllowed();
+  }
   const category = await db.category.findUnique({ where: { id: values.categoryId } });
   if (!category) {
     return { conflict: { field: "categoryId", message: "Danh mục không tồn tại." } };
@@ -528,10 +538,15 @@ export async function setProductActive(id: number, isActive: boolean): Promise<b
   return db.$transaction(async (tx) => {
     const existing = await tx.product.findUnique({
       where: { id },
-      select: { id: true, sku: true, name: true, isActive: true },
+      select: { id: true, sku: true, name: true, isActive: true, source: true },
     });
     if (!existing) return false;
     if (existing.isActive === isActive) return true;
+    // Hàng rào Ngày 63 P1: bật hiện SP import bị chặn khi mục quyền
+    // ảnh còn mở (ẩn thì luôn được).
+    if (isActive && isImportedSource(existing.source)) {
+      assertImportActivationAllowed();
+    }
     await tx.product.update({ where: { id }, data: { isActive } });
     await writeCatalogAudits(
       tx,
@@ -570,11 +585,19 @@ export async function setProductsActiveBulk(
   return db.$transaction(async (tx) => {
     const rows = await tx.product.findMany({
       where: { id: { in: uniqueIds } },
-      select: { id: true, sku: true, name: true, isActive: true },
+      select: { id: true, sku: true, name: true, isActive: true, source: true },
     });
     const found = new Set(rows.map((r) => r.id));
     const missing = uniqueIds.filter((id) => !found.has(id));
     const toChange = rows.filter((r) => r.isActive !== isActive);
+    // Hàng rào Ngày 63 P1: bật hiện hàng loạt bị chặn khi trong lô
+    // có SP import và mục quyền ảnh còn mở (ẩn hàng loạt luôn được).
+    if (
+      isActive &&
+      toChange.some((r) => isImportedSource(r.source))
+    ) {
+      assertImportActivationAllowed();
+    }
     if (toChange.length > 0) {
       await tx.product.updateMany({
         where: { id: { in: toChange.map((r) => r.id) } },

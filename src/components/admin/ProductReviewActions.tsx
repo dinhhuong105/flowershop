@@ -19,9 +19,12 @@ import {
 export default function ProductReviewActions({
   productId,
   productName,
+  activationBlocked = false,
 }: {
   productId: number;
   productName: string;
+  /** Hàng rào Ngày 63 P1: true thì khóa ô "Hiện luôn". */
+  activationBlocked?: boolean;
 }) {
   const router = useRouter();
   const [approveState, approveDispatch] = useActionState<ImportActionState, FormData>(
@@ -37,13 +40,21 @@ export default function ProductReviewActions({
   const rejectDialogRef = useRef<HTMLDialogElement | null>(null);
   const approveFormRef = useRef<HTMLFormElement | null>(null);
   const rejectFormRef = useRef<HTMLFormElement | null>(null);
+  // Nút submit ẩn (Ngày 63 P1): hộp xác nhận gọi .click() lên nút
+  // này thay vì form.requestSubmit() — bấm nút submit thật thì React
+  // cập nhật state bình thường (mẫu hộp xác nhận ở AdminProductsList).
+  const approveSubmitRef = useRef<HTMLButtonElement | null>(null);
+  const rejectSubmitRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const done = approveState.ok ? approveState : rejectState.ok ? rejectState : null;
     if (!done || done === lastHandled.current) return;
     lastHandled.current = done;
+    // Chỉ push (không refresh kèm): push đã tải mới trang đích.
+    // Lưu ý: điều hướng chính đi từ máy chủ (redirect trong action)
+    // vì duyệt xong trang render lại với needsReview=false, hộp này
+    // tự biến mất trước khi effect kịp chạy; effect chỉ là dự phòng.
     router.push("/admin/products?source=review");
-    router.refresh();
   }, [approveState, rejectState, router]);
 
   const error = approveState.error ?? rejectState.error;
@@ -63,9 +74,11 @@ export default function ProductReviewActions({
           className="flex flex-wrap items-center gap-2"
         >
           <input type="hidden" name="ids" value={productId} />
+          <input type="hidden" name="redirectTo" value="/admin/products?source=review" />
           <label className="flex min-h-11 items-center gap-1 text-sm font-medium">
-            <input type="checkbox" name="alsoShow" className="h-5 w-5 accent-blue-600" />
+            <input type="checkbox" name="alsoShow" disabled={activationBlocked} className="h-5 w-5 accent-blue-600" />
             Hiện luôn
+            {activationBlocked ? " — đang bị chặn bởi mục đang hoãn" : ""}
           </label>
           <button
             type="button"
@@ -74,12 +87,19 @@ export default function ProductReviewActions({
           >
             Duyệt
           </button>
+          <button
+            type="submit"
+            ref={approveSubmitRef}
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+          />
           <ConfirmDialog
             dialogRef={approveDialogRef}
             title="Duyệt 1 sản phẩm này?"
             message="Sản phẩm sẽ hết trạng thái chờ duyệt."
             confirmLabel="Duyệt"
-            onConfirm={() => approveFormRef.current?.requestSubmit()}
+            onConfirm={() => approveSubmitRef.current?.click()}
           />
         </form>
         <form
@@ -94,13 +114,20 @@ export default function ProductReviewActions({
           >
             Từ chối
           </button>
+          <button
+            type="submit"
+            ref={rejectSubmitRef}
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+          />
           <ConfirmDialog
             dialogRef={rejectDialogRef}
             title="Từ chối (xóa) sản phẩm này?"
             message="Sản phẩm sẽ bị xóa khỏi kho và ghi vào nhật ký."
             confirmLabel="Từ chối"
             danger
-            onConfirm={() => rejectFormRef.current?.requestSubmit()}
+            onConfirm={() => rejectSubmitRef.current?.click()}
           />
         </form>
       </div>

@@ -28,6 +28,7 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 }
 
 import { db } from "@/lib/db";
+import { ImportGateError } from "./import-gates";
 import { searchProducts } from "../search";
 import {
   approveImportedProducts,
@@ -215,14 +216,21 @@ describe("import sản phẩm (Ngày 20 C5/C6)", () => {
     );
   });
 
-  it("duyệt 1 SP (đồng thời hiện) → hiện ra tìm kiếm; updatedAt giữ nguyên", async () => {
+  it("duyệt 1 SP (không hiện) → hết chờ duyệt, vẫn ẩn, updatedAt giữ nguyên; duyệt kèm hiện bị hàng rào chặn (Ngày 63 P1)", async () => {
     const before = await db.product.findUniqueOrThrow({ where: { id: prod1 } });
-    const res = await approveImportedProducts([prod1], true);
+    // Duyệt kèm hiện là kích hoạt SP import → hàng rào chặn
+    // (kiểm trước khi duyệt, lúc SP vẫn còn chờ duyệt).
+    await assert.rejects(
+      approveImportedProducts([prod1], true),
+      (err: unknown) =>
+        err instanceof ImportGateError && err.gate === "activation",
+    );
+    const res = await approveImportedProducts([prod1], false);
     assert.equal(res.approved, 1);
     assert.deepEqual(res.missing, []);
     const afterRow = await db.product.findUniqueOrThrow({ where: { id: prod1 } });
     assert.equal(afterRow.needsReview, false);
-    assert.equal(afterRow.isActive, true);
+    assert.equal(afterRow.isActive, false);
     // Duyệt không chạm updatedAt (giữ nguyên mốc nhập để nhật ký
     // rõ ràng; quy tắc "sửa tay" của Ngày 20 đã bỏ ở bản sau Retry).
     assert.ok(
@@ -230,9 +238,9 @@ describe("import sản phẩm (Ngày 20 C5/C6)", () => {
       `updatedAt lệch importedAt quá 1s: ${afterRow.updatedAt} vs ${afterRow.importedAt}`,
     );
     assert.equal(afterRow.updatedAt.getTime(), before.updatedAt.getTime());
+    // SP vẫn ẩn nên không lọt tìm kiếm.
     const found = await searchProducts("Bó Hoa Nhập Test Một");
-    assert.equal(found.total, 1);
-    assert.equal(found.products[0].id, prod1);
+    assert.equal(found.total, 0);
   });
 
   it("từ chối 1 SP → xóa + ghi nhật ký", async () => {

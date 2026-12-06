@@ -28,6 +28,7 @@ import {
   updateAdminProduct,
 } from "@/lib/admin/products";
 import { parseBulkFeaturedInput, parseBulkToggleInput } from "@/lib/admin/bulk-products";
+import { ImportGateError } from "@/lib/admin/import-gates";
 import {
   validateCategoryForm,
   type CategoryFormErrors,
@@ -154,7 +155,16 @@ export async function updateProductAction(
   // validateProductForm — ảnh mẫu /images/placeholder.svg).
   const { errors, values } = validateProductForm(input, existing.images);
   if (!values) return fail(errors, input);
-  const result = await updateAdminProduct(id, values);
+  let result: Awaited<ReturnType<typeof updateAdminProduct>>;
+  try {
+    result = await updateAdminProduct(id, values);
+  } catch (err) {
+    // Hàng rào Ngày 63 P1: trả lỗi về form thay vì 500.
+    if (err instanceof ImportGateError) {
+      return fail({}, input, err.message);
+    }
+    throw err;
+  }
   if (result === null) {
     return fail({}, input, "Không tìm thấy sản phẩm.");
   }
@@ -183,7 +193,16 @@ export async function toggleProductAction(
   if (!Number.isInteger(id) || id <= 0) {
     return { ok: false, error: "Không tìm thấy sản phẩm." };
   }
-  const changed = await setProductActive(id, nextActive);
+  let changed: boolean;
+  try {
+    changed = await setProductActive(id, nextActive);
+  } catch (err) {
+    // Hàng rào Ngày 63 P1: trả lỗi về form thay vì 500.
+    if (err instanceof ImportGateError) {
+      return { ok: false, error: err.message };
+    }
+    throw err;
+  }
   if (!changed) return { ok: false, error: "Không tìm thấy sản phẩm." };
   revalidatePath("/", "layout");
   revalidatePath("/admin/products");
@@ -233,7 +252,16 @@ export async function bulkToggleProductsAction(
   if (parsed.error) {
     return { ok: false, error: parsed.error, updated: 0, missing: [] };
   }
-  const result = await setProductsActiveBulk(parsed.ids, parsed.isActive);
+  let result: Awaited<ReturnType<typeof setProductsActiveBulk>>;
+  try {
+    result = await setProductsActiveBulk(parsed.ids, parsed.isActive);
+  } catch (err) {
+    // Hàng rào Ngày 63 P1: trả lỗi về form thay vì 500.
+    if (err instanceof ImportGateError) {
+      return { ok: false, error: err.message, updated: 0, missing: [] };
+    }
+    throw err;
+  }
   revalidatePath("/", "layout");
   revalidatePath("/admin/products");
   return {

@@ -7,6 +7,8 @@ import { REVIEW_TAG_RE, parseReviewPriceParam } from "@/lib/admin/review-queue";
 import { Suspense } from "react";
 import ProductsFilterBar from "@/components/admin/ProductsFilterBar";
 import AdminProductsList from "@/components/admin/AdminProductsList";
+import ImportGateBanner from "@/components/admin/ImportGateBanner";
+import { getImportGates } from "@/lib/admin/import-gates";
 
 export const dynamic = "force-dynamic";
 
@@ -128,6 +130,9 @@ export default async function AdminProductsPage({
     mismatch: mismatch ? "yes" : "",
   };
 
+  // Hàng rào import (Ngày 63 P1): truyền xuống danh sách để khóa nút.
+  const gates = getImportGates();
+
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3">
@@ -163,13 +168,20 @@ export default async function AdminProductsPage({
         <ProductsFilterBar q={q} category={categoryRaw} status={status} source={source} featured={base.featured} categories={categories} tag={base.tag} minPrice={base.minPrice} maxPrice={base.maxPrice} mismatch={base.mismatch} reviewTags={reviewTags} showReviewFilters={needsReview} />
       </Suspense>
 
+      {/* Hàng rào import (Ngày 63 P1): chỉ hiện trên hàng đợi duyệt. */}
+      {needsReview ? <ImportGateBanner /> : null}
+
       {list.products.length === 0 ? (
         <p className="mt-6 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
           Không tìm thấy sản phẩm nào.
         </p>
       ) : (
         <>
-          <AdminProductsList products={list.products} />
+          <AdminProductsList
+            products={list.products}
+            bulkApproveBlocked={gates.bulkApproveBlocked}
+            activationBlocked={gates.activationBlocked}
+          />
 
           {list.totalPages > 1 ? (
             <nav aria-label="Phân trang" className="mt-6 flex items-center justify-center gap-3">

@@ -34,6 +34,7 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 }
 
 import { db } from "@/lib/db";
+import { ImportGateError } from "./import-gates";
 import {
   approveImportedProducts,
   computePreview,
@@ -305,13 +306,15 @@ describe("import EdenGift (Ngày 61)", () => {
     const total = await db.product.count();
     assert.equal(total, seedSnapshot.length + 3);
 
-    // Duyệt 1 mẫu → hiện; hoàn tác lô 1 → xóa 2 chờ duyệt, giữ 1 đã duyệt.
+    // Duyệt 1 mẫu (không hiện — duyệt kèm hiện bị hàng rào Ngày 63
+    // chặn khi mục quyền ảnh còn mở) → hết chờ duyệt, vẫn ẩn; hoàn
+    // tác lô 1 → xóa 2 chờ duyệt, giữ 1 đã duyệt.
     // (Lô 2 mới chỉ tạo + xem trước, chưa chạy chunk nên SP vẫn trỏ lô 1.)
-    const approved = await approveImportedProducts([mot.id], true);
+    const approved = await approveImportedProducts([mot.id], false);
     assert.equal(approved.approved, 1);
     const motAfter = await db.product.findUnique({ where: { id: mot.id } });
     assert.equal(motAfter?.needsReview, false);
-    assert.equal(motAfter?.isActive, true);
+    assert.equal(motAfter?.isActive, false);
     const undo = await undoImportBatch(batchId);
     assert.equal(undo.ok, true, undo.ok ? "" : undo.error);
     if (!undo.ok) throw new Error("không hoàn tác được lô 1");
@@ -358,7 +361,9 @@ describe("import EdenGift (Ngày 61)", () => {
       orderBy: { slug: "asc" },
     });
     assert.equal(products.length, 3);
-    const approved = await approveImportedProducts([products[0].id], true);
+    // Duyệt 1 mẫu (không hiện — duyệt kèm hiện bị hàng rào Ngày 63
+    // chặn khi mục quyền ảnh còn mở).
+    const approved = await approveImportedProducts([products[0].id], false);
     assert.equal(approved.approved, 1);
 
     // Dry-run (mặc định): không xóa gì.

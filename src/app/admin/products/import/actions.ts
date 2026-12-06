@@ -12,6 +12,7 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { checkRateLimitFailClosed } from "@/lib/rate-limit";
 import { clientIpFromHeaders } from "@/lib/admin/ip";
@@ -39,6 +40,7 @@ import {
   type ImportPreview,
   type PriceOptions,
 } from "@/lib/admin/import-batches";
+import { ImportGateError } from "@/lib/admin/import-gates";
 import type { FieldMapping } from "@/lib/import/parse";
 
 export type ImportStartState = {
@@ -307,11 +309,30 @@ export async function approveImportedAction(
     return { ok: false, error: "Chưa chọn sản phẩm nào.", message: null };
   }
   const alsoShow = formData.get("alsoShow") === "on";
-  const result = await approveImportedProducts(ids, alsoShow);
+  let result: Awaited<ReturnType<typeof approveImportedProducts>>;
+  try {
+    result = await approveImportedProducts(ids, alsoShow);
+  } catch (err) {
+    // Hàng rào Ngày 63 P1: trả lỗi về form thay vì 500.
+    if (err instanceof ImportGateError) {
+      return { ok: false, error: err.message, message: null };
+    }
+    throw err;
+  }
   revalidatePath("/admin/products");
   revalidatePath("/admin/products/import");
   if (result.approved === 0) {
     return { ok: false, error: "Không duyệt được sản phẩm nào.", message: null };
+  }
+  // Điều hướng sau duyệt lẻ (Ngày 63 P1): duyệt xong, trang sửa
+  // render lại với needsReview=false nên hộp duyệt tự biến mất
+  // trước khi effect ở client kịp router.push — điều hướng phải đi
+  // từ máy chủ (redirect) mới chắc chắn. Chỉ cho phép đích nội bộ
+  // cố định (chặn open redirect); form duyệt hàng loạt không gửi
+  // redirectTo nên ở lại trang và hiện thông báo như cũ.
+  const redirectTo = formData.get("redirectTo");
+  if (redirectTo === "/admin/products?source=review") {
+    redirect(redirectTo);
   }
   return {
     ok: true,

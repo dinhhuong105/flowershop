@@ -1,8 +1,9 @@
-// Test DB cho hàng đợi duyệt sản phẩm import (Ngày 62 P2).
-// Lọc theo tag / khoảng giá / cờ tên lệch slug + duyệt hàng loạt
-// qua approveImportedProducts: chỉ SP được chọn đổi trạng thái,
-// SP không chọn nguyên vẹn, SP có đơn tham chiếu không bị ảnh hưởng
-// (đơn và dòng đơn vẫn nguyên).
+// Test DB cho hàng đợi duyệt sản phẩm import (Ngày 62 P2, cập nhật
+// Ngày 63 P1): lọc theo tag / khoảng giá / cờ tên lệch slug +
+// duyệt LẺ qua approveImportedProducts (duyệt hàng loạt và duyệt
+// kèm hiện bị hàng rào Ngày 63 chặn khi mục hoãn còn mở): chỉ SP
+// được chọn đổi trạng thái, SP không chọn nguyên vẹn, SP có đơn
+// tham chiếu không bị ảnh hưởng (đơn và dòng đơn vẫn nguyên).
 // Chỉ chạy khi DATABASE_URL trỏ localhost. Dữ liệu tự tạo (tiền tố
 // "RV62", sourceName "edengift-hoa-tuoi") rồi tự xóa trong after(),
 // kể cả đơn tham chiếu và nhật ký liên quan.
@@ -26,6 +27,7 @@ if (dbHost !== "localhost" && dbHost !== "127.0.0.1" && dbHost !== "::1") {
 }
 
 import { db } from "@/lib/db";
+import { ImportGateError } from "./import-gates";
 import { approveImportedProducts } from "./import-batches";
 import { listAdminProducts, listReviewTags } from "./products";
 
@@ -202,7 +204,7 @@ describe("hàng đợi duyệt — lọc (DB, Ngày 62 P2)", () => {
     assert.ok(tags.includes("chuc-mung"));
   });
 
-  it("duyệt hàng loạt: chỉ SP được chọn đổi trạng thái; SP không chọn nguyên vẹn; đơn tham chiếu không đổi", async () => {
+  it("duyệt hàng loạt bị hàng rào chặn (Ngày 63 P1); duyệt lẻ từng SP thì được; đơn tham chiếu không đổi", async () => {
     const beforeOrder = await db.order.findUnique({
       where: { code: ORDER_CODE },
       include: { items: true },
@@ -212,18 +214,42 @@ describe("hàng đợi duyệt — lọc (DB, Ngày 62 P2)", () => {
     assert.equal(beforeOrder.items[0].productId, ids["rv62-gio-hoa-khai-truong"]);
     assert.equal(beforeOrder.total, 1900000);
 
+    // Hàng rào Ngày 63 P1: mục giá -5% còn mở → duyệt 2 SP bị chặn,
+    // cả hai giữ nguyên chờ duyệt.
+    await assert.rejects(
+      approveImportedProducts(
+        [ids["rv62-hoa-hong-sinh-nhat"], ids["rv62-gio-hoa-khai-truong"]],
+        false,
+      ),
+      (err: unknown) =>
+        err instanceof ImportGateError && err.gate === "bulkApprove",
+    );
+    assert.deepEqual(await readReview(ids["rv62-hoa-hong-sinh-nhat"]), {
+      needsReview: true,
+      isActive: false,
+    });
+    assert.deepEqual(await readReview(ids["rv62-gio-hoa-khai-truong"]), {
+      needsReview: true,
+      isActive: false,
+    });
+
+    // Duyệt lẻ từng SP vẫn được (alsoShow=false): chỉ SP được chọn
+    // đổi trạng thái, SP không chọn nguyên vẹn.
     const result = await approveImportedProducts(
-      [ids["rv62-hoa-hong-sinh-nhat"], ids["rv62-gio-hoa-khai-truong"]],
+      [ids["rv62-hoa-hong-sinh-nhat"]],
       false,
     );
-    assert.equal(result.approved, 2);
+    assert.equal(result.approved, 1);
     assert.deepEqual(result.missing, []);
-
-    // Được chọn: hết chờ duyệt, vẫn ẩn (alsoShow=false).
     assert.deepEqual(await readReview(ids["rv62-hoa-hong-sinh-nhat"]), {
       needsReview: false,
       isActive: false,
     });
+    const result2 = await approveImportedProducts(
+      [ids["rv62-gio-hoa-khai-truong"]],
+      false,
+    );
+    assert.equal(result2.approved, 1);
     assert.deepEqual(await readReview(ids["rv62-gio-hoa-khai-truong"]), {
       needsReview: false,
       isActive: false,
@@ -249,15 +275,15 @@ describe("hàng đợi duyệt — lọc (DB, Ngày 62 P2)", () => {
     assert.equal(afterOrder.items[0].price, 1900000);
   });
 
-  it("duyệt alsoShow=true: SP được chọn vừa hết chờ duyệt vừa hiện bán", async () => {
-    const result = await approveImportedProducts(
-      [ids["rv62-bo-hoa-chuc-mung"]],
-      true,
+  it("duyệt alsoShow=true bị hàng rào chặn (Ngày 63 P1); SP giữ nguyên", async () => {
+    await assert.rejects(
+      approveImportedProducts([ids["rv62-bo-hoa-chuc-mung"]], true),
+      (err: unknown) =>
+        err instanceof ImportGateError && err.gate === "activation",
     );
-    assert.equal(result.approved, 1);
     assert.deepEqual(await readReview(ids["rv62-bo-hoa-chuc-mung"]), {
-      needsReview: false,
-      isActive: true,
+      needsReview: true,
+      isActive: false,
     });
   });
 });

@@ -6,6 +6,7 @@ import { getAdminProduct, listAdminCategories } from "@/lib/admin/products";
 import { updateProductAction } from "@/app/actions/admin";
 import ProductForm from "@/components/admin/ProductForm";
 import ProductReviewActions from "@/components/admin/ProductReviewActions";
+import { getImportGates } from "@/lib/admin/import-gates";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,11 @@ export default async function AdminEditProductPage({
       </p>
       <div className="mt-6">
         {product.needsReview ? (
-          <ProductReviewActions productId={product.id} productName={product.name} />
+          <ProductReviewActions
+            productId={product.id}
+            productName={product.name}
+            activationBlocked={getImportGates().activationBlocked}
+          />
         ) : null}
         <ProductForm
           mode="edit"

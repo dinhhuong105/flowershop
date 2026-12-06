@@ -37,6 +37,11 @@ import {
 } from "./catalog-audit";
 import { productAuditPrefix } from "./products";
 import { BULK_PRODUCTS_MAX } from "./bulk-products";
+import {
+  assertBulkApproveAllowed,
+  assertImportActivationAllowed,
+  isImportedSource,
+} from "./import-gates";
 
 // CHỈ CHO TEST LOCAL (C8, Ngày 21 A2): cho phép safe-fetch tới
 // loopback khi chạy probe với máy chủ giả trên chính máy này (VM
@@ -1908,14 +1913,24 @@ export async function approveImportedProducts(
     0,
     BULK_PRODUCTS_MAX,
   );
+  // Hàng rào Ngày 63 P1: duyệt hàng loạt bị chặn khi mục giá -5%
+  // còn mở (kiểm trước khi chạm DB). Duyệt lẻ vẫn được: "duyệt"
+  // (alsoShow=false) chỉ đổi trạng thái review, SP vẫn ẩn.
+  assertBulkApproveAllowed(uniqueIds.length);
   return db.$transaction(async (tx) => {
     const rows = await tx.product.findMany({
       where: { id: { in: uniqueIds }, needsReview: true },
-      select: { id: true, sku: true, name: true },
+      select: { id: true, sku: true, name: true, source: true },
     });
     const found = new Set(rows.map((r) => r.id));
     const missing = uniqueIds.filter((id) => !found.has(id));
     if (rows.length > 0) {
+      // Hàng rào Ngày 63 P1: duyệt kèm hiện là kích hoạt SP import —
+      // chặn khi mục quyền ảnh còn mở. Chỉ kiểm khi có SP import
+      // thật trong lô (SP seed/manual không bị chặn).
+      if (alsoShow && rows.some((r) => isImportedSource(r.source))) {
+        assertImportActivationAllowed();
+      }
       // Duyệt là chuyển trạng thái quy trình, KHÔNG phải sửa nội dung:
       // giữ nguyên updatedAt để lần nhập lại sau không nhầm SP đã
       // duyệt thành "đã chỉnh sửa tay" (classifyRow so updatedAt với
