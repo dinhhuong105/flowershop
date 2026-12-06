@@ -122,6 +122,9 @@ stop_server_on_port() {
 
 run_step "typecheck" npm run typecheck
 run_step "lint" npm run lint
+# Chống bỏ sót test (Ngày 63 P2): file test trên đĩa mà chưa đăng
+# ký trong package.json thì FAIL ngay, trước khi chạy unit.
+run_step "test-registration" npm run test:registration
 run_step "unit" npm test
 # Test og-image của go-live-check.sh (Ngày 47, phát hiện 2 Ngày 46):
 # shell test nhanh, không cần server/DB/build nên chạy ngay sau unit.
