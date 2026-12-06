@@ -101,8 +101,8 @@
 
 ## §8. Đếm file Ngày 60 + kết luận
 
-- Diff so với `4cc953e` (4 commit team + báo cáo này): **14 file, +511/−27** (13 file team +408/−26; báo cáo này +103 dòng).
-- Báo cáo này: 103 dòng, sha256 `0000000000000000000000000000000000000000000000000000000000000000` (tại commit `0000000`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
+- Diff so với `4cc953e` (4 commit team + báo cáo này): **15 file, +619/−27** (14 file team +511/−27; báo cáo này +108 dòng).
+- Báo cáo này: 108 dòng, sha256 `7a2d4e4796e26f4b413eda9e77ee764e2efd2441b9aca4678bc245ae88083632` (tại commit `6dc784c`; commit §8 này chỉ thay placeholder sha256, số dòng không đổi).
 - Kết luận: P1 ĐẠT (live đã rc21 `4cc953e`, home 200, cron 401); P2 ĐẠT (hook dọn voucher chứng minh lỗi cũ + sửa xong, đếm 418 chỉ khớp HTTP thật); P3 ĐẠT (E2E rate-limit qua HTTP thật 15/15, IP khóa 127.0.0.1, lần 11 đúng câu "quá nhiều lần"); fix cách ly rate-limit ĐẠT (nguyên nhân 3 sự kiện cũ đo được, chuỗi 4 suite 59/59, battery run 3 + run 4 đều EXIT=0 với day60ratelimit 15/15); P4 ĐẠT (hủy đơn trả lại lượt mã: transaction + idempotent + đánh dấu refundedAt, red-first 6+1+1 fail → xanh 18/8/22, 9 ca db mới); CSV thêm 2 cột CHƯA CODE (chờ Henry kiểm xong CSV Ngày 54); chức năng tiếp theo (lấy data EdenGift) Henry đã chấp nhận đổi quy tắc — KHÔNG code trong Ngày 60, đề xuất đưa vào đặc tả Ngày 61; P1.3 (Ngày 54) CHƯA KIỂM (chờ Henry mở CSV), P2 LIVE CHƯA KIỂM (chờ Henry đồng ý store + đặt token), mục A (diễn tập) vẫn CHƯA KIỂM (vòng 23), TRUSTED_PROXY_HOPS=1 CHƯA KIỂM (suy luận từ tài liệu, không kiểm bằng XFF giả lên live); tag rc22 theo §0 do Pi Em quyết định ở §10.
 
 ## §10. Kiểm độc lập của Pi Em (chờ Pi Em điền)
