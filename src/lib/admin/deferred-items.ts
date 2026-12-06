@@ -37,6 +37,28 @@ export const DEFERRED_ITEMS: DeferredItem[] = [
     resumeConditions:
       "Cần bản sao lưu tạo sau khi migration P4 (cột refundedAt) lên live + Henry xếp khung giờ 30–60 phút và đồng ý chạy trên VM của Pi Em.",
   },
+  {
+    id: "edengift-image-rights",
+    title: "Quyền dùng ảnh và nội dung EdenGift",
+    purpose:
+      "179 ảnh import là ảnh của đối thủ. robots.txt trả 404 và trang /privacy không cấm crawl chỉ cho thấy không có cấm tường minh, chưa cho thấy được phép dùng lại ảnh và tên của họ.",
+    priority: "cao",
+    deferredSince: "2026-12-06",
+    blocks: "Chặn go-live; chặn bật isActive cho bất kỳ sản phẩm import nào.",
+    resumeConditions:
+      "Henry quyết: dùng ảnh tự chụp, xin phép, hoặc chỉ dùng ảnh đã được cho phép.",
+  },
+  {
+    id: "edengift-promo-price",
+    title: "Xác nhận giá khuyến mãi 5% đồng loạt",
+    purpose:
+      "Cả 179 sản phẩm import đều giảm đúng 5% vì EdenGift đang chạy khuyến mãi. Nếu copy nguyên, shop sẽ hiện “-5%” thường trực mà không có chương trình thật.",
+    priority: "cao",
+    deferredSince: "2026-12-06",
+    blocks: "Chặn go-live; chặn duyệt hàng loạt sản phẩm import.",
+    resumeConditions:
+      "Henry xác nhận giữ nguyên -5% hay chỉnh giá trước khi duyệt hàng loạt.",
+  },
 ];
 
 /** Trả bản sao danh sách (sửa bản trả về không đổi danh sách gốc). */

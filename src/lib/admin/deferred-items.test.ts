@@ -54,4 +54,30 @@ describe("mục đang hoãn (P4)", () => {
     assert.throws(() => formatDeferredSince("2026-02-30"), /không hợp lệ/);
     assert.throws(() => formatDeferredSince(""), /không hợp lệ/);
   });
+
+  it("Ngày 62 P3: 2 mục chặn go-live mới — quyền dùng ảnh EdenGift + xác nhận giá khuyến mãi 5%", () => {
+    const items = getDeferredItems();
+    const images = items.find((x) => x.id === "edengift-image-rights");
+    assert.ok(images, "phải có mục quyền dùng ảnh EdenGift");
+    assert.match(images.title, /Quyền dùng ảnh/);
+    assert.match(images.title, /EdenGift/);
+    assert.match(images.purpose, /179 ảnh/);
+    assert.match(images.purpose, /không có cấm tường minh/);
+    assert.equal(images.priority, "cao");
+    assert.equal(images.deferredSince, "2026-12-06");
+    assert.match(images.blocks, /go-live/);
+    assert.match(images.blocks, /isActive/);
+    assert.match(images.resumeConditions, /Henry quyết/);
+
+    const price = items.find((x) => x.id === "edengift-promo-price");
+    assert.ok(price, "phải có mục xác nhận giá khuyến mãi 5%");
+    assert.match(price.title, /5%/);
+    assert.match(price.purpose, /179/);
+    assert.match(price.purpose, /-5%/);
+    assert.equal(price.priority, "cao");
+    assert.equal(price.deferredSince, "2026-12-06");
+    assert.match(price.blocks, /go-live/);
+    assert.match(price.blocks, /duyệt hàng loạt/);
+    assert.match(price.resumeConditions, /Henry xác nhận/);
+  });
 });
