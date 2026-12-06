@@ -240,7 +240,23 @@ export async function run(ctx) {
   // --- Không lỗi console trong suốt suite shop ---
   // (kiểm TRƯỚC khi cố tình vào URL 404 — request 404 đó tự nó
   // ghi một log.error "Failed to load resource" là đúng hành vi).
-  const consoleErrs = drainConsoleErrors(ctx.cdp).filter((e) => !e.includes("e2e-khong-co-trang-nay-404"));
+  // P2 Ngày 65 — allowlist CHÍNH XÁC chuỗi "Connection closed"
+  // của React flight parser (xem
+  // ~/workspace/day65-shots/pi-p2-flake65.md), KHÔNG nuốt lỗi
+  // chung chung: chỉ đúng chuỗi này (parser reject khi một
+  // navigation hủy RSC stream đang chảy — hành vi đúng thiết kế
+  // của App Router, không phải lỗi app), và mục [global-error]
+  // CHỈ khi nó đi kèm cùng sự cố (trong cùng lần drain cũng có
+  // "Connection closed" — lần 2 trong lịch sử cho thấy boundary
+  // bắt chính lỗi flight này). [global-error] đứng một mình vẫn
+  // FAIL; mọi console.error khác vẫn FAIL.
+  const rawErrs = drainConsoleErrors(ctx.cdp).filter((e) => !e.includes("e2e-khong-co-trang-nay-404"));
+  const hasFlightAbort = rawErrs.some((e) => e.includes("Connection closed"));
+  const consoleErrs = rawErrs.filter((e) => {
+    if (e.includes("Connection closed")) return false;
+    if (hasFlightAbort && e.includes("[global-error]")) return false;
+    return true;
+  });
   checks.check("shop: không lỗi console/exception", consoleErrs.length === 0, consoleErrs.slice(0, 3).join(" | "));
 }
 
