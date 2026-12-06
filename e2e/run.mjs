@@ -88,6 +88,7 @@ const SUITES = [
   { name: "shop", file: "./shop.e2e.mjs" },
   { name: "checkout", file: "./checkout.e2e.mjs" },
   { name: "day58", file: "./day58.e2e.mjs" },
+  { name: "day59voucher", file: "./day59-voucher-form.e2e.mjs" },
   { name: "admin", file: "./admin.e2e.mjs" },
   { name: "totp", file: "./totp.e2e.mjs" },
   { name: "quality", file: "./quality.e2e.mjs" },
