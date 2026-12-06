@@ -48,10 +48,8 @@ không bật sớm hơn.
 ## 4. Chạy hai script kiểm — agent
 - `bash scripts/smoke-live.sh https://<tên-miền-chính>`
 - `bash scripts/go-live-check.sh https://<tên-miền-chính>`
-- `bash scripts/go-live-check.sh https://<tên-miền-chính> --image-host <host-ảnh>`
-  (chỉ thêm `--image-host` khi host ảnh đã xác nhận; host Blob của dự
-  án chưa được Henry xác nhận nên chạy live lúc này vẫn FAIL ở mục
-  `home-og-image` nếu og:image trỏ sang Blob)
+- `bash scripts/go-live-check.sh https://<tên-miền-chính> --image-host sv2gh55kprjxi3pk.public.blob.vercel-storage.com`
+  (host ảnh Blob đã xác nhận 07/12 ~01:55 giờ VN qua Vercel Storage — store `flowershop-blob`, gắn dự án flowershop, Production + Preview; kiểm live 07/12 với host này: 7/7 PASS, exit 0, log `~/workspace/day62-shots/pi-golive-live62.log`)
 - Kiểm: tất cả PASS (thoát 0). Mục nào FAIL thì sửa rồi chạy lại.
 
 ## 5. Dữ liệu thật đã nhập — Henry (+ agent kiểm)

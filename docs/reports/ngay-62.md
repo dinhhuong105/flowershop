@@ -33,11 +33,12 @@
 - Kết luận P0: **ĐÃ XÁC MINH bằng cả dashboard Vercel (22:13, Build Command override có `prisma migrate deploy`) và build log trực tiếp trên.** Migration P4 đã áp lên live trong lúc deploy f0c04ce — rủi ro Claude nêu ở verdict Ngày 60 đã gỡ hẳn.
 - **Sửa mâu thuẫn P0 của báo cáo Ngày 61 (theo yêu cầu verdict):** báo cáo Ngày 61 phần "CHƯA KIỂM" và Kết luận §8 vẫn ghi P0 chưa xác minh trong khi §10 đã sửa thành ĐÃ XÁC MINH; §10 còn một tiêu đề trống bị lặp. Báo cáo Ngày 62 này viết P0 nhất quán là ĐÃ XÁC MINH ngay từ đầu, không để tiêu đề §10 lặp.
 
-### P1. Xác nhận Blob host — CHƯA XÁC MINH dashboard (chờ Pi Em kiểm qua trình duyệt); kiểm live với host đạt 7/7
+### P1. Xác nhận Blob host — ĐẠT (dashboard đã xác minh bởi Pi Em, 07/12 ~01:55 giờ VN)
 
 - Kiểm live với host đã chạy lại trong ca (chỉ GET công khai, log `~/workspace/day62-shots/pi-golive-live62.log`, 06/12 ~23:47): `bash scripts/go-live-check.sh https://flowershop-steel.vercel.app/ --image-host sv2gh55kprjxi3pk.public.blob.vercel-storage.com` → **PASS 7 / FAIL 0, exit 0** (home-og-image PASS: `https://sv2gh55kprjxi3pk.public.blob.vercel-storage.com/uploads/a95a1765c695.jpg (image/jpeg)`).
-- **Bước xác nhận trong Vercel Storage chưa làm được trong ca này:** ca này chạy bằng subagent, không dùng được trình duyệt — không mở được dashboard Vercel Storage để đối chiếu tên store. **Chưa ghi lệnh `--image-host` đầy đủ vào bước 4 của `docs/go-live-checklist.md`** (giữ đúng quy tắc đứng từ Ngày 46/47: chỉ ghi khi đã xác nhận trong Storage). Cần Pi Em kiểm qua trình duyệt (như đã làm cho P0) rồi mới ghi lệnh + coi P1 là ĐẠT.
-- Bằng chứng phụ (không thay thế xác nhận dashboard): og:image trên live đang trỏ đúng host này từ 03/12; Ngày 46 đã chạy kiểm live với `--image-host` này và đạt 7/7.
+- **Xác nhận trong Vercel Storage (Pi Em, 07/12 ~01:55 giờ VN, chỉ đọc, task trình duyệt c59074fd):** store duy nhất loại Blob của team ACME là **`flowershop-blob`** (Available, tạo 26/11), hostname đúng **`sv2gh55kprjxi3pk.public.blob.vercel-storage.com`** — bằng chứng: URL blob trong store là `https://sv2gh55kprjxi3pk.public.blob.vercel-storage.com/uploads/e9f28a8e2870.png`, mã store `store_sv2Gh55kPRjXi3PK` khớp phần đầu hostname; store gắn dự án **flowershop** (prefix BLOB, Production + Preview).
+- **Đã ghi lệnh `--image-host` đầy đủ vào bước 4 của `docs/go-live-checklist.md`** (commit §10 của Pi Em): `bash scripts/go-live-check.sh https://<tên-miền-chính> --image-host sv2gh55kprjxi3pk.public.blob.vercel-storage.com`, kèm ghi chú xác nhận ngày 07/12 + kết quả live 7/7.
+- Bằng chứng phụ: og:image trên live đang trỏ đúng host này từ 03/12; Ngày 46 đã chạy kiểm live với `--image-host` này và đạt 7/7.
 
 ### P3. Hai mục hoãn mới trong admin — ĐẠT (làm trước P2)
 
@@ -64,7 +65,6 @@
 - **Khóa:** trước go-live xoay lại một lần nữa, Henry tự đặt, không dán giá trị vào chat. (Cả 3 khóa đã xoay tối 05/12 nhưng đã đi qua chat nên vẫn tính là đã lộ theo chuẩn Claude.)
 - **CSV thêm 2 cột — CHƯA CODE, chờ Henry kiểm xong CSV Ngày 54 (P1.3):** khảo sát + đặc tả đã có trong `~/workspace/day60-shots/p4-dac-ta-huy-don-csv.md` (§B1); Henry đã đồng ý theo khuyến nghị của Claude (thêm 2 cột ở cuối) nhưng Claude nói rõ đợi sau khi kiểm CSV Ngày 54.
 - **TRUSTED_PROXY_HOPS = 1 đúng cho Vercel — CHƯA KIỂM:** chỉ là suy luận từ tài liệu Vercel, chưa kiểm trên live. KHÔNG kiểm bằng cách gửi XFF giả lên live, vì làm vậy ghi vào `rate_limit_events` live, vi phạm quy tắc không ghi thử.
-- **Xác nhận Blob host (P1 Ngày 62):** kiểm live với host đạt 7/7, nhưng xác nhận trong Vercel Storage CHƯA làm (cần Pi Em kiểm qua trình duyệt); chưa ghi lệnh `--image-host` đầy đủ vào checklist.
 - **Giới hạn kiểm Ngày 62:** kiểm nhập thật chỉ chạy trên DB local (localhost) theo đặc tả; chưa nhập gì lên live. E2E duyệt hàng loạt chỉ chạy trên SP test `e2e-rv-*` (đã dọn sạch sau mỗi lần chạy).
 - **V1.1 LIVE + V1.2–V1.9 LIVE** với token thật: chưa chạy.
 
@@ -83,7 +83,17 @@
 ## §8. Đếm file Ngày 62 + kết luận
 
 - `git diff 0986c29 --stat` (cây làm việc trên branch `day62-work`, chưa commit; tính cả file mới qua intent-to-add): **16 file, +999 / −20** (không tính `.github/workflows/ci.yml` — file local-only, KHÔNG đưa vào commit).
-- **Kết luận: Ngày 62 ĐẠT ở P0 (đã xác minh), P2, P3; P1 còn chờ Pi Em xác nhận dashboard Vercel Storage.** Hàng đợi duyệt (P2) đủ lọc + cờ + duyệt hàng loạt an toàn; 2 mục chặn mới (P3) đã vào admin; P0 đã có build log trực tiếp. Đề xuất tag **v1.0-rc24** (Pi Em quyết ở §10) vì mọi cổng đều xanh và battery 2 lần liên tiếp EXIT=0. Không đẩy trong ca này.
+- **Kết luận: Ngày 62 ĐẠT ở P0 (đã xác minh), P1 (đã xác minh dashboard + live 7/7), P2, P3.** Hàng đợi duyệt (P2) đủ lọc + cờ + duyệt hàng loạt an toàn; 2 mục chặn mới (P3) đã vào admin; P0 đã có build log trực tiếp; P1 đã có xác nhận store trong Vercel Storage và lệnh `--image-host` đầy đủ trong checklist. Đề xuất tag **v1.0-rc24** (Pi Em quyết ở §10) vì mọi cổng đều xanh và battery 2 lần liên tiếp EXIT=0.
 - sha256 của báo cáo này: (Pi Em điền ở §10 sau khi commit — như Ngày 61.)
 
-## §10. Kiểm độc lập của Pi Em (để trống — Pi Em điền sau khi kiểm)
+## §10. Kiểm độc lập của Pi Em (07/12 ~01:54–02:15 giờ VN)
+
+- **VM:** uptime 1:21 lúc kiểm, Postgres online (VM đã bị thay ~00:35 trong ca team, rebuild PASS 9/9 — `pi-rebuild-vm62b.log`).
+- **Battery của Pi Em (log `~/workspace/day62-pi-shots/pi-verify-full62-main.log`, 01:54–02:13): EXIT=0** — unit **861/861**, test-db **354/354** ("✖ failing tests:" = 0), og-image **18/18**, e2e **246/246**, 418/Hydration **0**, test-security TẤT CẢ ĐẠT. Khớp đúng số của team (lần 4 + lần 5). Per-step `run-2026-12-07_01-54-30`.
+- **test:head của Pi Em (log `pi-test-head62.log`): EXIT=0, 6 PASS + 2 SKIP** (server 3443 khởi lại bằng `scripts/start-standalone.sh 3443`, PID 43624, home 200).
+- **P1 — Pi Em xác minh trực tiếp qua Vercel Storage (07/12 ~01:55, chỉ đọc):** store `flowershop-blob`, hostname `sv2gh55kprjxi3pk.public.blob.vercel-storage.com`, gắn dự án flowershop (Production + Preview). Đã ghi lệnh `--image-host` đầy đủ vào bước 4 `docs/go-live-checklist.md` (commit cùng §10 này). Kiểm live với host này 7/7 PASS (log team `pi-golive-live62.log`, Pi Em đọc lại trực tiếp).
+- **P0 — đã xác minh:** diff `805c3a8..0986c29` chỉ `docs/reports/ngay-61.md` (team tự kiểm lại trong ca, khớp Pi Em 23:43); build log trực tiếp từ Pi Em 23:45 (deployment B6ZukQS9G, commit f0c04ce): "Applying migration `20261206082924_voucher_redemption_refund`" + "The following migration(s) have been applied:".
+- **Ghi chú battery team:** lần 1 EXIT=0 nhưng KHÔNG TÍNH (2 file test mới chưa đăng ký trong `package.json`, đã sửa); lần 3 bị VM thay giết giữa chừng; lần 3b EXIT=1 do 1 check flake thời gian (search suggest, chạy lại riêng 31/31 PASS) — không sửa code/test, chấp nhận là flake. Chuỗi 2 lần liên tiếp EXIT=0 trên cây cuối: lần 4 + lần 5 (lần 2 cũng EXIT=0 trên cùng cây).
+- **Diff Ngày 62 (trước commit §10):** `git diff 0986c29 --stat` trên branch `day62-work`: 16 file, +999/−20 (không tính `.github/workflows/ci.yml` untracked — token thiếu scope workflow, không đưa vào commit). Commit §10 này thêm: sửa P1 + §10 trong báo cáo và lệnh `--image-host` trong checklist.
+- **QUYẾT ĐỊNH: Ngày 62 ĐÓNG, tag v1.0-rc24.** Mọi cổng xanh (unit 861 ≥ 851, test-db 354 ≥ 347, e2e 246 ≥ 221 + 25 test mới, og 18, head 6+2, battery team 2 lần liên tiếp EXIT=0 + battery Pi Em EXIT=0). Đẩy lên main + tag rc24.
+- sha256 của báo cáo này: (điền sau khi commit §10 — xem log đẩy).
