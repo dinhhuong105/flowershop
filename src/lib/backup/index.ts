@@ -141,6 +141,10 @@ export const EXPORTED_MODELS = [
   "OrderItem",
   "OrderEvent",
   "EmailOutbox",
+  // Ngày 57 B: mã giảm giá — Voucher độc lập; VoucherRedemption
+  // tham chiếu cả Voucher lẫn Order nên phải đứng sau cả hai.
+  "Voucher",
+  "VoucherRedemption",
 ] as const;
 
 export const EXCLUDED_MODELS = [
