@@ -361,6 +361,31 @@ describe("import sản phẩm (Ngày 20 C5/C6)", () => {
     assert.equal(await db.product.count({ where: { id: prod1 } }), 1);
   });
 
+  it("P0 Ngày 64: hoàn tác lô đã duyệt + ĐÃ HIỆN — giữ SP, không ẩn lại", async () => {
+    // Bù độ phủ e2e đã mất ở Ngày 63: suite admin chỉ còn hoàn tác lô
+    // chưa duyệt (lô A/C); không còn ca hoàn tác lô đã duyệt/đã hiện.
+    // Hàng rào P1 chặn alsoShow=true khi edengift-image-rights còn mở,
+    // nên bật hiện bằng cờ trực tiếp ở DB (đúng gợi ý của Claude).
+    await db.product.update({ where: { id: prod1 }, data: { isActive: true } });
+    const before = await db.product.findUniqueOrThrow({ where: { id: prod1 } });
+    assert.equal(before.needsReview, false, "SP đã duyệt trước khi hoàn tác");
+    assert.equal(before.isActive, true, "SP đã hiện trước khi hoàn tác");
+    // Lô 3 đã ROLLED_BACK ở test trước — undoImportBatch chỉ chặn lô
+    // RUNNING nên gọi lại vẫn chạy đúng logic giữ SP đã duyệt.
+    const res = await undoImportBatch(batch3);
+    assert.equal(res.ok, true, res.ok ? "" : res.error);
+    if (!res.ok) throw new Error("hoàn tác lô 3 thất bại");
+    assert.equal(res.deleted, 0, "không xóa SP đã duyệt dù đã hiện");
+    assert.ok(
+      res.kept.some((k) => k.id === prod1 && k.reason === "đã duyệt"),
+      `SP đã hiện phải nằm trong danh sách giữ lại: ${JSON.stringify(res.kept)}`,
+    );
+    const afterRow = await db.product.findUniqueOrThrow({ where: { id: prod1 } });
+    assert.equal(afterRow.isActive, true, "hoàn tác không ẩn lại SP đã hiện");
+    // Trả lại trạng thái ẩn để các test sau không phụ thuộc cờ hiện.
+    await db.product.update({ where: { id: prod1 }, data: { isActive: false } });
+  });
+
   it("B1: lô mới ghi import_rows + sourceKind/fileSha256/rowsTotal", async () => {
     const rows = await db.importRow.findMany({
       where: { batchId: batch1 },
