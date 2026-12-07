@@ -6,7 +6,7 @@
 # EXIT=0. Dùng log giả trong thư mục tạm (không cần chạy battery thật).
 #
 # Chạy:  bash scripts/check-battery-head.test.sh
-# Thoát 0 khi cả 8 trường hợp đúng kỳ vọng, 1 khi có trường hợp sai.
+# Thoát 0 khi cả 10 trường hợp đúng kỳ vọng, 1 khi có trường hợp sai.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,12 +20,18 @@ GOOD_SHA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 OTHER_SHA="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 # Log battery giả đúng mẫu run-battery.sh ghi.
+# $6 (tùy chọn): các dòng "git status --porcelain" (mỗi dòng cách nhau bằng \n).
 make_log() {
-  local file="$1" head_start="$2" head_end="$3" tree="$4" code="$5"
+  local file="$1" head_start="$2" head_end="$3" tree="$4" code="$5" status="${6:-}"
   {
     echo "== battery bắt đầu: 2026-12-07 09:00:00 giờ VN =="
     echo "== HEAD: $head_start =="
     echo "== cây làm việc: $tree =="
+    if [ -n "$status" ]; then
+      echo "== git status --porcelain: =="
+      printf '%b\n' "$status"
+      echo "== hash diff (gồm file mới chưa commit): 0123456789abcdef =="
+    fi
     echo "== log từng bước: $TMP/run =="
     if [ "$head_end" != "THIEU" ]; then
       echo "== HEAD lúc kết thúc: $head_end =="
@@ -58,8 +64,14 @@ check "HEAD đổi trong lúc battery chạy (đầu ≠ cuối) → FAIL" 1 "$C
 BAD_EXIT="$TMP/bad-exit.log"; make_log "$BAD_EXIT" "$GOOD_SHA" "$GOOD_SHA" "sạch" 1
 check "EXIT≠0 → FAIL" 1 "$CHECK" "$BAD_EXIT" "$GOOD_SHA"
 
-DIRTY="$TMP/dirty.log"; make_log "$DIRTY" "$GOOD_SHA" "$GOOD_SHA" "có thay đổi chưa commit" 0
-check "cây bẩn lúc bắt đầu → FAIL" 1 "$CHECK" "$DIRTY" "$GOOD_SHA"
+DIRTY="$TMP/dirty.log"; make_log "$DIRTY" "$GOOD_SHA" "$GOOD_SHA" "có thay đổi chưa commit" 0 'M  src/lib/foo.ts'
+check "cây bẩn (file tracked đổi) → FAIL" 1 "$CHECK" "$DIRTY" "$GOOD_SHA"
+
+WF_ONLY="$TMP/wf-only.log"; make_log "$WF_ONLY" "$GOOD_SHA" "$GOOD_SHA" "có thay đổi chưa commit" 0 '?? .github/workflows/'
+check "cây chỉ bẩn .github/workflows/ chưa commit (ngoại lệ đứng ci.yml) → PASS" 0 "$CHECK" "$WF_ONLY" "$GOOD_SHA"
+
+WF_PLUS="$TMP/wf-plus.log"; make_log "$WF_PLUS" "$GOOD_SHA" "$GOOD_SHA" "có thay đổi chưa commit" 0 '?? .github/workflows/\nM  src/lib/foo.ts'
+check "cây bẩn .github/workflows/ + file khác → FAIL" 1 "$CHECK" "$WF_PLUS" "$GOOD_SHA"
 
 OLD="$TMP/old.log"; make_log "$OLD" "$GOOD_SHA" "THIEU" "sạch" 0
 check "log cũ thiếu dòng HEAD lúc kết thúc → FAIL (không xác minh được)" 1 "$CHECK" "$OLD" "$GOOD_SHA"

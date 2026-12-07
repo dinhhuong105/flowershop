@@ -59,8 +59,19 @@ if [ -n "$HEAD_START" ] && [ -n "$HEAD_END" ] && [ "$HEAD_START" != "$HEAD_END" 
 fi
 
 if [ "$TREE" != "sạch" ]; then
-  echo "check-battery-head: FAIL — cây làm việc lúc bắt đầu không sạch (ghi: '${TREE:-"(không đọc được)"}')"
-  FAIL=1
+  # Ngoại lệ đứng: thư mục .github/workflows/ (ci.yml) không bao giờ
+  # được commit (token GitHub thiếu scope workflow) nên cây làm việc
+  # luôn có dòng "?? .github/workflows/" chưa commit. Chỉ chấp nhận
+  # khi ĐÓ là thay đổi chưa commit duy nhất trong log — đọc các dòng
+  # status mà run-battery.sh đã ghi sau "== git status --porcelain: ==".
+  STATUS_LINES="$(awk '/^== git status --porcelain: ==/{f=1; next} /^== hash diff/{f=0} f' "$LOG" 2>/dev/null)"
+  NON_WORKFLOW="$(printf '%s\n' "$STATUS_LINES" | grep -v '^?? \.github/workflows/' | grep -v '^$' || true)"
+  if [ -n "$STATUS_LINES" ] && [ -z "$NON_WORKFLOW" ]; then
+    echo "check-battery-head: lưu ý — cây có thay đổi chưa commit nhưng chỉ là .github/workflows/ chưa commit (ngoại lệ đứng ci.yml, không đưa vào commit)"
+  else
+    echo "check-battery-head: FAIL — cây làm việc lúc bắt đầu không sạch (ghi: '${TREE:-"(không đọc được)"}')"
+    FAIL=1
+  fi
 fi
 
 if [ "$EXIT_CODE" != "0" ]; then
@@ -69,7 +80,11 @@ if [ "$EXIT_CODE" != "0" ]; then
 fi
 
 if [ "$FAIL" -eq 0 ]; then
-  echo "check-battery-head: PASS — log $LOG bao phủ đúng cây $TARGET (HEAD đầu = HEAD cuối, cây sạch, EXIT=0)"
+  if [ "$TREE" = "sạch" ]; then
+    echo "check-battery-head: PASS — log $LOG bao phủ đúng cây $TARGET (HEAD đầu = HEAD cuối, cây sạch, EXIT=0)"
+  else
+    echo "check-battery-head: PASS — log $LOG bao phủ đúng cây $TARGET (HEAD đầu = HEAD cuối, chỉ bẩn .github/workflows/ chưa commit, EXIT=0)"
+  fi
   exit 0
 fi
 exit 1
