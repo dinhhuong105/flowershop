@@ -8,7 +8,9 @@
 # thì ghi kèm hash sha256 của toàn bộ diff, gồm cả file mới chưa commit.
 # Ngày 66 P3(a): cuối log ghi thêm HEAD lúc kết thúc + CẢNH BÁO nếu HEAD
 # đổi trong lúc chạy; scripts/check-battery-head.sh đối chiếu log với
-# cây sẽ đẩy (HEAD đầu = HEAD cuối = SHA đích, cây sạch, EXIT=0).
+# cây sẽ đẩy (HEAD đầu = HEAD cuối = SHA đích, cây sạch — ngoại lệ đứng:
+# chỉ bẩn `.github/workflows/` chưa commit vẫn PASS vì ci.yml không bao
+# giờ được commit, token GitHub thiếu scope workflow — EXIT=0).
 #
 # Cách dùng:
 #   bash scripts/run-battery.sh [ĐƯỜNG_DẪN_LOG]

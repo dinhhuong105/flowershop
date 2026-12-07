@@ -11,9 +11,12 @@
 #   bash scripts/check-battery-head.sh <log-battery> <sha-cây-sẽ-đẩy>
 # Thoát 0 chỉ khi TẤT CẢ đúng: HEAD lúc bắt đầu = SHA đích, HEAD lúc
 # kết thúc = SHA đích (bằng HEAD lúc bắt đầu — không đổi trong lúc
-# chạy), cây làm việc sạch lúc bắt đầu, log có EXIT=0. Sai điểm nào
-# thì in rõ điểm đó và thoát 1. Log cũ (trước Ngày 66, thiếu dòng
-# HEAD lúc kết thúc) không xác minh được → FAIL.
+# chạy), cây làm việc sạch lúc bắt đầu, log có EXIT=0 — NGOẠI TRỪ:
+# cây chỉ bẩn ở `.github/workflows/` chưa commit (ci.yml không bao giờ
+# được commit vì token GitHub thiếu scope workflow) vẫn PASS, vì đó là
+# ngoại lệ đứng, không phải thay đổi code/test/tài liệu. Mọi vết bẩn
+# khác vẫn FAIL. Sai điểm nào thì in rõ điểm đó và thoát 1. Log cũ
+# (trước Ngày 66, thiếu dòng HEAD lúc kết thúc) không xác minh được → FAIL.
 set -u
 
 if [ "$#" -ne 2 ]; then
