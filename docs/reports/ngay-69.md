@@ -53,9 +53,9 @@ Repo: dinhhuong105/flowershop. Ngày 69 xong, đề xuất GIỮ tag v1.0-rc25 (
 
 ## §7. Đẩy + kiểm live
 
-- Đẩy → `TBD` (askpass #TBD); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 69 (day69-work → main, liệt kê theo THỨ TỰ ĐẨY): TBD. Diff vs 64d2b7f: TBD file, +TBD/−TBD. Local main = remote main = TBD; branch day69-work/day69-push đã xóa.
-- Kiểm live sau đẩy: TBD.
-- Báo cáo này: `docs/reports/ngay-69.md` tại TBD, TBD dòng, sha256 TBD (tính từ `git show <sha>:docs/reports/ngay-69.md` rồi `sha256sum` — file không chứa hash của chính nó).
+- Đẩy → `5f6dfb3` (askpass #253); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 69 (day69-work → main, liệt kê theo THỨ TỰ ĐẨY): d791277→f67184a, a65cadd→2ce3440, 105cafe→e5bba45, c072385→5f6dfb3. Diff vs 64d2b7f: 2 file, +73/−2. Local main = remote main = `5f6dfb3`; branch day69-work/day69-push đã xóa.
+- Kiểm live sau đẩy ~14:10: smoke-live PASS 22/22 FAIL 0; `/api/health` commit `5f6dfb3`; `/tra-cuu-don-hang` 200; `/api/health/backup` ok.
+- Báo cáo này: `docs/reports/ngay-69.md` tại `5f6dfb3`, 71 dòng, sha256 `374454493b520eab9cd9728617efa164b34a77d84c2c89f5612b0e5ed4f7b80c` (tính từ `git show 5f6dfb3:docs/reports/ngay-69.md` rồi `sha256sum` — file không chứa hash của chính nó).
 - Cách xử lý TBD (quy tắc mới từ verdict Ngày 66, áp dụng cho chính báo cáo này): sau khi đẩy, Pi Em điền các giá trị thật (§7 + §10) bằng một commit đính chính chỉ gồm tài liệu — giống các ngày 67/68 đã làm — và ghi các giá trị đó ở §0 báo cáo Ngày 70. File báo cáo tại commit đẩy vẫn còn TBD là đúng quy trình (file không thể chứa SHA của chính commit nó nằm trong), miễn là TBD được điền ngay sau đó và §0 ngày sau có đủ giá trị.
 
 ## §8. Điều kiện tag Ngày 69
@@ -66,6 +66,6 @@ Repo: dinhhuong105/flowershop. Ngày 69 xong, đề xuất GIỮ tag v1.0-rc25 (
 
 - Mục A vẫn chặn go-live / lập chỉ mục / chuyển khoản; "hoãn ≠ bỏ" — không ngày nào diễn đạt như thể go-live đã gần.
 
-## §10. Pi Em kiểm độc lập (để trống — Pi Em điền trước khi đẩy)
+## §10. Pi Em kiểm độc lập (điền sau khi đẩy — commit đính chính chỉ gồm tài liệu)
 
-- (Pi Em điền: đọc trực tiếp log battery team lần 1 + lần 2 + log P1 + log P2 + chạy battery Pi Em + test:head, đối chiếu số, xác nhận tag.)
+- Đã đọc trực tiếp log battery team lần 1 + lần 2 (EXIT=0, unit 880, test-db 366, e2e 258, og 18, 418=0; HEAD đầu = HEAD cuối mỗi lần; checker mới PASS cả 2 lần; bước test-battery-head PASS trong cả 2 lần) + log P1 (đọc trực tiếp: dòng tổng kết ghi "40 lan — PASS 40, FAIL 0; visible o poll: 1:35, 2:5"; lần duy nhất xuất hiện chữ "FAIL" trong log là trong dòng tổng kết đó, tức FAIL 0 — không có lần rớt nào; bar hiện ở poll 1 trong 35/40 lần, poll 2 trong 5/40 lần; đọc trực tiếp dòng cuối của lần 40: scrollY ở poll 1 là 3263 đang tăng về ~3909 do smooth scroll, buy-box top −2347, bar visible translate-y-0, rect top=775 bottom=844) + log P2 (đọc trực tiếp: cả 10 lần đều "TỔNG: 32 PASS, 0 FAIL", "Connection closed: 0 lan" — 10 dòng đếm; check sticky bar PASS trong cả 10 lần suite) + chạy battery Pi Em độc lập EXIT=0 cùng số (13:49–14:06, log pi-verify-full69-main.log; HEAD lúc kết thúc = c072385 = đúng cây sẽ đẩy; bước test-battery-head trong battery Pi Em PASS 13/13) + test:head 6+2 EXIT=0 (log pi-test-head69.log). Xác nhận giữ tag v1.0-rc25 (không đổi code production).
