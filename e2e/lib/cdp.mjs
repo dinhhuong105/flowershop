@@ -52,6 +52,17 @@ export class CDP {
     this.ws = ws;
     this.pending = new Map();
     this.events = [];
+    // Ngữ cảnh trang lúc sự kiện tới (P1 Ngày 71): runner cập nhật
+    // qua setPageCtx() mỗi lần nav/viewport đổi; onmessage đóng dấu
+    // vào từng event để drainConsoleErrors() gắn URL + viewport +
+    // thời điểm vào dòng lỗi — log lần rớt #418 Ngày 70 không có
+    // gì trong 3 trường này nên không biết lỗi rơi vào trang nào.
+    this.pageCtx = new Map();
+  }
+  // Cập nhật ngữ cảnh trang của một phiên (ghi đè từng phần).
+  setPageCtx(sessionId, patch) {
+    const cur = this.pageCtx.get(sessionId) || {};
+    this.pageCtx.set(sessionId, { ...cur, ...patch });
   }
   static async connect(wsUrl) {
     const ws = new WebSocket(wsUrl);
@@ -67,7 +78,16 @@ export class CDP {
         c.pending.delete(msg.id);
         if (msg.error) reject(new Error(JSON.stringify(msg.error)));
         else resolve(msg.result);
-      } else if (msg.method) c.events.push(msg);
+      } else if (msg.method) {
+        // Đóng dấu ngữ cảnh trang + thời điểm vào event (P1 Ngày 71)
+        // — chỉ khi phiên này đã có ngữ cảnh (đã nav/viewport ít
+        // nhất 1 lần); event không có ngữ cảnh drain như cũ.
+        const ctx = msg.sessionId ? c.pageCtx.get(msg.sessionId) : null;
+        if (ctx && (ctx.url || ctx.viewport)) {
+          msg._ctx = { ...ctx, ts: new Date().toISOString() };
+        }
+        c.events.push(msg);
+      }
     };
     return c;
   }
@@ -185,23 +205,37 @@ export async function armConsoleWatch(cdp, sessionId) {
   await cdp.send("Network.enable", {}, sessionId);
 }
 
+// Tiền tố ngữ cảnh cho một dòng lỗi đã drain (P1 Ngày 71):
+// "[<thời điểm ISO> <URL trang> @<viewport>] " — chỉ gồm các
+// trường có mặt; event không có _ctx thì không có tiền tố.
+function ctxPrefix(ev) {
+  const c = ev._ctx;
+  if (!c) return "";
+  const parts = [c.ts, c.url, c.viewport ? `@${c.viewport}` : ""].filter(Boolean);
+  return parts.length ? `[${parts.join(" ")}] ` : "";
+}
+
 export function drainConsoleErrors(cdp, { since = 0 } = {}) {
   const out = [];
   for (let i = since; i < cdp.events.length; i++) {
     const ev = cdp.events[i];
     if (ev.method === "Runtime.exceptionThrown") {
       const d = ev.params?.exceptionDetails;
-      out.push(`exception: ${(d?.text || "")} ${(d?.exception?.description || "").slice(0, 300)} @ ${d?.url || ""}`);
+      out.push(
+        ctxPrefix(ev) +
+          `exception: ${(d?.text || "")} ${(d?.exception?.description || "").slice(0, 300)} @ ${d?.url || ""}`,
+      );
     } else if (ev.method === "Runtime.consoleAPICalled" && ev.params?.type === "error") {
       out.push(
-        "console.error: " +
+        ctxPrefix(ev) +
+          "console.error: " +
           (ev.params.args || []).map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300),
       );
     } else if (ev.method === "Log.entryAdded" && ev.params?.entry?.level === "error") {
       const e = ev.params.entry;
       // CSP vi phạm + lỗi mạng đều về đây; bỏ qua lỗi favicon 404 đã biết.
       if (/favicon/i.test(e.url || "") && /404/.test(e.text || "")) continue;
-      out.push(`log.error: ${e.text || ""} ${e.url || ""}`.slice(0, 300));
+      out.push(ctxPrefix(ev) + `log.error: ${e.text || ""} ${e.url || ""}`.slice(0, 300));
     }
   }
   return out;

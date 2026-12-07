@@ -12,9 +12,14 @@ export function createPageCtx({ cdp, sessionId, base, checks, log, shotsDir, rep
     shotsDir,
     repoRoot,
     async nav(path, opts) {
+      // P1 Ngày 71: ghi URL vào ngữ cảnh trang để lỗi console/
+      // exception về sau được đóng dấu trang gây lỗi.
+      cdp.setPageCtx(sessionId, { url: path });
       await goto(cdp, sessionId, `${base}${path}`, opts);
     },
     async viewport(w, h = 1000) {
+      // P1 Ngày 71: ghi viewport vào ngữ cảnh trang (kèm URL).
+      cdp.setPageCtx(sessionId, { viewport: `${w}x${h}` });
       await setViewport(cdp, sessionId, w, h);
     },
     async eval(expr, awaitPromise = false) {
