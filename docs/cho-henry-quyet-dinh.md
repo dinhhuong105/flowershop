@@ -38,7 +38,7 @@ tự chụp lại, xin phép EdenGift, hay chỉ dùng ảnh đã được phép
   khóa mới — nếu live gặp sự cố, chưa biết chắc khôi phục có chạy được không.
 - Bản sao lưu cũ trên Blob (mã hóa khóa CŨ, đã lộ qua chat) chưa xóa được —
   chỉ xóa sau khi diễn tập xác minh bản mã hóa khóa mới.
-- Đây là vòng hoãn thứ 28 liên tiếp (Ngày 35–65).
+- Đây là vòng hoãn thứ 28 liên tiếp (Ngày 35–65). **Hoãn ≠ bỏ:** mục A vẫn chặn go-live, vẫn chặn bật lập chỉ mục, vẫn chặn bật chuyển khoản (theo verdict Ngày 36, nhắc lại ở verdict Ngày 64 và Ngày 65).
 
 ## 4. CSV Ngày 54 — CHẶN 2 VIỆC
 
