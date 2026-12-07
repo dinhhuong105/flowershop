@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Đối chiếu một log battery với cây sẽ đẩy — Ngày 66 P3(a).
+#
+# Bối cảnh: battery đợt đính chính Ngày 65 chạy ở HEAD 956803a (f11ec81),
+# chưa có commit 09870df (§8) và 3 commit sau; chênh lệch chỉ là tài
+# liệu/test nên rủi ro thấp, nhưng chênh lệch đã âm thầm — lần sau
+# battery phải chạy trên đúng cây sẽ đẩy. run-battery.sh đã ghi HEAD
+# lúc bắt đầu; từ Ngày 66 nó ghi thêm HEAD lúc kết thúc.
+#
+# Cách dùng:
+#   bash scripts/check-battery-head.sh <log-battery> <sha-cây-sẽ-đẩy>
+# Thoát 0 chỉ khi TẤT CẢ đúng: HEAD lúc bắt đầu = SHA đích, HEAD lúc
+# kết thúc = SHA đích (bằng HEAD lúc bắt đầu — không đổi trong lúc
+# chạy), cây làm việc sạch lúc bắt đầu, log có EXIT=0. Sai điểm nào
+# thì in rõ điểm đó và thoát 1. Log cũ (trước Ngày 66, thiếu dòng
+# HEAD lúc kết thúc) không xác minh được → FAIL.
+set -u
+
+if [ "$#" -ne 2 ]; then
+  echo "Cách dùng: bash scripts/check-battery-head.sh <log-battery> <sha-cây-sẽ-đẩy>" >&2
+  exit 1
+fi
+
+LOG="$1"
+TARGET="$2"
+FAIL=0
+
+if [ ! -f "$LOG" ]; then
+  echo "check-battery-head: FAIL — không có file log: $LOG" >&2
+  exit 1
+fi
+
+# Dòng HEAD lúc bắt đầu do run-battery.sh ghi: "== HEAD: <sha> ==".
+HEAD_START="$(grep -m1 '^== HEAD: ' "$LOG" 2>/dev/null | sed 's/^== HEAD: //; s/ ==$//')"
+# Dòng HEAD lúc kết thúc (từ Ngày 66): "== HEAD lúc kết thúc: <sha> ==".
+HEAD_END="$(grep -m1 '^== HEAD lúc kết thúc: ' "$LOG" 2>/dev/null | sed 's/^== HEAD lúc kết thúc: //; s/ ==$//')"
+TREE="$(grep -m1 '^== cây làm việc: ' "$LOG" 2>/dev/null | sed 's/^== cây làm việc: //; s/ ==$//')"
+EXIT_CODE="$(grep -m1 '^EXIT=' "$LOG" 2>/dev/null | sed 's/^EXIT=//')"
+
+if [ -z "$HEAD_START" ]; then
+  echo "check-battery-head: FAIL — log không có dòng '== HEAD: ... ==' (không phải log run-battery.sh)"
+  FAIL=1
+elif [ "$HEAD_START" != "$TARGET" ]; then
+  echo "check-battery-head: FAIL — HEAD lúc bắt đầu ($HEAD_START) ≠ cây sẽ đẩy ($TARGET)"
+  FAIL=1
+fi
+
+if [ -z "$HEAD_END" ]; then
+  echo "check-battery-head: FAIL — log thiếu dòng '== HEAD lúc kết thúc: ... ==' (log cũ trước Ngày 66, không xác minh được cây cuối)"
+  FAIL=1
+elif [ "$HEAD_END" != "$TARGET" ]; then
+  echo "check-battery-head: FAIL — HEAD lúc kết thúc ($HEAD_END) ≠ cây sẽ đẩy ($TARGET)"
+  FAIL=1
+fi
+
+if [ -n "$HEAD_START" ] && [ -n "$HEAD_END" ] && [ "$HEAD_START" != "$HEAD_END" ]; then
+  echo "check-battery-head: FAIL — HEAD đổi trong lúc battery chạy ($HEAD_START → $HEAD_END)"
+  FAIL=1
+fi
+
+if [ "$TREE" != "sạch" ]; then
+  echo "check-battery-head: FAIL — cây làm việc lúc bắt đầu không sạch (ghi: '${TREE:-"(không đọc được)"}')"
+  FAIL=1
+fi
+
+if [ "$EXIT_CODE" != "0" ]; then
+  echo "check-battery-head: FAIL — battery không EXIT=0 (ghi: '${EXIT_CODE:-"(không đọc được)"}')"
+  FAIL=1
+fi
+
+if [ "$FAIL" -eq 0 ]; then
+  echo "check-battery-head: PASS — log $LOG bao phủ đúng cây $TARGET (HEAD đầu = HEAD cuối, cây sạch, EXIT=0)"
+  exit 0
+fi
+exit 1

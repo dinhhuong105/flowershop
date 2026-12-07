@@ -6,6 +6,9 @@
 # Ngày 40-5 (truy vết): đầu log ghi HEAD + trạng thái cây làm việc, để
 # một battery EXIT=0 luôn gắn được với đúng mã nguồn đã chạy; cây bẩn
 # thì ghi kèm hash sha256 của toàn bộ diff, gồm cả file mới chưa commit.
+# Ngày 66 P3(a): cuối log ghi thêm HEAD lúc kết thúc + CẢNH BÁO nếu HEAD
+# đổi trong lúc chạy; scripts/check-battery-head.sh đối chiếu log với
+# cây sẽ đẩy (HEAD đầu = HEAD cuối = SHA đích, cây sạch, EXIT=0).
 #
 # Cách dùng:
 #   bash scripts/run-battery.sh [ĐƯỜNG_DẪN_LOG]
@@ -144,8 +147,18 @@ newest_e2e="$(ls -t "$ROOT"/e2e/shots/e2e-*.log 2>/dev/null | head -1 || true)"
 [ -n "$newest_e2e" ] && cp "$newest_e2e" "$RUN_DIR/" 2>/dev/null || true
 
 END="$(vn_now)"
+# Rào chắn Ngày 66 P3(a): ghi lại HEAD lúc kết thúc để đối chiếu với
+# HEAD lúc bắt đầu — battery chỉ bao phủ đúng cây sẽ đẩy khi hai HEAD
+# bằng nhau. Nếu HEAD đổi trong lúc chạy (ai đó commit thêm giữa
+# chừng), ghi CẢNH BÁO rõ ràng; scripts/check-battery-head.sh sẽ
+# FAIL khi đối chiếu log này với cây sẽ đẩy.
+END_HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo "(không xác định)")"
 {
   echo "== battery kết thúc: $END =="
+  echo "== HEAD lúc kết thúc: $END_HEAD_SHA =="
+  if [ "$END_HEAD_SHA" != "$HEAD_SHA" ]; then
+    echo "== CẢNH BÁO: HEAD đổi trong lúc battery chạy ($HEAD_SHA → $END_HEAD_SHA) — battery KHÔNG bao phủ cây cuối; chạy lại battery trên cây sẽ đẩy =="
+  fi
   echo "EXIT=$CODE"
 } >> "$LOG"
 

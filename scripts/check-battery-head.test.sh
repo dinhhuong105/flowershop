@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Test red-first cho scripts/check-battery-head.sh — Ngày 66 P3(a).
+#
+# Checker đối chiếu một log battery với cây sẽ đẩy: log phải ghi HEAD
+# lúc bắt đầu VÀ lúc kết thúc đều bằng SHA đích, cây làm việc sạch,
+# EXIT=0. Dùng log giả trong thư mục tạm (không cần chạy battery thật).
+#
+# Chạy:  bash scripts/check-battery-head.test.sh
+# Thoát 0 khi cả 8 trường hợp đúng kỳ vọng, 1 khi có trường hợp sai.
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$SCRIPT_DIR/.."
+CHECK="$REPO/scripts/check-battery-head.sh"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+GOOD_SHA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+OTHER_SHA="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+# Log battery giả đúng mẫu run-battery.sh ghi.
+make_log() {
+  local file="$1" head_start="$2" head_end="$3" tree="$4" code="$5"
+  {
+    echo "== battery bắt đầu: 2026-12-07 09:00:00 giờ VN =="
+    echo "== HEAD: $head_start =="
+    echo "== cây làm việc: $tree =="
+    echo "== log từng bước: $TMP/run =="
+    if [ "$head_end" != "THIEU" ]; then
+      echo "== HEAD lúc kết thúc: $head_end =="
+    fi
+    echo "== battery kết thúc: 2026-12-07 09:15:00 giờ VN =="
+    echo "EXIT=$code"
+  } > "$file"
+}
+
+PASS=0; FAIL=0
+check() { # check <tên> <kỳ-vọng-exit: 0|1> <lệnh...>
+  local name="$1" want="$2"; shift 2
+  if "$@" > "$TMP/out.txt" 2>&1; then got=0; else got=1; fi
+  if [ "$got" = "$want" ]; then
+    PASS=$((PASS + 1)); echo "PASS: $name"
+  else
+    FAIL=$((FAIL + 1)); echo "FAIL: $name (muốn exit $want, được $got)"; cat "$TMP/out.txt"
+  fi
+}
+
+GOOD="$TMP/good.log"; make_log "$GOOD" "$GOOD_SHA" "$GOOD_SHA" "sạch" 0
+check "log tốt: HEAD đầu = HEAD cuối = SHA đích, cây sạch, EXIT=0 → PASS" 0 "$CHECK" "$GOOD" "$GOOD_SHA"
+
+WRONG_START="$TMP/wrong-start.log"; make_log "$WRONG_START" "$OTHER_SHA" "$OTHER_SHA" "sạch" 0
+check "HEAD đầu ≠ SHA đích → FAIL" 1 "$CHECK" "$WRONG_START" "$GOOD_SHA"
+
+CHANGED="$TMP/changed.log"; make_log "$CHANGED" "$GOOD_SHA" "$OTHER_SHA" "sạch" 0
+check "HEAD đổi trong lúc battery chạy (đầu ≠ cuối) → FAIL" 1 "$CHECK" "$CHANGED" "$GOOD_SHA"
+
+BAD_EXIT="$TMP/bad-exit.log"; make_log "$BAD_EXIT" "$GOOD_SHA" "$GOOD_SHA" "sạch" 1
+check "EXIT≠0 → FAIL" 1 "$CHECK" "$BAD_EXIT" "$GOOD_SHA"
+
+DIRTY="$TMP/dirty.log"; make_log "$DIRTY" "$GOOD_SHA" "$GOOD_SHA" "có thay đổi chưa commit" 0
+check "cây bẩn lúc bắt đầu → FAIL" 1 "$CHECK" "$DIRTY" "$GOOD_SHA"
+
+OLD="$TMP/old.log"; make_log "$OLD" "$GOOD_SHA" "THIEU" "sạch" 0
+check "log cũ thiếu dòng HEAD lúc kết thúc → FAIL (không xác minh được)" 1 "$CHECK" "$OLD" "$GOOD_SHA"
+
+check "log không tồn tại → FAIL" 1 "$CHECK" "$TMP/khong-co.log" "$GOOD_SHA"
+check "thiếu đối số → usage, FAIL" 1 "$CHECK" "$GOOD"
+
+echo "check-battery-head.test: $PASS PASS, $FAIL FAIL"
+[ "$FAIL" -eq 0 ]
