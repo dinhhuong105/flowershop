@@ -26,10 +26,10 @@ Repo: dinhhuong105/flowershop. Ngày 71 xong, đề xuất GIỮ tag v1.0-rc25 (
 - Ngưỡng nâng cấp (Claude đặt, để các ngày sau theo dõi): nếu #418 tái hiện lần 2 trong 20 battery tiếp theo (tính từ battery lần 2 Ngày 70), chuyển thành mục điều tra riêng — rà các thành phần render phụ thuộc thời gian, locale hoặc giá trị ngẫu nhiên giữa server và client. Nếu không tái hiện thì cứ để bộ đếm tự bắt.
 
 ## §3. P2 — Theo dõi thụ động: ĐẠT, không tái hiện
-- Suite shop chạy 10 lần liên tiếp (E2E_SKIP_BUILD=1; build từ battery Pi Em Ngày 70, cây 2aba22d — chỉ khác docs/test so với cây hiện tại, không đổi code production nên SKIP_BUILD hợp lệ): **10/10 lần 32/32 PASS; 0 lần xuất hiện "Connection closed"** (log `~/workspace/day71-shots/pi-p2-shop10x71.log`, 07/12 16:28:40–16:35:55 giờ VN, mỗi lần 42–46s; 10 dòng đếm "0 lan", 10 lần "TỔNG: 32 PASS, 0 FAIL", 0 dòng FAIL thật). Ghi rõ cả 2 mặt theo kỷ luật mới: "Connection closed" 0/10 lần, pass đầy đủ 32/32 là 10/10 lần.
+- Suite shop chạy 10 lần liên tiếp (E2E_SKIP_BUILD=1; build từ battery Pi Em Ngày 70, cây 2aba22d — chỉ khác docs/test so với cây hiện tại, không đổi code production nên SKIP_BUILD hợp lệ): **10/10 lần 32/32 PASS; 0 lần xuất hiện "Connection closed"** (log `~/workspace/day71-shots/pi-p2-shop10x71.log`, 07/12 16:28:40–16:35:55 giờ VN (log ghi 09:28:40–09:35:55 UTC), mỗi lần 42–46s; 11 dòng đếm "0 lan" = 10 lần chạy + 1 dòng tổng kết, 10 lần "TỔNG: 32 PASS, 0 FAIL" — mỗi lần xuất hiện 2 dòng do suite in + tổng kết lại, 0 dòng FAIL thật). Ghi rõ cả 2 mặt theo kỷ luật mới: "Connection closed" 0/10 lần, pass đầy đủ 32/32 là 10/10 lần.
 - Tổng cộng flake "Connection closed" chưa tái hiện trong **100 lần chạy shop liên tiếp** (90 lần tới hết Ngày 70 + 10 lần Ngày 71 — nguồn: 50 lần tới hết Ngày 69 + 30 lần từ P1 bước 1 Ngày 70 + 10 lần từ P2 Ngày 70 + 10 lần từ P2 Ngày 71).
-- Sticky bar: theo dõi thụ động trong 10 lần suite trên — PASS trong cả 10 lần (nằm trong 32/32 mỗi lần); không chẩn đoán thêm. Tỉ lệ tích lũy: **1 lần rớt / 140 lần kiểm tra** (tính cả 10 lần Ngày 68; 1/130 nếu chỉ tính từ sau lần rớt — ghi rõ mẫu số dùng).
-- Lỗi #418: 1 lần rớt / 45 lần chạy battery, lần cuối Ngày 70 (đếm = 0 trong cả 10 lần suite shop Ngày 71 và trong lần chạy quality riêng §2).
+- Sticky bar: theo dõi thụ động trong 10 lần suite trên — PASS trong cả 10 lần (nằm trong 32/32 mỗi lần); không chẩn đoán thêm. Tỉ lệ tích lũy: **1 lần rớt / 150 lần kiểm tra** (cơ sở đếm: mọi lần kiểm tra sticky bar — suite Ngày 68 (10) + chẩn đoán độc lập Ngày 69 (40) + suite thụ động Ngày 69 (10) + suite có chẩn đoán Ngày 70 (30) + biến thể Ngày 70 (40) + suite P2 Ngày 70 (10) + suite P2 Ngày 71 (10) = 150; 1/140 nếu chỉ tính tới hết Ngày 70).
+- Lỗi #418: **1 lần rớt / 48 lần chạy battery, lần cuối Ngày 70** — Ngày 71 thêm 3 battery chạy tới e2e (team run1b, team run2b, Pi Em); 2 lần chạy đầu rớt typecheck (run1) và EXIT=3 precheck DB (run2) không chạy e2e nên không tính. Ngưỡng nâng cấp đã dùng **3/20** battery (đếm = 0 trong cả 10 lần suite shop Ngày 71 và trong lần chạy quality riêng §2).
 - Giữ nguyên allowlist, không nới rộng, không sửa code. Đường allowlist trong-cửa-sổ vẫn chỉ có unit test bao phủ, chưa từng bị lỗi thật kích hoạt — ghi rõ trạng thái này.
 
 ## §4. P3 — Trang chờ Henry: ĐẠT
@@ -61,7 +61,7 @@ Repo: dinhhuong105/flowershop. Ngày 71 xong, đề xuất GIỮ tag v1.0-rc25 (
 
 ## §9. Ghi chú khác
 - Mục A vẫn chặn go-live / lập chỉ mục / chuyển khoản; "hoãn ≠ bỏ" — không ngày nào diễn đạt như thể go-live đã gần.
-- Tần suất tích lũy từ nay ghi trong mọi báo cáo: "Connection closed" 0/100 lần chạy shop; sticky bar 1 rớt/140 lần kiểm tra; #418 1 rớt/45 lần chạy battery (lần cuối Ngày 70). Ngưỡng nâng cấp #418: lần tái hiện thứ 2 trong 20 battery tiếp theo (tính từ battery lần 2 Ngày 70) → thành mục điều tra riêng.
+- Tần suất tích lũy từ nay ghi trong mọi báo cáo: "Connection closed" 0/100 lần chạy shop; sticky bar 1 rớt/150 lần kiểm tra (cơ sở đếm ở §3); #418 1 rớt/48 lần chạy battery (lần cuối Ngày 70; đã dùng 3/20 battery của ngưỡng nâng cấp). Ngưỡng nâng cấp #418: lần tái hiện thứ 2 trong 20 battery tiếp theo (tính từ battery lần 2 Ngày 70) → thành mục điều tra riêng.
 
 ## §10. Pi Em kiểm độc lập (điền sau khi đẩy — commit đính chính chỉ gồm tài liệu)
 
