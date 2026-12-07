@@ -39,14 +39,14 @@ Repo: dinhhuong105/flowershop. Ngày 68 xong, đề xuất GIỮ tag v1.0-rc25 (
 
 ## §6. Battery + số test
 - Battery lần 1: 11:50:29–12:07:15 giờ VN 07/12, **EXIT=0**, log `~/workspace/day68-shots/pi-battery68-run1.log`, per-step `run-2026-12-07_11-50-29`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `2e67794` (commit báo cáo); cây chỉ bẩn `.github/workflows/` chưa commit (ngoại lệ đứng ci.yml). Đối chiếu bằng `scripts/check-battery-head.sh` → **PASS** (kiểm cả SHA rút gọn `2e67794` lẫn SHA đầy đủ — đều PASS, lần đầu dùng đường chuẩn hóa mới của P1).
-- Battery lần 2: TBD giờ VN 07/12, **EXIT=TBD**, log `~/workspace/day68-shots/pi-battery68-run2.log`, per-step TBD. HEAD lúc bắt đầu = HEAD lúc kết thúc = TBD. Đối chiếu bằng `scripts/check-battery-head.sh` → TBD.
-- Số test (lần 1; lần 2 điền sau): **unit 880/880** (fail 0); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258**; **og-image 18/18**; **test-security 23 PASS, 0 FAIL**; **418/Hydration 0**; bước **test-battery-head PASS** trong battery. test:head: **TBD PASS + TBD SKIP, EXIT=TBD** (log `~/workspace/day68-shots/pi-test-head68.log`, chạy riêng trên cây cuối sau battery 2).
+- Battery lần 2: 12:08:56–12:22:44 giờ VN 07/12, **EXIT=0**, log `~/workspace/day68-shots/pi-battery68-run2.log`, per-step `run-2026-12-07_12-08-56`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `2f3d797` (commit điền số liệu lần 1); cây chỉ bẩn `.github/workflows/` chưa commit. Đối chiếu bằng `scripts/check-battery-head.sh` (SHA rút gọn `2f3d797`) → **PASS**.
+- Số test (cả 2 lần battery giống nhau): **unit 880/880** (fail 0); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258** (shop 32, checkout 16, day58 19, day59voucher 9, day60ratelimit 15, day61edengift 14, day62reviewqueue 32, admin 54, totp 13, quality 54); **og-image 18/18**; **test-security 23 PASS, 0 FAIL**; **418/Hydration 0**; bước **test-battery-head PASS** trong cả 2 lần battery. test:head: **6 PASS + 2 SKIP, EXIT=0** (log `~/workspace/day68-shots/pi-test-head68.log`, chạy riêng trên cây cuối sau battery 2).
 - VM không bị thay trong ca Ngày 68 sau lần kiểm đầu ca (uptime lúc bắt đầu 1:02, Postgres online suốt) nên không cần rebuild.
 
 ## §6b. Cây battery vs cây sẽ đẩy (rào chắn P3(a) Ngày 66, ghi rõ — không để chênh lệch âm thầm)
 - Battery 1 chạy trên `2e67794` (commit báo cáo Ngày 68, chứa toàn bộ P0–P4 + bản nháp báo cáo). Đối chiếu bằng checker mới → PASS (HEAD đầu = HEAD cuối, chỉ bẩn `.github/workflows/`; kiểm cả SHA rút gọn `2e67794` lẫn SHA đầy đủ).
-- Battery 2 chạy trên TBD (commit điền số liệu lần 1 — chỉ sửa `docs/reports/ngay-68.md`). Đối chiếu bằng checker → TBD.
-- Cây sẽ đẩy = TBD + commit điền số liệu lần 2 này (chỉ `docs/reports/ngay-68.md`, diff xác minh dưới đây chỉ có 1 file tài liệu). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập trên main sau khi đẩy để bao phủ đúng cây đã đẩy.
+- Battery 2 chạy trên `2f3d797` (commit điền số liệu lần 1 — chỉ sửa `docs/reports/ngay-68.md`). Đối chiếu bằng checker → PASS.
+- Cây sẽ đẩy = `2f3d797` + commit điền số liệu lần 2 này (chỉ `docs/reports/ngay-68.md`, diff xác minh dưới đây chỉ có 1 file tài liệu). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập trên main sau khi đẩy để bao phủ đúng cây đã đẩy.
 
 ## §7. Đẩy + kiểm live
 - Đẩy → `TBD` (askpass #TBD); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 68 (day68-work → main, liệt kê theo THỨ TỰ ĐẨY): TBD. Diff vs 2936ae9: TBD file, +TBD/−TBD. Local main = remote main = TBD; branch day68-work/day68-push đã xóa.
