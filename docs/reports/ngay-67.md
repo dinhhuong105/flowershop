@@ -38,13 +38,16 @@ Repo: dinhhuong105/flowershop. Ngày 67 xong, đề xuất GIỮ tag v1.0-rc25 (
 ## §6. Battery + số test
 
 - Battery lần 1: 10:38:59–10:55:19 giờ VN 07/12, **EXIT=0**, log `~/workspace/day67-shots/pi-battery67-run1b.log`, per-step `run-2026-12-07_10-38-59`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `2c77b8d` (commit báo cáo); cây chỉ bẩn `.github/workflows/` chưa commit (ngoại lệ đứng ci.yml). Đối chiếu bằng `scripts/check-battery-head.sh` → **PASS**. (Lần chạy đầu tiên trên cùng cây bị VM thay giết giữa chừng ở suite quality — log `pi-battery67-run1.log` giữ nguyên làm bằng chứng; rebuild-vm PASS 9/9 rồi chạy lại từ đầu với log mới.)
-- Battery lần 2: TBD.
-- Số test (lần 1): **unit 880/880** (fail 0); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258** (shop 32, checkout 16, day58 19, day59voucher 9, day60ratelimit 15, day61edengift 14, day62reviewqueue 32, admin 54, totp 13, quality 54); **og-image 18/18**; **test-security PASS**; **418/Hydration 0**. Bước mới `test-battery-head` đã chạy trong battery (log từng bước `verify-test-battery-head.log`): **10 PASS, 0 FAIL**.
+- Battery lần 2: 10:55:35–11:11:47 giờ VN 07/12, **EXIT=0**, log `~/workspace/day67-shots/pi-battery67-run2.log`, per-step `run-2026-12-07_10-55-35`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `3febd3e` (commit điền số liệu lần 1); cây chỉ bẩn `.github/workflows/` chưa commit (ngoại lệ đứng ci.yml). Đối chiếu bằng `scripts/check-battery-head.sh` → **PASS**.
+- Số test (cả 2 lần battery giống nhau): **unit 880/880** (fail 0); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258** (shop 32, checkout 16, day58 19, day59voucher 9, day60ratelimit 15, day61edengift 14, day62reviewqueue 32, admin 54, totp 13, quality 54); **og-image 18/18**; **test-security PASS**; **418/Hydration 0**. test:head: **6 PASS + 2 SKIP, EXIT=0** (log `~/workspace/day67-shots/pi-test-head67.log`, chạy riêng trên cây cuối sau battery 2).
 - VM: bị thay 1 lần trong ca (~10:36 07/12, uptime 1 phút, Postgres down) — rebuild NGAY (`pi-rebuild-vm67.log`, PASS 9/9, baseline 21/3/4, allowIndexing=false), rồi chạy lại battery từ đầu.
 
 ## §6b. Cây battery vs cây sẽ đẩy (rào chắn P3(a) Ngày 66, ghi rõ — không để chênh lệch âm thầm)
 
-- TBD (điền sau battery lần 2: HEAD từng lần + cây sẽ đẩy + chênh lệch nếu có).
+- Battery 1 chạy trên `2c77b8d` (commit báo cáo Ngày 67, chứa toàn bộ P0–P4 + bản nháp báo cáo). Đối chiếu bằng checker mới → PASS (HEAD đầu = HEAD cuối, chỉ bẩn `.github/workflows/`).
+- Battery 2 chạy trên `3febd3e` (commit điền số liệu lần 1 — chỉ sửa `docs/reports/ngay-67.md`). Đối chiếu bằng checker → PASS.
+- Cây sẽ đẩy = `3febd3e` + commit điền số liệu lần 2 này (chỉ `docs/reports/ngay-67.md`, diff xác minh dưới đây chỉ có 1 file tài liệu). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập trên main sau khi đẩy để bao phủ đúng cây đã đẩy.
+- Bước mới `test-battery-head` đã chạy trong cả 2 lần battery (log từng bước `verify-test-battery-head.log` mỗi lần): **10 PASS, 0 FAIL**.
 
 ## §7. Đẩy + kiểm live
 
