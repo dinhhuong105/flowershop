@@ -33,13 +33,13 @@ Repo: dinhhuong105/flowershop. Ngày 70 xong, đề xuất GIỮ tag v1.0-rc25 (
 - Không thêm mục mới. XFF vẫn "chưa kiểm" — mục 6 trang chờ; CI thật vẫn bị chặn do token thiếu scope workflow — mục đã mở, chờ Henry hoặc đổi token; không nhắc riêng.
 
 ## §5. Battery + số test
-- Battery lần 1: TBD (điền sau khi chạy — xem §6).
+- Battery lần 1: 14:53:21–15:09:37 giờ VN 07/12, **EXIT=0**, log `~/workspace/day70-shots/pi-battery70-run1.log`, per-step `run-2026-12-07_14-53-21`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `ef790d6` (commit báo cáo); cây chỉ bẩn `.github/workflows/` chưa commit (ngoại lệ đứng ci.yml). Đối chiếu bằng `scripts/check-battery-head.sh` → **PASS** (kiểm cả SHA rút gọn `ef790d6` lẫn SHA đầy đủ — đều PASS).
 - Battery lần 2: TBD (điền sau khi chạy — xem §6).
-- Số test (cả 2 lần battery): TBD.
-- test:head: TBD.
+- Số test (battery lần 1): **unit 880/880** (fail 0); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258** (shop 32, checkout 16, day58 19, day59voucher 9, day60ratelimit 15, day61edengift 14, day62reviewqueue 32, admin 54, totp 13, quality 54); **og-image 18/18**; **test-security 23 PASS, 0 FAIL**; **418/Hydration 0**; bước **test-battery-head PASS** (13/13 trong battery lần 1).
+- test:head: TBD (chạy riêng trên cây cuối sau battery 2).
 
 ## §6. Cây battery vs cây sẽ đẩy (rào chắn P3(a) Ngày 66, ghi rõ — không để chênh lệch âm thầm)
-- Battery 1 chạy trên TBD (commit báo cáo Ngày 70, chứa toàn bộ P0–P3 + bản nháp báo cáo). Đối chiếu bằng checker mới → TBD.
+- Battery 1 chạy trên `ef790d6` (commit báo cáo Ngày 70, chứa toàn bộ P0–P3 + bản nháp báo cáo). Đối chiếu bằng checker mới → PASS (HEAD đầu = HEAD cuối, chỉ bẩn `.github/workflows/`; kiểm cả SHA rút gọn `ef790d6` lẫn SHA đầy đủ).
 - Battery 2 chạy trên TBD (commit điền số liệu lần 1 — chỉ sửa `docs/reports/ngay-70.md`). Đối chiếu bằng checker → TBD.
 - Cây sẽ đẩy = TBD + TBD (điền lần 2) — nêu cả hai dạng như trên (commit điền lần 2 chính là HEAD của branch, không phải một cây khác). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập TRƯỚC khi đẩy trên đúng cây sẽ đẩy để bao phủ đúng cây đã đẩy.
 
