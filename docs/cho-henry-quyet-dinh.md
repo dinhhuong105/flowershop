@@ -1,4 +1,4 @@
-# Việc đang chờ Henry quyết định (Ngày 66 — 07/12/2026)
+# Việc đang chờ Henry quyết định (Ngày 67 — 07/12/2026)
 
 > Trang tổng hợp do team chuẩn bị. Pi Em trình Henry khi Ngày 64 xong.
 > **Chưa có mục nào được code/thực hiện trước khi Henry trả lời.**
@@ -27,7 +27,7 @@ tự chụp lại, xin phép EdenGift, hay chỉ dùng ảnh đã được phép
 - Nếu giá sai mà duyệt hàng loạt sau này, phải sửa tay từng sản phẩm
   (không có sửa giá hàng loạt).
 
-## 3. Mục A — diễn tập khôi phục — VÒNG 27 → 28 NẾU KHÔNG LÀM
+## 3. Mục A — diễn tập khôi phục — VÒNG 30 NẾU KHÔNG LÀM
 
 **Câu hỏi:** Khi nào diễn tập khôi phục từ bản sao lưu mã hóa khóa MỚI
 (tạo sau migration P4 lên live)? Cần Henry: tải bản sao lưu MỚI từ
@@ -38,7 +38,7 @@ tự chụp lại, xin phép EdenGift, hay chỉ dùng ảnh đã được phép
   khóa mới — nếu live gặp sự cố, chưa biết chắc khôi phục có chạy được không.
 - Bản sao lưu cũ trên Blob (mã hóa khóa CŨ, đã lộ qua chat) chưa xóa được —
   chỉ xóa sau khi diễn tập xác minh bản mã hóa khóa mới.
-- Đây là vòng hoãn thứ 29 liên tiếp (Ngày 35–66). **Hoãn ≠ bỏ:** mục A vẫn chặn go-live, vẫn chặn bật lập chỉ mục, vẫn chặn bật chuyển khoản (theo verdict Ngày 36, nhắc lại ở verdict Ngày 64, Ngày 65 và Ngày 65 đính chính).
+- Đây là vòng hoãn thứ 30 liên tiếp (Ngày 35–67). **Hoãn ≠ bỏ:** mục A vẫn chặn go-live, vẫn chặn bật lập chỉ mục, vẫn chặn bật chuyển khoản (theo verdict Ngày 36, nhắc lại ở verdict Ngày 64, Ngày 65, Ngày 65 đính chính và Ngày 66).
 
 ## 4. CSV Ngày 54 — CHẶN 2 VIỆC
 
@@ -66,7 +66,24 @@ thức (ra số 7 / báo lỗi).
 - Sau khi xoay: phải làm lại bản sao lưu mới (khóa mới) và diễn tập
   khôi phục (mục 3) trước khi xóa bản cũ.
 
+## 6. Kết nối Vercel — XFF THỰC TRÊN LIVE MÃI "CHƯA KIỂM" NẾU KHÔNG KẾT NỐI
+
+**Câu hỏi:** Henry đăng nhập Vercel qua trang connect để Muse liệt kê
+preview deployment và quan sát chuỗi X-Forwarded-For thực trên live?
+
+**Hậu quả nếu chưa kết nối:**
+- Không có cách nào liệt kê preview deployment (Vercel connector trên VM
+  báo `not_connected`, không có `~/.vercel`, không có `VERCEL_TOKEN`);
+  không có preview thì không quan sát được chuỗi XFF thực mà không đụng live.
+- Cấu hình rate-limit `TRUSTED_PROXY_HOPS=1` mãi ở trạng thái "có nguồn"
+  (tài liệu Vercel + test đơn vị mô phỏng 1 hop/2 hop từ Ngày 65 đính chính),
+  chứ không phải "đã kiểm thực tế".
+- Không gửi XFF giả lên live để kiểm (cấm theo đặc tả) — nên chỉ có 2 cách
+  kiểm: preview deployment hoặc route chẩn đoán an toàn, cả hai đều cần
+  kết nối Vercel.
+
 ---
 
 *Các mục 1–2 do Claude nêu 23:43 06/12 (chặn go-live, không chặn Ngày 62–64).
-Mục 3–5 tồn đọng từ các ngày trước. Không mục nào được team tự quyết thay Henry.*
+Mục 3–5 tồn đọng từ các ngày trước. Mục 6 do Claude nêu ở verdict Ngày 66
+(cần Henry đăng nhập để kết nối Vercel). Không mục nào được team tự quyết thay Henry.*
