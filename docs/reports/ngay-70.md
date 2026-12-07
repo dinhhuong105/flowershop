@@ -41,12 +41,12 @@ Repo: dinhhuong105/flowershop. Ngày 70 xong, đề xuất GIỮ tag v1.0-rc25 (
 ## §6. Cây battery vs cây sẽ đẩy (rào chắn P3(a) Ngày 66, ghi rõ — không để chênh lệch âm thầm)
 - Battery 1 chạy trên `ef790d6` (commit báo cáo Ngày 70, chứa toàn bộ P0–P3 + bản nháp báo cáo). Đối chiếu bằng checker mới → PASS (HEAD đầu = HEAD cuối, chỉ bẩn `.github/workflows/`; kiểm cả SHA rút gọn `ef790d6` lẫn SHA đầy đủ).
 - Battery 2 chạy trên `a74ea5b` (commit điền số liệu lần 1 — chỉ sửa `docs/reports/ngay-70.md`). Đối chiếu bằng checker → PASS. (Lần chạy đầu trên cùng cây này RỚT EXIT=1 vì 1 FAIL #418 ở suite quality — xem §5; chạy lại toàn bộ battery trên cùng cây → EXIT=0.)
-- Cây sẽ đẩy = `a74ea5b` + TBD (điền lần 2) — nêu cả hai dạng như trên (commit điền lần 2 chính là HEAD của branch, không phải một cây khác). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập TRƯỚC khi đẩy trên đúng cây sẽ đẩy để bao phủ đúng cây đã đẩy.
+- Cây sẽ đẩy = `a74ea5b` + `2aba22d` (điền lần 2) — nêu cả hai dạng như trên (commit điền lần 2 chính là HEAD của branch, không phải một cây khác). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập TRƯỚC khi đẩy trên đúng cây sẽ đẩy để bao phủ đúng cây đã đẩy.
 
 ## §7. Đẩy + kiểm live
-- Đẩy → `TBD` (askpass #TBD); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 70 (day70-work → main, liệt kê theo THỨ TỰ ĐẨY): TBD. Diff vs 93b5e54: TBD file, +TBD/−TBD. Local main = remote main = TBD; branch day70-work/day70-push đã xóa.
-- Kiểm live sau đẩy: TBD.
-- Báo cáo này: `docs/reports/ngay-70.md` tại TBD, TBD dòng, sha256 TBD (tính từ `git show <sha>:docs/reports/ngay-70.md` rồi `sha256sum` — file không chứa hash của chính nó).
+- Đẩy → `0659e44` (askpass #255); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 70 (day70-work → main, liệt kê theo THỨ TỰ ĐẨY): 2345b9e→0ec2544, ef790d6→87e6f91, a74ea5b→4cacbe2, 2aba22d→0659e44. Diff vs 93b5e54: 4 file, +157/−2. Local main = remote main = `0659e44`; branch day70-work/day70-push đã xóa.
+- Kiểm live sau đẩy ~16:17: smoke-live PASS 22/22 FAIL 0; `/api/health` commit `0659e44`; `/tra-cuu-don-hang` 200; `/api/health/backup` ok.
+- Báo cáo này: `docs/reports/ngay-70.md` tại `0659e44`, 60 dòng, sha256 `242a395ec5fcd55349c43977e4345632cee82275dbe8168c5974599f7948eb79` (tính từ `git show 0659e44:docs/reports/ngay-70.md` rồi `sha256sum` — file không chứa hash của chính nó).
 - Cách xử lý TBD (quy tắc mới từ verdict Ngày 66, áp dụng cho chính báo cáo này): sau khi đẩy, Pi Em điền các giá trị thật (§7 + §10) bằng một commit đính chính chỉ gồm tài liệu — giống các ngày 67/68/69 đã làm — và ghi các giá trị đó ở §0 báo cáo Ngày 71. File báo cáo tại commit đẩy vẫn còn TBD là đúng quy trình (file không thể chứa SHA của chính commit nó nằm trong), miễn là TBD được điền ngay sau đó và §0 ngày sau có đủ giá trị.
 
 ## §8. Điều kiện tag Ngày 70
@@ -56,5 +56,6 @@ Repo: dinhhuong105/flowershop. Ngày 70 xong, đề xuất GIỮ tag v1.0-rc25 (
 - Mục A vẫn chặn go-live / lập chỉ mục / chuyển khoản; "hoãn ≠ bỏ" — không ngày nào diễn đạt như thể go-live đã gần.
 - Chẩn đoán sticky bar đã tới giới hạn Claude đặt: cả hai bước Ngày 70 đều 0 rớt → từ ngày sau quay lại theo dõi thụ động, không chẩn đoán thêm trừ khi lỗi tái hiện trong suite.
 
-## §10. Pi Em kiểm độc lập (để trống — Pi Em điền trước khi đẩy)
-- (Pi Em điền: đọc trực tiếp log battery team lần 1 + lần 2 + log P1 + log P2 + chạy battery Pi Em + test:head, đối chiếu số, xác nhận tag.)
+## §10. Pi Em kiểm độc lập (điền sau khi đẩy — commit đính chính chỉ gồm tài liệu)
+
+- Đã đọc trực tiếp log battery team lần 1 (EXIT=0, unit 880, test-db 366, e2e 258, og 18, 418=0; HEAD đầu = HEAD cuối = ef790d6; checker PASS cả SHA rút gọn lẫn đầy đủ; bước test-battery-head PASS) + log battery team lần 2 CHẠY ĐẦU RỚT (đọc trực tiếp: EXIT=1, TỔNG e2e 257 PASS 1 FAIL, dòng FAIL ghi "exception: Uncaught Error: Minified React error #418; visit https://react.dev/errors/418?args[]=HTML", đếm 418/Hydration = 1, rớt check "không lỗi console/exception — vòng axe" của suite quality; log lần chạy rớt giữ nguyên pi-battery70-run2.log + per-step run-2026-12-07_15-10-02) + log điều tra quality 3 lần (đọc trực tiếp: cả 3 lần 54/54 PASS, đếm 418 = 0) + log battery team lần 2 CHẠY LẠI (run2b, EXIT=0, 258/258, 418=0) + log P1 (đọc trực tiếp: suite30x có 30 dòng "32 PASS", các dòng "Connection closed" đều ghi "0 lan"; variant40x dòng tổng kết "40 lan — PASS 40, FAIL 0; visible o poll: 1:40"; file diag 30 dòng tất cả verdict visible, poll 1) + log P2 (đọc trực tiếp: 10 dòng đếm "0 lan" cho "Connection closed", 10 lần "TỔNG: 32 PASS, 0 FAIL") + chạy battery Pi Em độc lập EXIT=0 cùng số (15:58–16:12, log pi-verify-full70-main.log; HEAD lúc kết thúc = 2aba22d = đúng cây sẽ đẩy; bước test-battery-head trong battery Pi Em PASS 13/13; đếm 418 = 0 — lỗi #418 KHÔNG tái hiện trong battery Pi Em) + test:head 6+2 EXIT=0 (log pi-test-head70.log). Xác nhận giữ tag v1.0-rc25 (không đổi code production).
