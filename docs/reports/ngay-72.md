@@ -41,7 +41,9 @@ Repo: dinhhuong105/flowershop. Ngày 72 xong, đề xuất GIỮ tag v1.0-rc25 (
 - Không thêm mục mới. XFF vẫn "chưa kiểm" — mục 6 trang chờ; CI thật vẫn bị chặn do token thiếu scope workflow — mục đã mở, chờ Henry hoặc đổi token; hai yêu cầu này đã đưa lại ở đầu báo cáo theo verdict.
 
 ## §5. Battery + số test
-- TBD (điền sau battery lần 1 — xem §7 về cách xử lý TBD).
+- Battery lần 1: 17:48:39–18:04:48 giờ VN 07/12, **EXIT=0**, log `~/workspace/day72-shots/pi-battery72-run1.log`, per-step `run-2026-12-07_17-48-39`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `c7df077` (commit báo cáo Ngày 72); cây chỉ bẩn `.github/workflows/` chưa commit (ngoại lệ đứng ci.yml). Đối chiếu bằng `scripts/check-battery-head.sh` → **PASS** (kiểm cả SHA rút gọn `c7df077` lẫn SHA đầy đủ — đều PASS).
+- Số test (battery lần 1): **unit 885/885** (fail 0); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258** (shop 32, checkout 16, day58 19, day59voucher 9, day60ratelimit 15, day61edengift 14, day62reviewqueue 32, admin 54, totp 13, quality 54); **og-image 18/18**; **test-security 23 PASS, 0 FAIL**; **418/Hydration 0**; bước **test-battery-head 13/13 PASS**; bước mới **test-db-failure-hint PASS** (0s — 5/5 ca trong battery). Shop trong battery: 32/32, 0 lần "Connection closed" (không có dòng nào nhắc cụm này trong log e2e).
+- Battery lần 2: TBD (điền sau battery lần 2).
 
 ## §6. Cây battery vs cây sẽ đẩy (rào chắn P3(a) Ngày 66, ghi rõ — không để chênh lệch âm thầm)
 - Cây sẽ đẩy = TBD (điền lần 2) — nêu cả hai dạng như trên (commit điền lần 2 chính là HEAD của branch, không phải một cây khác). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập TRƯỚC khi đẩy trên đúng cây sẽ đẩy để bao phủ đúng cây đã đẩy.
