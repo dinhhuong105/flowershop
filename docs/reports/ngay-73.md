@@ -37,9 +37,9 @@ Repo: dinhhuong105/flowershop. Ngày 73 xong, đề xuất GIỮ tag v1.0-rc25 (
 - Không có cherry-pick nhiều commit nên không cần xác nhận tree hash riêng (chỉ 1 commit P1 + 1 commit báo cáo; SHA map ở §5 ghi đủ).
 
 ## §5. Đẩy + kiểm live
-- Đẩy → `TBD` (askpass #TBD); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 73 (day73-work → main, liệt kê theo THỨ TỰ ĐẨY): TBD. Diff vs ac21872: TBD file, +TBD/−TBD. Local main = remote main = TBD; branch day73-work/day73-push đã xóa.
-- Kiểm live sau đẩy: TBD.
-- Báo cáo này: `docs/reports/ngay-73.md` tại TBD, TBD dòng, sha256 TBD (tính từ `git show <sha>:docs/reports/ngay-73.md` rồi `sha256sum` — file không chứa hash của chính nó).
+- Đẩy → `827075b` (askpass #263); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 73 (day73-work → main, liệt kê theo THỨ TỰ ĐẨY): dee2ba3→04be2a7, 7689ad7→cc99e89, 2eac564→827075b. Diff vs ac21872: 2 file, +54/−2. Local main = remote main = `827075b`; branch day73-work/day73-push đã xóa. Xác nhận cây đã test = cây đã đẩy bằng tree hash (`git rev-parse <sha>^{tree}` — Pi Em chạy trực tiếp): dee2ba3 ↔ 04be2a7 cùng tree `9af99a772d18471aedabf172f424768dec334727`; 7689ad7 ↔ cc99e89 cùng tree `d37de9f01abbb6c4c0231242550782bec49b3cf2`; 2eac564 ↔ 827075b cùng tree `1c4b744e0eb415687daef065b400f9505282f288` — cả 3 cặp đều bằng nhau.
+- Kiểm live sau đẩy ~18:55: smoke-live PASS 22/22 FAIL 0; `/api/health` commit `827075b`; `/tra-cuu-don-hang` 200; `/api/health/backup` ok.
+- Báo cáo này: `docs/reports/ngay-73.md` tại `827075b`, 52 dòng, sha256 `070ab93cf00c69544fa33196d6fb7d78b5a2277659b099227645b4bc52d27c7a` (tính từ `git show 827075b:docs/reports/ngay-73.md` rồi `sha256sum` — file không chứa hash của chính nó).
 - Cách xử lý TBD (quy tắc mới từ verdict Ngày 66, áp dụng cho chính báo cáo này): sau khi đẩy, Pi Em điền các giá trị thật (§5 + §10) bằng một commit đính chính chỉ gồm tài liệu — giống các ngày 67/68/69/70/71/72 đã làm — và ghi các giá trị đó ở §0 báo cáo Ngày 74. File báo cáo tại commit đẩy vẫn còn TBD là đúng quy trình (file không thể chứa SHA của chính commit nó nằm trong), miễn là TBD được điền ngay sau đó và §0 ngày sau có đủ giá trị.
 
 ## §6. Điều kiện tag Ngày 73
@@ -48,5 +48,7 @@ Repo: dinhhuong105/flowershop. Ngày 73 xong, đề xuất GIỮ tag v1.0-rc25 (
 ## §7. Ghi chú khác
 - Mục A vẫn chặn go-live / lập chỉ mục / chuyển khoản; "hoãn ≠ bỏ" — không ngày nào diễn đạt như thể go-live đã gần.
 
-## §10. Pi Em kiểm độc lập (để trống — Pi Em điền trước khi đẩy)
-- (Pi Em điền: đọc trực tiếp kết quả kiểm nhẹ của team + tự chạy lại smoke-live/health, đối chiếu số, xác nhận tag.)
+## §10. Pi Em kiểm độc lập (điền sau khi đẩy — commit đính chính chỉ gồm tài liệu)
+
+- Kiểm nhẹ độc lập: tự chạy lại smoke-live PASS 22/22 FAIL 0 và `/api/health` trả `ac21872` trước khi đẩy (18:51, đúng bản sẽ đẩy); sau khi đẩy, kiểm live lại ~18:55: smoke-live PASS 22/22 FAIL 0, `/api/health` trả `827075b`, `/tra-cuu-don-hang` 200, `/api/health/backup` ok.
+- Sự cố giữa chừng (ghi trung thực): lệnh kiểm live sau đẩy lần đầu bị gián đoạn do máy chủ bị thay đúng lúc đang chạy (runtime restart; uptime 0 phút, Postgres chưa cài — `pg_lsclusters` không còn trên máy). Pi Em dựng lại NGAY theo quy tắc đứng: lần rebuild đầu kết thúc "KẾT QUẢ: FAIL" dù 9/9 tự kiểm baseline đều PASS (bước FAIL cụ thể không nằm trong phần tail log đã đọc — không suy đoán); chạy lại rebuild lần 2 → **PASS** (log pi-rebuild-vm73b.log, 0 dòng FAIL, Postgres online, baseline đúng 21/3/4), rồi chạy lại kiểm live từ đầu → đạt như trên. Xác nhận giữ tag v1.0-rc25 (không đổi code production, không đổi test/script — chỉ đổi tài liệu).
