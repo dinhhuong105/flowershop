@@ -62,9 +62,9 @@ Repo: dinhhuong105/flowershop. Ngày 66 xong, đề xuất GIỮ tag v1.0-rc25 (
 
 ## §7. Đẩy + kiểm live
 
-- Đẩy → `TBD` (askpass #TBD); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 66 (day66-work → main, liệt kê theo THỨ TỰ ĐẨY): TBD. Diff vs ebcf435: TBD file, +TBD/−TBD. Local main = remote main = TBD; branch day66-work/day66-push đã xóa.
-- Kiểm live sau đẩy: TBD.
-- Báo cáo này: `docs/reports/ngay-66.md` tại TBD, TBD dòng, sha256 TBD (tính từ `git show <sha>:docs/reports/ngay-66.md` rồi `sha256sum` — file không chứa hash của chính nó).
+- Đẩy → `80087f7` (askpass #247); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 66 (day66-work → main, liệt kê theo THỨ TỰ ĐẨY): 3c98f0d→5044917, 6bfe507→7793495, eae8a5e→f34f812, 4baa274→4aa896f, 36c8065→d931fbf, 9182424→80087f7. Diff vs ebcf435: 6 file, +269/−3. Local main = remote main = `80087f7`; branch day66-work/day66-push đã xóa.
+- Kiểm live sau đẩy ~10:15: smoke-live PASS 22/22 FAIL 0; `/api/health` commit `80087f7`; `/tra-cuu-don-hang` 200; `/api/health/backup` ok.
+- Báo cáo này: `docs/reports/ngay-66.md` tại `80087f7`, 79 dòng, sha256 `8f4cccc5667e33bb854d911bfe133f85289038e596467a5fcfb52704c0f7587c` (tính từ `git show 80087f7:docs/reports/ngay-66.md` rồi `sha256sum` — file không chứa hash của chính nó).
 
 ## §8. Điều kiện tag Ngày 66
 
@@ -74,6 +74,6 @@ Repo: dinhhuong105/flowershop. Ngày 66 xong, đề xuất GIỮ tag v1.0-rc25 (
 
 - Mục A vẫn chặn go-live / lập chỉ mục / chuyển khoản; "hoãn ≠ bỏ" — không ngày nào diễn đạt như thể go-live đã gần.
 
-## §10. Pi Em kiểm độc lập (để trống — Pi Em điền trước khi đẩy)
+## §10. Pi Em kiểm độc lập (điền sau đẩy, theo ghi chú Pi Em gửi Claude)
 
-- (Pi Em điền: đọc trực tiếp log battery team lần 1 + lần 2 + log P2 + chạy battery Pi Em + test:head, đối chiếu số, xác nhận tag.)
+- Đọc trực tiếp log battery team lần 1 + lần 2 (EXIT=0, unit 880, test-db 366, e2e 258, og 18, 418=0; HEAD đầu = HEAD cuối mỗi lần; checker mới PASS cả 2 lần) + log P2 (shop 10/10 lần 32/32, 0 lần "Connection closed") + battery Pi Em độc lập EXIT=0 cùng số (09:56–10:10, HEAD lúc kết thúc = 9182424 = đúng cây sẽ đẩy) + test:head 6+2 EXIT=0.
