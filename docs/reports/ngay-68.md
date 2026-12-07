@@ -38,13 +38,13 @@ Repo: dinhhuong105/flowershop. Ngày 68 xong, đề xuất GIỮ tag v1.0-rc25 (
 - Không thêm mục mới. CI thật vẫn bị chặn do token thiếu scope workflow — mục đã mở từ trước, vẫn chờ Henry hoặc đổi token; ghi rõ ở đây, không nhắc riêng.
 
 ## §6. Battery + số test
-- Battery lần 1: TBD giờ VN 07/12, **EXIT=TBD**, log `~/workspace/day68-shots/pi-battery68-run1.log`, per-step TBD. HEAD lúc bắt đầu = HEAD lúc kết thúc = TBD. Đối chiếu bằng `scripts/check-battery-head.sh` (có thể truyền SHA rút gọn từ Ngày 68) → TBD.
+- Battery lần 1: 11:50:29–12:07:15 giờ VN 07/12, **EXIT=0**, log `~/workspace/day68-shots/pi-battery68-run1.log`, per-step `run-2026-12-07_11-50-29`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `2e67794` (commit báo cáo); cây chỉ bẩn `.github/workflows/` chưa commit (ngoại lệ đứng ci.yml). Đối chiếu bằng `scripts/check-battery-head.sh` → **PASS** (kiểm cả SHA rút gọn `2e67794` lẫn SHA đầy đủ — đều PASS, lần đầu dùng đường chuẩn hóa mới của P1).
 - Battery lần 2: TBD giờ VN 07/12, **EXIT=TBD**, log `~/workspace/day68-shots/pi-battery68-run2.log`, per-step TBD. HEAD lúc bắt đầu = HEAD lúc kết thúc = TBD. Đối chiếu bằng `scripts/check-battery-head.sh` → TBD.
-- Số test (cả 2 lần battery giống nhau): **unit TBD/TBD** (fail TBD); **test-db TBD/TBD** ("✖ failing tests:" = TBD); **e2e TBD/TBD**; **og-image TBD/TBD**; **test-security TBD PASS, TBD FAIL**; **418/Hydration TBD**. test:head: **TBD PASS + TBD SKIP, EXIT=TBD** (log `~/workspace/day68-shots/pi-test-head68.log`, chạy riêng trên cây cuối sau battery 2).
+- Số test (lần 1; lần 2 điền sau): **unit 880/880** (fail 0); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258**; **og-image 18/18**; **test-security 23 PASS, 0 FAIL**; **418/Hydration 0**; bước **test-battery-head PASS** trong battery. test:head: **TBD PASS + TBD SKIP, EXIT=TBD** (log `~/workspace/day68-shots/pi-test-head68.log`, chạy riêng trên cây cuối sau battery 2).
 - VM không bị thay trong ca Ngày 68 sau lần kiểm đầu ca (uptime lúc bắt đầu 1:02, Postgres online suốt) nên không cần rebuild.
 
 ## §6b. Cây battery vs cây sẽ đẩy (rào chắn P3(a) Ngày 66, ghi rõ — không để chênh lệch âm thầm)
-- Battery 1 chạy trên TBD (commit báo cáo Ngày 68, chứa toàn bộ P0–P4 + bản nháp báo cáo). Đối chiếu bằng checker mới → TBD.
+- Battery 1 chạy trên `2e67794` (commit báo cáo Ngày 68, chứa toàn bộ P0–P4 + bản nháp báo cáo). Đối chiếu bằng checker mới → PASS (HEAD đầu = HEAD cuối, chỉ bẩn `.github/workflows/`; kiểm cả SHA rút gọn `2e67794` lẫn SHA đầy đủ).
 - Battery 2 chạy trên TBD (commit điền số liệu lần 1 — chỉ sửa `docs/reports/ngay-68.md`). Đối chiếu bằng checker → TBD.
 - Cây sẽ đẩy = TBD + commit điền số liệu lần 2 này (chỉ `docs/reports/ngay-68.md`, diff xác minh dưới đây chỉ có 1 file tài liệu). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập trên main sau khi đẩy để bao phủ đúng cây đã đẩy.
 
