@@ -1,4 +1,4 @@
-# Việc đang chờ Henry quyết định (Ngày 73 — 07/12/2026)
+# Việc đang chờ Henry quyết định (Ngày 74 — 07/12/2026)
 
 > Trang tổng hợp do team chuẩn bị. Pi Em trình Henry khi Ngày 64 xong.
 > **Chưa có mục nào được code/thực hiện trước khi Henry trả lời.**
@@ -38,7 +38,7 @@ tự chụp lại, xin phép EdenGift, hay chỉ dùng ảnh đã được phép
   khóa mới — nếu live gặp sự cố, chưa biết chắc khôi phục có chạy được không.
 - Bản sao lưu cũ trên Blob (mã hóa khóa CŨ, đã lộ qua chat) chưa xóa được —
   chỉ xóa sau khi diễn tập xác minh bản mã hóa khóa mới.
-- Đây là vòng hoãn thứ 36 liên tiếp (Ngày 35–73). **Hoãn ≠ bỏ:** mục A vẫn chặn go-live, vẫn chặn bật lập chỉ mục, vẫn chặn bật chuyển khoản (theo verdict Ngày 36, nhắc lại ở verdict Ngày 64, Ngày 65, Ngày 65 đính chính và Ngày 66).
+- Đây là vòng hoãn thứ 37 liên tiếp (Ngày 35–74). **Hoãn ≠ bỏ:** mục A vẫn chặn go-live, vẫn chặn bật lập chỉ mục, vẫn chặn bật chuyển khoản (theo verdict Ngày 36, nhắc lại ở verdict Ngày 64, Ngày 65, Ngày 65 đính chính và Ngày 66).
 
 ## 4. CSV Ngày 54 — CHẶN 2 VIỆC
 
@@ -81,6 +81,27 @@ preview deployment và quan sát chuỗi X-Forwarded-For thực trên live?
 - Không gửi XFF giả lên live để kiểm (cấm theo đặc tả) — nên chỉ có 2 cách
   kiểm: preview deployment hoặc route chẩn đoán an toàn, cả hai đều cần
   kết nối Vercel.
+
+---
+
+## Chuẩn bị sẵn: dán ci.yml qua web GitHub để mở khóa CI (3 bước — Henry chỉ cần mở và dán)
+
+Thuộc yêu cầu CI (số 2 ở đầu báo cáo Ngày 74): token GitHub hiện thiếu scope
+workflow nên không commit được `.github/workflows/ci.yml`; dán tay qua web là
+cách nhanh nhất để mở khóa CI, Henry mất khoảng 2 phút.
+
+- **File đã kiểm cú pháp sẵn (Ngày 74):** nội dung cần dán là
+  `docs/ci/ci.yml.txt` trong repo — đã kiểm bằng `python3 -c "import yaml;
+  yaml.safe_load(...)"` ngày 07/12/2026, kết quả **YAML OK** (không lỗi cú pháp).
+- **Bước 1:** Mở GitHub web → repo `dinhhuong105/flowershop` → bấm **Add file →
+  Create new file**.
+- **Bước 2:** Đặt tên file `.github/workflows/ci.yml`, dán toàn bộ nội dung
+  file `docs/ci/ci.yml.txt` (mở file này trong repo, bấm Raw rồi copy).
+- **Bước 3:** Bấm **Commit changes** (commit trực tiếp lên `main`).
+
+Xong 3 bước thì CI thật chạy lần đầu ở lần push tiếp theo; team sẽ kiểm kết
+quả chạy CI và báo lại. Nếu Henry đổi token có scope workflow thay vì dán tay
+thì cũng được — báo team biết để commit file ci.yml qua git.
 
 ---
 
