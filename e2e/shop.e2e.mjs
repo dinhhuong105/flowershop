@@ -2,9 +2,11 @@
 // trang sản phẩm (thư viện ảnh, số lượng, thanh mua mobile),
 // tìm kiếm + gợi ý, tin tức, trang tĩnh, 404.
 // Không tạo dữ liệu nên không cần dọn (cleanup rỗng).
+import fs from "node:fs";
 import { collectPerf, armPerfObserver, drainConsoleErrors, armConsoleWatch } from "./lib/cdp.mjs";
 import { sleep } from "./lib/cdp.mjs";
 import { filterShopConsoleErrors } from "./lib/shop-console-filter.mjs";
+import { armStickyDiag, STICKY_DIAG_SNAPSHOT } from "./lib/shop-sticky-diag.mjs";
 
 export async function run(ctx) {
   const { checks } = ctx;
@@ -205,10 +207,15 @@ export async function run(ctx) {
     // Thanh mua mobile (sticky buy bar) ở 390 sau khi cuộn qua hộp mua.
     // Bar hiện qua IntersectionObserver + transition nên poll thay vì
     // đo một lần (từng rớt 1 lần ở full run do đo quá sớm).
+    // Ngày 70 P1: chẩn đoán có điều kiện qua cờ SHOP_STICKY_DIAG=1 —
+    // chỉ ghi log, không đổi logic check; cờ tắt mặc định.
+    const stickyDiag = process.env.SHOP_STICKY_DIAG === "1";
+    if (stickyDiag) await armStickyDiag(ctx.cdp, page);
     await ctx.viewport(390, 844);
     await ctx.nav(`/hoa-tuoi/${slug}`);
     await ctx.eval("window.scrollTo(0, document.body.scrollHeight)");
     let sticky = "hidden";
+    let stickyPoll = 0;
     for (let i = 0; i < 10; i++) {
       await sleep(500);
       sticky = await ctx.eval(`(() => {
@@ -217,7 +224,14 @@ export async function run(ctx) {
         const r = bar.getBoundingClientRect();
         return r.bottom <= innerHeight + 1 && r.top >= 0 ? 'visible' : 'hidden';
       })()`);
+      stickyPoll = i + 1;
       if (sticky === "visible") break;
+    }
+    if (stickyDiag) {
+      const snap = await ctx.eval(STICKY_DIAG_SNAPSHOT);
+      const line = JSON.stringify({ run: process.env.SHOP_STICKY_DIAG_RUN || null, ts: new Date().toISOString(), verdict: sticky, poll: stickyPoll, ...snap });
+      fs.appendFileSync(process.env.SHOP_STICKY_DIAG_FILE || "e2e/shots/shop-sticky-diag.jsonl", line + "\n");
+      if (sticky !== "visible") await ctx.screenshot("shop-sticky-diag-fail");
     }
     checks.check("390: thanh mua mobile (sticky buy bar) hiện khi cuộn", sticky === "visible", sticky);
     await ctx.screenshot("shop-product-390");
