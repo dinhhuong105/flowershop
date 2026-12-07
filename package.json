@@ -59,7 +59,8 @@
     "test:blob-v1:mock": "BLOB_V1_MOCK_STORE=1 tsx --test src/lib/admin/blob-v1.db.test.ts",
     "test:registration": "node scripts/check-test-registration.mjs",
     "test:isactive-writes": "node scripts/check-isactive-writes.mjs",
-    "test:battery-head": "bash scripts/check-battery-head.test.sh"
+    "test:battery-head": "bash scripts/check-battery-head.test.sh",
+    "test:db-failure-hint": "bash scripts/db-failure-hint.test.sh"
   },
   "version": "0.1.0"
 }

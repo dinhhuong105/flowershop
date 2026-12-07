@@ -130,6 +130,10 @@ run_step "test-registration" npm run test:registration
 # chạy trực tiếp ở đây. CI thật vẫn chưa có (ci.yml chưa được dán) —
 # battery là nơi duy nhất chạy bước này, không giả vờ CI đã chạy.
 run_step "test-battery-head" npm run test:battery-head
+# Chống helper chẩn đoán DB bị mục mà không ai biết (Ngày 72 P1):
+# file .test.sh nằm ngoài phạm vi quét của test:registration, nên phải
+# chạy trực tiếp ở đây — cùng lý do như test-battery-head ở trên.
+run_step "test-db-failure-hint" npm run test:db-failure-hint
 # Chống đường ghi isActive lọt hàng rào (Ngày 64 P1): file src/ nào
 # ghi Product.isActive ngoài danh sách cho phép thì FAIL ngay.
 run_step "test-isactive-writes" npm run test:isactive-writes

@@ -126,6 +126,10 @@ if [ "$DB_PROBE_CODE" -ne 0 ]; then
   {
     echo "== DB không kết nối được: $DB_REASON =="
     echo "== battery dừng sớm, không chạy verify:full =="
+    # Ngày 72 P1: in thêm một dòng chẩn đoán để tránh nhầm với lỗi test
+    # (VM bị thay ở Ngày 68 và Ngày 71 đều dừng ở đây với EXIT=3).
+    # Helper chỉ kết luận "VM mới" khi không còn cluster Postgres nào.
+    bash scripts/db-failure-hint.sh "$DB_REASON" "$(pg_lsclusters 2>/dev/null || true)" || true
     printf '%s\n' "$DB_PROBE_OUT" | grep -v '^DB-REASON: ' || true
   } >> "$LOG"
   CODE=3
