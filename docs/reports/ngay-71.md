@@ -37,13 +37,14 @@ Repo: dinhhuong105/flowershop. Ngày 71 xong, đề xuất GIỮ tag v1.0-rc25 (
 - Không thêm mục mới. XFF vẫn "chưa kiểm" — mục 6 trang chờ; CI thật vẫn bị chặn do token thiếu scope workflow — mục đã mở, chờ Henry hoặc đổi token; không nhắc riêng.
 
 ## §5. Battery + số test
-- Battery lần 1: TBD.
+- **Battery lần 1 (lần chạy đầu) RỚT — ghi trung thực, không giấu:** lần chạy đầu trên `f91b79a` (16:37:24–16:37:33, log `~/workspace/day71-shots/pi-battery71-run1.log`) **EXIT=1** ở bước typecheck: `e2e/lib/cdp-console-ctx.test.ts(16,18): error TS7006: Parameter 'events' implicitly has an 'any' type` — file test mới của P1 thiếu type cho tham số `events` của hàm `fakeCdp`. Đã sửa bằng commit `9eb50f2` (type rõ `FakeEvent`, chỉ sửa test) rồi chạy lại toàn bộ battery (lần 1b dưới đây).
+- Battery lần 1 (chạy lại): 16:38:05–16:53:44 giờ VN 07/12, **EXIT=0**, log `~/workspace/day71-shots/pi-battery71-run1b.log`, per-step `run-2026-12-07_16-38-05`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `9eb50f2` (commit báo cáo + sửa lỗi typecheck); cây chỉ bẩn `.github/workflows/` chưa commit (ngoại lệ đứng ci.yml). Đối chiếu bằng `scripts/check-battery-head.sh` → **PASS** (kiểm cả SHA rút gọn `9eb50f2` lẫn SHA đầy đủ — đều PASS).
 - Battery lần 2: TBD.
-- Số test (cả 2 lần battery): TBD.
-- VM trong ca Ngày 71: TBD.
+- Số test (battery lần 1 chạy lại): **unit 885/885** (fail 0 — tăng từ 880 lên 885 vì thêm 5 test mới `cdp-console-ctx`); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258** (shop 32, checkout 16, day58 19, day59voucher 9, day60ratelimit 15, day61edengift 14, day62reviewqueue 32, admin 54, totp 13, quality 54); **og-image 18/18**; **test-security 23 PASS, 0 FAIL**; **418/Hydration 0**; bước **test-battery-head 13/13 PASS**.
+- VM trong ca Ngày 71: không bị thay (uptime lúc bắt đầu 1:49, lúc kiểm lại sau P2 là 2:05 — cùng một VM đã thay ~12:31 và Pi Em đã dựng lại trong ca kiểm độc lập Ngày 68 — Postgres online suốt, không cần rebuild).
 
 ## §6. Cây battery vs cây sẽ đẩy (rào chắn P3(a) Ngày 66, ghi rõ — không để chênh lệch âm thầm)
-- Battery 1 chạy trên TBD (commit báo cáo Ngày 71, chứa toàn bộ P0–P3 + bản nháp báo cáo). Đối chiếu bằng checker mới → TBD.
+- Battery 1 chạy trên `9eb50f2` (commit báo cáo Ngày 71 + sửa lỗi typecheck TS7006 trong file test mới — chỉ sửa test). Đối chiếu bằng checker mới → PASS (HEAD đầu = HEAD cuối, chỉ bẩn `.github/workflows/`; kiểm cả SHA rút gọn `9eb50f2` lẫn SHA đầy đủ). (Lần chạy đầu trên `f91b79a` RỚT EXIT=1 ở typecheck — xem §5; chạy lại toàn bộ battery trên `9eb50f2` → EXIT=0.)
 - Battery 2 chạy trên TBD (commit điền số liệu lần 1 — chỉ sửa `docs/reports/ngay-71.md`). Đối chiếu bằng checker → TBD.
 - Cây sẽ đẩy = TBD + TBD (điền lần 2) — nêu cả hai dạng như trên (commit điền lần 2 chính là HEAD của branch, không phải một cây khác). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập TRƯỚC khi đẩy trên đúng cây sẽ đẩy để bao phủ đúng cây đã đẩy.
 
