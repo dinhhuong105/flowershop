@@ -13,7 +13,13 @@ import { drainConsoleErrors } from "./cdp.mjs";
 
 const CTX = { url: "/hoa-tuoi", viewport: "390x844", ts: "2026-12-07T08:15:59.000Z" };
 
-function fakeCdp(events) {
+type FakeEvent = {
+  method: string;
+  params?: Record<string, unknown>;
+  _ctx?: { url?: string; viewport?: string; ts?: string };
+};
+
+function fakeCdp(events: FakeEvent[]) {
   return { events };
 }
 
