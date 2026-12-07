@@ -6,7 +6,7 @@
 # EXIT=0. Dùng log giả trong thư mục tạm (không cần chạy battery thật).
 #
 # Chạy:  bash scripts/check-battery-head.test.sh
-# Thoát 0 khi cả 10 trường hợp đúng kỳ vọng, 1 khi có trường hợp sai.
+# Thoát 0 khi cả 13 trường hợp đúng kỳ vọng, 1 khi có trường hợp sai.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,8 +16,12 @@ CHECK="$REPO/scripts/check-battery-head.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-GOOD_SHA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-OTHER_SHA="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+GOOD_SHA="2936ae9422156890ddce1136df8a9f7c8ed05d04"
+OTHER_SHA="19827c16b7c059f84f560aacfb80047d363da830"
+# Lưu ý (Ngày 68 P1): checker chuẩn hóa SHA đích bằng git rev-parse nên
+# SHA đích trong test PHẢI là commit thật trong repo; SHA giả ("aaaa…")
+# không giải quyết được và checker FAIL đúng. HEAD trong log giả thì
+# không bị rev-parse nên có thể là commit thật bất kỳ.
 
 # Log battery giả đúng mẫu run-battery.sh ghi.
 # $6 (tùy chọn): các dòng "git status --porcelain" (mỗi dòng cách nhau bằng \n).
@@ -54,6 +58,16 @@ check() { # check <tên> <kỳ-vọng-exit: 0|1> <lệnh...>
 
 GOOD="$TMP/good.log"; make_log "$GOOD" "$GOOD_SHA" "$GOOD_SHA" "sạch" 0
 check "log tốt: HEAD đầu = HEAD cuối = SHA đích, cây sạch, EXIT=0 → PASS" 0 "$CHECK" "$GOOD" "$GOOD_SHA"
+
+# Ca kiểm Ngày 68 P1: SHA rút gọn / đầy đủ. Dùng commit thật trong repo
+# (GOOD_SHA / OTHER_SHA ở trên) để git rev-parse chuẩn hóa được tiền tố.
+REAL_FULL="$GOOD_SHA"
+REAL_SHORT="2936ae9"
+OTHER_SHORT="19827c1"
+REAL_LOG="$TMP/real.log"; make_log "$REAL_LOG" "$REAL_FULL" "$REAL_FULL" "sạch" 0
+check "SHA rút gọn đúng (2936ae9 → 2936ae9…) → PASS" 0 "$CHECK" "$REAL_LOG" "$REAL_SHORT"
+check "SHA rút gọn sai (19827c1 = commit khác) → FAIL" 1 "$CHECK" "$REAL_LOG" "$OTHER_SHORT"
+check "SHA đầy đủ đúng (40 ký tự, commit thật) → PASS" 0 "$CHECK" "$REAL_LOG" "$REAL_FULL"
 
 WRONG_START="$TMP/wrong-start.log"; make_log "$WRONG_START" "$OTHER_SHA" "$OTHER_SHA" "sạch" 0
 check "HEAD đầu ≠ SHA đích → FAIL" 1 "$CHECK" "$WRONG_START" "$GOOD_SHA"

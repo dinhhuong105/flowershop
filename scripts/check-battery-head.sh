@@ -9,6 +9,9 @@
 #
 # Cách dùng:
 #   bash scripts/check-battery-head.sh <log-battery> <sha-cây-sẽ-đẩy>
+# SHA đích chấp nhận cả dạng đầy đủ 40 ký tự lẫn rút gọn (≥7 ký tự,
+# ví dụ 2936ae9) — script tự chuẩn hóa bằng `git rev-parse` (Ngày 68
+# P1). SHA không tồn tại / mơ hồ / không phải hex → FAIL.
 # Thoát 0 chỉ khi TẤT CẢ đúng: HEAD lúc bắt đầu = SHA đích, HEAD lúc
 # kết thúc = SHA đích (bằng HEAD lúc bắt đầu — không đổi trong lúc
 # chạy), cây làm việc sạch lúc bắt đầu, log có EXIT=0 — NGOẠI TRỪ:
@@ -27,6 +30,22 @@ fi
 LOG="$1"
 TARGET="$2"
 FAIL=0
+
+# Chuẩn hóa SHA đích (Ngày 68 P1): chấp nhận SHA đầy đủ 40 ký tự hoặc
+# rút gọn (≥7 ký tự) — git rev-parse giải quyết tiền tố thành SHA đầy
+# đủ để so với HEAD trong log (log luôn ghi SHA đầy đủ). Chỉ chấp nhận
+# chuỗi hex; SHA không tồn tại / mơ hồ → FAIL.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$SCRIPT_DIR/.."
+if ! [[ "$TARGET" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+  echo "check-battery-head: FAIL — SHA đích không hợp lệ (phải là SHA hex 7–40 ký tự): $TARGET" >&2
+  exit 1
+fi
+TARGET_FULL="$(git -C "$REPO" rev-parse --verify "$TARGET^{commit}" 2>/dev/null)" || {
+  echo "check-battery-head: FAIL — không giải quyết được SHA đích (không tồn tại hoặc mơ hồ): $TARGET" >&2
+  exit 1
+}
+TARGET="$TARGET_FULL"
 
 if [ ! -f "$LOG" ]; then
   echo "check-battery-head: FAIL — không có file log: $LOG" >&2
