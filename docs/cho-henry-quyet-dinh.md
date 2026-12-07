@@ -1,4 +1,4 @@
-# Việc đang chờ Henry quyết định (Ngày 68 — 07/12/2026)
+# Việc đang chờ Henry quyết định (Ngày 69 — 07/12/2026)
 
 > Trang tổng hợp do team chuẩn bị. Pi Em trình Henry khi Ngày 64 xong.
 > **Chưa có mục nào được code/thực hiện trước khi Henry trả lời.**
@@ -38,7 +38,7 @@ tự chụp lại, xin phép EdenGift, hay chỉ dùng ảnh đã được phép
   khóa mới — nếu live gặp sự cố, chưa biết chắc khôi phục có chạy được không.
 - Bản sao lưu cũ trên Blob (mã hóa khóa CŨ, đã lộ qua chat) chưa xóa được —
   chỉ xóa sau khi diễn tập xác minh bản mã hóa khóa mới.
-- Đây là vòng hoãn thứ 31 liên tiếp (Ngày 35–68). **Hoãn ≠ bỏ:** mục A vẫn chặn go-live, vẫn chặn bật lập chỉ mục, vẫn chặn bật chuyển khoản (theo verdict Ngày 36, nhắc lại ở verdict Ngày 64, Ngày 65, Ngày 65 đính chính và Ngày 66).
+- Đây là vòng hoãn thứ 32 liên tiếp (Ngày 35–69). **Hoãn ≠ bỏ:** mục A vẫn chặn go-live, vẫn chặn bật lập chỉ mục, vẫn chặn bật chuyển khoản (theo verdict Ngày 36, nhắc lại ở verdict Ngày 64, Ngày 65, Ngày 65 đính chính và Ngày 66).
 
 ## 4. CSV Ngày 54 — CHẶN 2 VIỆC
 
