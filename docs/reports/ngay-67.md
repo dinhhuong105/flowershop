@@ -51,9 +51,9 @@ Repo: dinhhuong105/flowershop. Ngày 67 xong, đề xuất GIỮ tag v1.0-rc25 (
 
 ## §7. Đẩy + kiểm live
 
-- Đẩy → `TBD` (askpass #TBD); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 67 (day67-work → main, liệt kê theo THỨ TỰ ĐẨY): TBD. Diff vs 80087f7: TBD file, +TBD/−TBD. Local main = remote main = TBD; branch day67-work/day67-push đã xóa.
-- Kiểm live sau đẩy: TBD.
-- Báo cáo này: `docs/reports/ngay-67.md` tại TBD, TBD dòng, sha256 TBD (tính từ `git show <sha>:docs/reports/ngay-67.md` rồi `sha256sum` — file không chứa hash của chính nó).
+- Đẩy → `0ab142a` (askpass #248); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 67 (day67-work → main, liệt kê theo THỨ TỰ ĐẨY): 2416b7b→f7b9f86, 5e00f8b→a16f633, 8a2df98→70a50e8, d45e279→deee6de, 2c77b8d→09d8ff4, 3febd3e→a1e48e7, c5ac71d→0ab142a. Diff vs 80087f7: 6 file, +109/−13. Local main = remote main = `0ab142a`; branch day67-work/day67-push đã xóa.
+- Kiểm live sau đẩy ~11:33: smoke-live PASS 22/22 FAIL 0; `/api/health` commit `0ab142a`; `/tra-cuu-don-hang` 200; `/api/health/backup` ok.
+- Báo cáo này: `docs/reports/ngay-67.md` tại `0ab142a`, 69 dòng, sha256 `a6db3cb36b07d2854b0fdb36a90ccfbc276952f027eea24b2f3d5edcde7f7eb8` (tính từ `git show 0ab142a:docs/reports/ngay-67.md` rồi `sha256sum` — file không chứa hash của chính nó).
 - Cách xử lý TBD (quy tắc mới từ verdict Ngày 66, áp dụng cho chính báo cáo này): sau khi đẩy, Pi Em điền các giá trị thật (§7 + §10) bằng một commit đính chính chỉ gồm tài liệu — giống P1 đã làm cho báo cáo Ngày 66 — và ghi các giá trị đó ở §0 báo cáo Ngày 68. File báo cáo tại commit đẩy vẫn còn TBD là đúng quy trình (file không thể chứa SHA của chính commit nó nằm trong), miễn là TBD được điền ngay sau đó và §0 ngày sau có đủ giá trị.
 
 ## §8. Điều kiện tag Ngày 67
@@ -64,6 +64,6 @@ Repo: dinhhuong105/flowershop. Ngày 67 xong, đề xuất GIỮ tag v1.0-rc25 (
 
 - Mục A vẫn chặn go-live / lập chỉ mục / chuyển khoản; "hoãn ≠ bỏ" — không ngày nào diễn đạt như thể go-live đã gần.
 
-## §10. Pi Em kiểm độc lập (để trống — Pi Em điền trước khi đẩy)
+## §10. Pi Em kiểm độc lập (điền sau khi đẩy — commit đính chính chỉ gồm tài liệu)
 
-- (Pi Em điền: đọc trực tiếp log battery team lần 1 + lần 2 + chạy battery Pi Em + test:head, đối chiếu số, xác nhận tag.)
+- Đã đọc trực tiếp log battery team lần 1b + lần 2 (EXIT=0, unit 880, test-db 366, e2e 258, og 18, 418=0; HEAD đầu = HEAD cuối mỗi lần; checker mới PASS cả 2 lần; bước test-battery-head PASS 10/10 trong cả 2 lần) + chạy battery Pi Em độc lập EXIT=0 cùng số (11:12–11:28, log pi-verify-full67-main.log; HEAD lúc kết thúc = c5ac71d = đúng cây sẽ đẩy; bước test-battery-head trong battery Pi Em cũng PASS 10/10) + test:head 6+2 EXIT=0 (log pi-test-head67.log). Xác nhận giữ tag v1.0-rc25 (không đổi code production).
