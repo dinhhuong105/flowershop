@@ -24,6 +24,15 @@
 # chạy qua script .mjs/tsx có sẵn, không dùng `node -e` đọc .env thô.
 set -uo pipefail
 
+# Ghi log MỌI lần chạy ra file (bài học Ngày 73: lần rebuild đầu kết thúc
+# FAIL nhưng không có log file để đối chiếu bước nào lỗi). Log nằm NGOÀI
+# repo (~/workspace/rebuild-logs/) để không làm bẩn cây làm việc.
+LOG_DIR="$HOME/workspace/rebuild-logs"
+mkdir -p "$LOG_DIR"
+LOG="$LOG_DIR/rebuild-vm-$(date -u +%Y%m%d-%H%M%S)-$$.log"
+exec > >(tee -a "$LOG") 2>&1
+echo "rebuild-vm: log → $LOG"
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
