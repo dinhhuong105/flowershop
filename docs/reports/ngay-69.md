@@ -40,14 +40,14 @@ Repo: dinhhuong105/flowershop. Ngày 69 xong, đề xuất GIỮ tag v1.0-rc25 (
 
 ## §5. Battery + số test
 
-- Battery lần 1: TBD
+- Battery lần 1: 13:14:38–13:32:52 giờ VN 07/12, **EXIT=0**, log `~/workspace/day69-shots/pi-battery69-run1.log`, per-step `run-2026-12-07_13-14-38`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `a65cadd` (commit báo cáo); cây chỉ bẩn `.github/workflows/` chưa commit (ngoại lệ đứng ci.yml). Đối chiếu bằng `scripts/check-battery-head.sh` → **PASS**.
 - Battery lần 2: TBD
-- Số test (cả 2 lần battery giống nhau): TBD
-- VM trong ca Ngày 69: TBD
+- Số test (battery lần 1): **unit 880/880** (fail 0); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258** (shop 32, checkout 16, day58 19, day59voucher 9, day60ratelimit 15, day61edengift 14, day62reviewqueue 32, admin 54, totp 13, quality 54); **og-image 18/18**; **test-security 23 PASS, 0 FAIL**; **418/Hydration 0**; bước **test-battery-head PASS**. test:head: TBD (chạy riêng trên cây cuối sau battery 2).
+- VM trong ca Ngày 69: không bị thay trong ca team (uptime lúc bắt đầu 28 phút — là VM đã thay ~12:31 và Pi Em đã dựng lại trong ca kiểm độc lập Ngày 68 — Postgres online suốt, không cần rebuild).
 
 ## §6. Cây battery vs cây sẽ đẩy (rào chắn P3(a) Ngày 66, ghi rõ — không để chênh lệch âm thầm)
 
-- Battery 1 chạy trên TBD. Đối chiếu bằng checker mới → TBD.
+- Battery 1 chạy trên `a65cadd` (commit báo cáo Ngày 69, chứa toàn bộ P0–P3 + bản nháp báo cáo). Đối chiếu bằng checker mới → PASS (HEAD đầu = HEAD cuối, chỉ bẩn `.github/workflows/`).
 - Battery 2 chạy trên TBD. Đối chiếu bằng checker → TBD.
 - Cây sẽ đẩy = TBD + commit điền số liệu lần 2 này (chỉ `docs/reports/ngay-69.md`, diff xác minh dưới đây chỉ có 1 file tài liệu). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập TRƯỚC khi đẩy trên đúng cây sẽ đẩy để bao phủ đúng cây đã đẩy.
 
