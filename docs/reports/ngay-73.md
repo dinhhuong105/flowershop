@@ -33,7 +33,7 @@ Repo: dinhhuong105/flowershop. Ngày 73 xong, đề xuất GIỮ tag v1.0-rc25 (
 - #418: 1 rớt/51 lần chạy battery, lần cuối Ngày 70, đã dùng 6/20 battery của ngưỡng nâng cấp. Ngưỡng nâng cấp: lần tái hiện thứ 2 trong 20 battery tiếp theo (tính từ battery lần 2 Ngày 70) → thành mục điều tra riêng.
 
 ## §4. Cây sẽ đẩy
-- Cây sẽ đẩy = `dee2ba3` + TBD (commit báo cáo này — chính là HEAD của branch, không phải một cây khác). Chỉ gồm 2 commit, đều chỉ đổi tài liệu; không có battery nên không có commit "điền số liệu" riêng. Pi Em kiểm nhẹ độc lập TRƯỚC khi đẩy để bao phủ đúng cây sẽ đẩy.
+- Cây sẽ đẩy = `dee2ba3` + `7689ad7` (commit báo cáo này — chính là HEAD của branch, không phải một cây khác). Chỉ gồm 2 commit, đều chỉ đổi tài liệu; không có battery nên không có commit "điền số liệu" riêng. Pi Em kiểm nhẹ độc lập TRƯỚC khi đẩy để bao phủ đúng cây sẽ đẩy.
 - Không có cherry-pick nhiều commit nên không cần xác nhận tree hash riêng (chỉ 1 commit P1 + 1 commit báo cáo; SHA map ở §5 ghi đủ).
 
 ## §5. Đẩy + kiểm live
