@@ -81,5 +81,5 @@ Không phát hiện `ip.ts` cần sửa code production → không sửa gì tro
 ## 8. Tag + phạm vi đổi
 
 - **Giữ v1.0-rc25** (lý do §1: Ngày 64 không đổi code production; đợt đính chính này cũng không đổi code production — chỉ e2e + test đơn vị + tài liệu).
-- Diff đợt đính chính vs `23e60ae`: (điền sau khi commit — xem §10).
-- Battery: (điền sau khi chạy — xem §10).
+- Diff đợt đính chính vs `23e60ae` (4 commit: `e31e853` P2, `c30d959` P3, `f60ac34` P5, `956803a` bản đính chính): **7 file, +315/−19** — `M docs/cho-henry-quyet-dinh.md`, `A docs/reports/ngay-65-dinh-chinh.md`, `A e2e/lib/shop-console-filter.mjs`, `A e2e/lib/shop-console-filter.test.ts`, `M e2e/shop.e2e.mjs`, `M package.json`, `M src/lib/admin/ip.test.ts`.
+- Battery 2 lần liên tiếp EXIT=0 trên cây cuối (HEAD `956803a`): lần 1 08:13:01–08:27:45, lần 2 08:27:45–08:44:00 giờ VN 07/12 — log `~/workspace/day65-shots/pi-battery65fix-run1.log` + `pi-battery65fix-run2.log`. Cùng số cả 2 lần: **unit 880/880** (869 + 8 test lọc console mới + 3 test proxy mới), **test-db 366/366** ("✖ failing tests:" = 0), **e2e 258/258** (257 + 1 check boundary mới ở shop: shop 32, checkout 16, day58 19, day59voucher 9, day60ratelimit 15, day61edengift 14, day62reviewqueue 32, admin 54, totp 13, quality 54), **og-image 18/18**, **418/Hydration 0**. test:head chưa chạy lại trong đợt này (không đổi code ảnh hưởng head; battery đã gồm build + test-security).
