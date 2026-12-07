@@ -1,0 +1,72 @@
+# Báo cáo Ngày 66 — Theo dõi flake shop + XFF + sửa quy trình battery/tag (ngày nhẹ)
+
+Repo: dinhhuong105/flowershop. Ngày 66 xong, đề xuất GIỮ tag v1.0-rc25 (không gắn rc26). Không đổi code production — chỉ đổi scripts + test + tài liệu. P1 CHƯA KIỂM có lý do (không có preview deployment để quan sát XFF mà không đụng live); P2 flake không tái hiện; P3 thêm rào chắn battery + rà soát tên tag.
+
+## §0. Điều kiện đóng Ngày 65 (verdict Claude lần 3, chat 1667fe18, ~09:09 07/12/2026)
+
+- Ngày 65 ĐÓNG HẲN, giữ v1.0-rc25. Hai chi tiết nhỏ không chặn đóng: (1) battery của team đợt đính chính chạy ở HEAD 956803a (f11ec81), chưa có 09870df — lần sau chạy battery trên đúng cây sẽ đẩy; (2) dùng tên tag đầy đủ `v1.0-rc25` trong lệnh và tài liệu.
+- Còn treo sang Ngày 66: P3 chuỗi XFF thực trên live chưa quan sát (chỉ chuyển "đã kiểm" khi có preview deployment hoặc route chẩn đoán an toàn); P2 đường allowlist trong-cửa-sổ mới chỉ có unit test, chưa từng bị lỗi thật kích hoạt (nếu flake tái hiện, lưu log đầy đủ để đối chiếu giả thuyết); mục A vòng 28, hoãn ≠ bỏ, vẫn chặn go-live, lập chỉ mục và chuyển khoản.
+
+## §1. P0 — Xác minh đóng Ngày 65: ĐÃ XÁC MINH
+
+- `v1.0-rc25^{commit}` = `19827c1`, HEAD lúc bắt đầu = `ebcf435`, live `/api/health` trả `ebcf435`.
+- `git diff --name-status v1.0-rc25..ebcf435 -- src` (nguyên văn, 4 dòng):
+  ```
+  M	src/lib/admin/import-batches.db.test.ts
+  A	src/lib/admin/import-gates-positive.db.test.ts
+  M	src/lib/admin/import-gates.test.ts
+  M	src/lib/admin/ip.test.ts
+  ```
+  Cả 4 đều là file test — không file src/ production nào đổi từ rc25 qua cả 3 đợt Ngày 64/65/đính chính.
+
+## §2. P1 — Chuỗi XFF thực trên live: CHƯA KIỂM, có lý do
+
+- `vercel status` (connector `/opt/hatch/bin/vercel`): `{"status":"not_connected","reason":"no vercel config found"}` — không có `~/.vercel`, không có `VERCEL_TOKEN`, không có `.vercel` trong repo. Không có cách nào liệt kê preview deployment mà không có kết nối Vercel; kết nối cần Henry đăng nhập qua trang connect.
+- Không đẩy branch để tạo preview (branch dayXX không bao giờ đẩy), không gửi XFF giả lên live. DỪNG ở đó theo đặc tả.
+- Trạng thái P3 vẫn là "có nguồn" (tài liệu Vercel + test đơn vị mô phỏng 1 hop/2 hop từ Ngày 65 đính chính), **chưa phải kiểm thực tế**. Chi tiết: `~/workspace/day66-shots/pi-p1-xff66.md`.
+
+## §3. P2 — Theo dõi flake "Connection closed" của shop: ĐẠT, không tái hiện
+
+- Suite shop chạy 10 lần liên tiếp (E2E_SKIP_BUILD=1; build từ battery Pi Em Ngày 65 đính chính, cây 6baeeb5 có nội dung giống hệt ebcf435 nên SKIP_BUILD hợp lệ): **10/10 lần 32/32 PASS, 0 lần xuất hiện "Connection closed"** (log `~/workspace/day66-shots/pi-p2-shop10x66.log`, 07/12 09:12–09:19 giờ VN, mỗi lần ~43s).
+- Tổng cộng flake chưa tái hiện trong 30 lần chạy shop liên tiếp (10 lần Ngày 65 + 10 lần Ngày 65 đính chính + 10 lần Ngày 66), 0 lần "Connection closed".
+- Giữ nguyên allowlist, không nới rộng, không sửa code. Đường allowlist trong-cửa-sổ vẫn chỉ có unit test bao phủ, chưa từng bị lỗi thật kích hoạt — ghi rõ trạng thái này.
+
+## §4. P3 — Sửa quy trình: ĐẠT
+
+### (a) Rào chắn battery chạy đúng cây sẽ đẩy
+- `scripts/run-battery.sh` nay ghi thêm `== HEAD lúc kết thúc: <sha> ==` + CẢNH BÁO nếu HEAD đổi trong lúc chạy (xem cuối log battery).
+- Script mới `scripts/check-battery-head.sh <log-battery> <sha-cây-sẽ-đẩy>`: thoát 0 chỉ khi HEAD lúc bắt đầu = HEAD lúc kết thúc = SHA đích, cây làm việc sạch, EXIT=0. Log cũ (trước Ngày 66, thiếu dòng HEAD lúc kết thúc) không xác minh được → FAIL.
+- Red-first: `scripts/check-battery-head.test.sh` 8/8 trường hợp (log tốt; HEAD đầu sai; HEAD đổi giữa chừng; EXIT≠0; cây bẩn; log cũ thiếu dòng cuối; log không tồn tại; thiếu đối số) — chạy trước khi có script → FAIL đúng 1 trường hợp (log tốt), sau khi viết script → 8/8 PASS. Thêm npm `test:battery-head`.
+- Kiểm chứng với log cũ: log battery team đợt đính chính Ngày 65 (`pi-battery65fix-run2.log`, HEAD đầu 956803a, cây bẩn, thiếu dòng HEAD cuối) → checker FAIL đúng 3 lý do — chứng minh rào chắn bắt được chính trường hợp verdict đã nêu.
+- `npm run test:registration` PASS — 131 file test đều đã đăng ký (file `.test.sh` mới không thuộc phạm vi quét `*.test.ts(x)` của script đăng ký).
+
+### (b) Rà soát tên tag `rc25` trần
+- Quét toàn repo (trừ node_modules/.next/.git): **0 lần** dùng `rc25` trần làm ref git ngoài `docs/reports/`. 9 lần còn lại đều nằm trong các báo cáo lịch sử đã commit (`ngay-63.md` 1, `ngay-64.md` 4, `ngay-65.md` 2, `ngay-65-dinh-chinh.md` 2) — là bản ghi lịch sử, KHÔNG viết lại. Không cần sửa code/tài liệu nào; báo cáo Ngày 66 này dùng `v1.0-rc25` đầy đủ.
+
+## §5. P4 — Trang chờ Henry: ĐẠT
+
+- `docs/cho-henry-quyet-dinh.md` cập nhật ngày Ngày 66, mục A thành **vòng 29** (Ngày 35–66), ghi rõ "hoãn ≠ bỏ", vẫn chặn go-live, lập chỉ mục, chuyển khoản.
+
+## §6. Battery + số test
+
+- Battery lần 1: [TBD] — log TBD, EXIT=TBD. Lần 2: [TBD] — log TBD, EXIT=TBD. Cả 2 lần chạy TRÊN ĐÚNG CÂY SẼ ĐẨY (HEAD lúc chạy = HEAD lúc đẩy, đối chiếu bằng `scripts/check-battery-head.sh` — xem §6b).
+- Số test (cả 2 lần battery giống nhau): unit TBD, test-db TBD, e2e TBD, og-image TBD, test:head TBD, test-security TBD, 418/Hydration TBD.
+- VM không bị thay trong ca Ngày 66 (uptime lúc bắt đầu 2:21, Postgres online suốt) nên không cần rebuild.
+
+## §7. Đẩy + kiểm live
+
+- Đẩy → `TBD` (askpass #TBD); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 66 (day66-work → main, liệt kê theo THỨ TỰ ĐẨY): TBD. Diff vs ebcf435: TBD file, +TBD/−TBD. Local main = remote main = TBD; branch day66-work/day66-push đã xóa.
+- Kiểm live sau đẩy: TBD.
+- Báo cáo này: `docs/reports/ngay-66.md` tại TBD, TBD dòng, sha256 TBD (tính từ `git show <sha>:docs/reports/ngay-66.md` rồi `sha256sum` — file không chứa hash của chính nó).
+
+## §8. Điều kiện tag Ngày 66
+
+- Giữ v1.0-rc25 vì không đổi code production — chỉ đổi scripts + test + tài liệu.
+
+## §9. Ghi chú khác
+
+- Mục A vẫn chặn go-live / lập chỉ mục / chuyển khoản; "hoãn ≠ bỏ" — không ngày nào diễn đạt như thể go-live đã gần.
+
+## §10. Pi Em kiểm độc lập (để trống — Pi Em điền trước khi đẩy)
+
+- (Pi Em điền: đọc trực tiếp log battery team lần 1 + lần 2 + log P2 + chạy battery Pi Em + test:head, đối chiếu số, xác nhận tag.)
