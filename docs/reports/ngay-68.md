@@ -49,9 +49,9 @@ Repo: dinhhuong105/flowershop. Ngày 68 xong, đề xuất GIỮ tag v1.0-rc25 (
 - Cây sẽ đẩy = `2f3d797` + commit điền số liệu lần 2 này (chỉ `docs/reports/ngay-68.md`, diff xác minh dưới đây chỉ có 1 file tài liệu). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập trên main sau khi đẩy để bao phủ đúng cây đã đẩy.
 
 ## §7. Đẩy + kiểm live
-- Đẩy → `TBD` (askpass #TBD); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 68 (day68-work → main, liệt kê theo THỨ TỰ ĐẨY): TBD. Diff vs 2936ae9: TBD file, +TBD/−TBD. Local main = remote main = TBD; branch day68-work/day68-push đã xóa.
-- Kiểm live sau đẩy: TBD.
-- Báo cáo này: `docs/reports/ngay-68.md` tại TBD, TBD dòng, sha256 TBD (tính từ `git show <sha>:docs/reports/ngay-68.md` rồi `sha256sum` — file không chứa hash của chính nó).
+- Đẩy → `c3d8d51` (askpass #250); KHÔNG tag mới, giữ v1.0-rc25. SHA map Ngày 68 (day68-work → main, liệt kê theo THỨ TỰ ĐẨY): 64386b9→3e8d9bb, 04bf79d→9e049fe, 2e67794→eef4dbe, 2f3d797→266c1ef, 826de24→c3d8d51. Diff vs 2936ae9: 4 file, +103/−5. Local main = remote main = `c3d8d51`; branch day68-work/day68-push đã xóa.
+- Kiểm live sau đẩy ~12:55: smoke-live PASS 22/22 FAIL 0; `/api/health` commit `c3d8d51`; `/tra-cuu-don-hang` 200; `/api/health/backup` ok.
+- Báo cáo này: `docs/reports/ngay-68.md` tại `c3d8d51`, 65 dòng, sha256 `0b00287abe28855afb9a275edd1cf4d8da2b956043da9fdca6e502c2cba64ff0` (tính từ `git show c3d8d51:docs/reports/ngay-68.md` rồi `sha256sum` — file không chứa hash của chính nó).
 - Cách xử lý TBD (quy tắc mới từ verdict Ngày 66, áp dụng cho chính báo cáo này): sau khi đẩy, Pi Em điền các giá trị thật (§7 + §10) bằng một commit đính chính chỉ gồm tài liệu — giống P1 Ngày 67 đã làm cho báo cáo Ngày 66 — và ghi các giá trị đó ở §0 báo cáo Ngày 69. File báo cáo tại commit đẩy vẫn còn TBD là đúng quy trình (file không thể chứa SHA của chính commit nó nằm trong), miễn là TBD được điền ngay sau đó và §0 ngày sau có đủ giá trị.
 
 ## §8. Điều kiện tag Ngày 68
@@ -61,5 +61,7 @@ Repo: dinhhuong105/flowershop. Ngày 68 xong, đề xuất GIỮ tag v1.0-rc25 (
 - Mục A vẫn chặn go-live / lập chỉ mục / chuyển khoản; "hoãn ≠ bỏ" — không ngày nào diễn đạt như thể go-live đã gần.
 - Kiểm TBD đúng phạm vi (quy tắc mới từ đặc tả Ngày 68): `grep -c TBD` chỉ có nghĩa khi áp cho §7/§10 (nơi chứa giá trị placeholder); từ "TBD" dùng mô tả ở chỗ khác trong file không tính. Báo cáo này ghi rõ phạm vi kiểm và con số thực đo được (§3), không ép con số về 0 bằng cách viết lại lịch sử.
 
-## §10. Pi Em kiểm độc lập (để trống — Pi Em điền trước khi đẩy)
-- (Pi Em điền: đọc trực tiếp log battery team lần 1 + lần 2 + log P3 + chạy battery Pi Em + test:head, đối chiếu số, xác nhận tag.)
+## §10. Pi Em kiểm độc lập (điền sau khi đẩy — commit đính chính chỉ gồm tài liệu)
+
+- Đã đọc trực tiếp log battery team lần 1 + lần 2 (EXIT=0, unit 880, test-db 366, e2e 258, og 18, 418=0; HEAD đầu = HEAD cuối mỗi lần; checker mới PASS cả 2 lần, kiểm cả SHA rút gọn lẫn đầy đủ; bước test-battery-head PASS trong cả 2 lần) + log P3 (đọc trực tiếp: 10 dòng đếm theo lần đều ghi "0 lan" cho "Connection closed"; lần 5/10 rớt check sticky bar mobile với lý do `hidden`, đã đối chiếu log shot dòng 44 và comment code e2e/shop.e2e.mjs dòng 205–207 ghi check này từng rớt 1 lần ở full run do đo quá sớm — đúng là lỗi timing hiếm đã biết, khác với flake đang theo dõi) + chạy battery Pi Em độc lập EXIT=0 cùng số (12:35–12:51, log pi-verify-full68-main2.log; HEAD lúc kết thúc = 826de24 = đúng cây sẽ đẩy; bước test-battery-head trong battery Pi Em PASS 13/13) + test:head 6+2 EXIT=0 (log pi-test-head68.log). Xác nhận giữ tag v1.0-rc25 (không đổi code production).
+- Lưu ý về VM trong ca kiểm độc lập của Pi Em: battery Pi Em lần đầu bị VM thay giết giữa chừng (~12:32, uptime 0 phút, Postgres chưa cài) — Pi Em dựng lại NGAY (lần rebuild đầu FAIL vì tiến trình apt-get update của runtime replay giữ khóa; đã giết CHỈ tiến trình update đó theo quy tắc đứng, không giết shell replay cha; rebuild lần 2 PASS, log pi-rebuild-vm68b.log, baseline đúng) rồi chạy lại battery từ đầu — log lần chạy bị giết giữ nguyên (pi-verify-full68-main.log, dở dang ở suite day62reviewqueue).
