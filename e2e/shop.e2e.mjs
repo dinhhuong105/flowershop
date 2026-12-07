@@ -4,6 +4,7 @@
 // Không tạo dữ liệu nên không cần dọn (cleanup rỗng).
 import { collectPerf, armPerfObserver, drainConsoleErrors, armConsoleWatch } from "./lib/cdp.mjs";
 import { sleep } from "./lib/cdp.mjs";
+import { filterShopConsoleErrors } from "./lib/shop-console-filter.mjs";
 
 export async function run(ctx) {
   const { checks } = ctx;
@@ -105,6 +106,10 @@ export async function run(ctx) {
   checks.check("lọc giá dưới 500k chỉ còn SP < 500.000", prices.length > 0 && prices.every((v) => v < 500000), `n=${prices.length} max=${Math.max(...prices, 0)}`);
   // Đổi sắp xếp bằng select UI (không chỉ query param).
   await ctx.nav("/hoa-tuoi");
+  // P2 Ngày 65 đính chính — ĐẦU cửa sổ sắp xếp: marker chỉ số vào
+  // cdp.events; chỉ "Connection closed" trong cửa sổ này mới được
+  // bỏ qua ở check console cuối suite (xem lib/shop-console-filter.mjs).
+  const sortStart = ctx.cdp.events.length;
   await ctx.fill("#sx", "gia-tang");
   await ctx.eval(`document.querySelector('#sx')?.closest('form')?.requestSubmit()`);
   // P3 Ngày 64: chờ URL đổi sang sx=gia-tang thay chờ cứng 1200ms.
@@ -115,6 +120,43 @@ export async function run(ctx) {
   prices = await ctx.eval(readPrices);
   checks.check("select Sắp xếp đổi URL + thứ tự", u.includes("sx=gia-tang") && prices.length >= 2 && prices.every((v, i) => i === 0 || v >= prices[i - 1]), u);
   await ctx.screenshot("shop-category-1440");
+  // P2 Ngày 65 đính chính — chờ stream RSC của bước sắp xếp chảy
+  // xong TRƯỚC khi navigation tiếp theo (ctx.nav("/hoa-tuoi") ngay
+  // sau) có cơ hội hủy nó. LƯU Ý (probe 07/12, /tmp/probe-sort-rsc.mjs):
+  // SortForm là <form method="get"> thuần (src/components/catalog/SortForm.tsx),
+  // requestSubmit() gây FULL navigation, KHÔNG phải router navigation —
+  // nên KHÔNG có resource RSC fetch nào chứa 'sx=gia-tang'
+  // (performance resource entries chỉ có các prefetch ?_rsc= của link).
+  // Stream RSC của bước này CHÍNH LÀ document response: chờ navigation
+  // entry của document sx=gia-tang có responseEnd > 0 (response nhận
+  // đủ byte cuối = stream đóng). Vẫn giữ nhánh resource làm fallback
+  // nếu hành vi đổi. Timeout thì CHỈ ghi log, không fail suite vì
+  // riêng bước chờ này (prefetch chạy nền liên tục nên không chờ mọi stream).
+  const sortSettled = await ctx.eval(`(async () => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 10000) {
+      const navDone = performance.getEntriesByType('navigation')
+        .some((n) => n.name.includes('sx=gia-tang') && n.responseEnd > 0);
+      const rscDone = performance.getEntriesByType('resource')
+        .some((r) => r.name.includes('sx=gia-tang') && r.responseEnd > 0);
+      if (navDone || rscDone) return true;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    return false;
+  })()`, true);
+  if (sortSettled) ctx.log("shop: stream RSC sx=gia-tang đã settle trước navigation tiếp theo");
+  else ctx.log("shop: chờ settle RSC sx=gia-tang timeout 10s (chỉ ghi log, không fail)");
+  // Sau bước settle: trang KHÔNG được hiện boundary lỗi toàn cục.
+  // Chỉ kiểm tiêu đề non-skew "Có lỗi xảy ra" (src/app/global-error.tsx);
+  // "Trang đã được cập nhật" là đường skew-reload, không liên quan race này.
+  const bodyAfterSort = await ctx.text();
+  checks.check(
+    "sau sắp xếp: không hiện trang lỗi toàn cục (global-error)",
+    !bodyAfterSort.includes("Có lỗi xảy ra"),
+    bodyAfterSort.slice(0, 120).replace(/\n/g, " "),
+  );
+  // P2 Ngày 65 đính chính — CUỐI cửa sổ sắp xếp (trước ctx.nav tiếp theo).
+  const sortEnd = ctx.cdp.events.length;
 
   // --- Trang sản phẩm (lấy slug từ thứ tự mặc định, không phải sau khi sắp xếp) ---
   await ctx.nav("/hoa-tuoi");
@@ -240,23 +282,23 @@ export async function run(ctx) {
   // --- Không lỗi console trong suốt suite shop ---
   // (kiểm TRƯỚC khi cố tình vào URL 404 — request 404 đó tự nó
   // ghi một log.error "Failed to load resource" là đúng hành vi).
-  // P2 Ngày 65 — allowlist CHÍNH XÁC chuỗi "Connection closed"
-  // của React flight parser (xem
-  // ~/workspace/day65-shots/pi-p2-flake65.md), KHÔNG nuốt lỗi
-  // chung chung: chỉ đúng chuỗi này (parser reject khi một
-  // navigation hủy RSC stream đang chảy — hành vi đúng thiết kế
-  // của App Router, không phải lỗi app), và mục [global-error]
-  // CHỈ khi nó đi kèm cùng sự cố (trong cùng lần drain cũng có
-  // "Connection closed" — lần 2 trong lịch sử cho thấy boundary
-  // bắt chính lỗi flight này). [global-error] đứng một mình vẫn
-  // FAIL; mọi console.error khác vẫn FAIL.
-  const rawErrs = drainConsoleErrors(ctx.cdp).filter((e) => !e.includes("e2e-khong-co-trang-nay-404"));
-  const hasFlightAbort = rawErrs.some((e) => e.includes("Connection closed"));
-  const consoleErrs = rawErrs.filter((e) => {
-    if (e.includes("Connection closed")) return false;
-    if (hasFlightAbort && e.includes("[global-error]")) return false;
-    return true;
-  });
+  // P2 Ngày 65 đính chính — allowlist HẸP theo bước (verdict Claude
+  // Ngày 65): chỉ "Connection closed" của React flight parser NẰM
+  // TRONG cửa sổ bước sắp xếp mới được bỏ qua (xem
+  // ~/workspace/day65-shots/pi-p2-flake65.md + lib/shop-console-filter.mjs).
+  // "[global-error]" ở BẤT CỨ đâu vẫn FAIL — lần 2 trong lịch sử lỗi
+  // đã chạm tới error boundary thật (người dùng thấy trang lỗi);
+  // "Connection closed" ngoài cửa sổ cũng FAIL như cũ.
+  // Cửa sổ = drain(từ sortStart) trừ hậu tố drain(từ sortEnd);
+  // các lần drain chạy đồng bộ liên tiếp nên events không đổi giữa chừng.
+  const strip404 = (e) => !e.includes("e2e-khong-co-trang-nay-404");
+  const rawErrs = drainConsoleErrors(ctx.cdp).filter(strip404);
+  const fromSortStart = drainConsoleErrors(ctx.cdp, { since: sortStart });
+  const afterSortWindow = drainConsoleErrors(ctx.cdp, { since: sortEnd });
+  const windowErrs = fromSortStart
+    .slice(0, Math.max(0, fromSortStart.length - afterSortWindow.length))
+    .filter(strip404);
+  const consoleErrs = filterShopConsoleErrors(rawErrs, windowErrs);
   checks.check("shop: không lỗi console/exception", consoleErrs.length === 0, consoleErrs.slice(0, 3).join(" | "));
 }
 
