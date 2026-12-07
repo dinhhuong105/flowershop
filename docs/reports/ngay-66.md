@@ -50,15 +50,15 @@ Repo: dinhhuong105/flowershop. Ngày 66 xong, đề xuất GIỮ tag v1.0-rc25 (
 ## §6. Battery + số test
 
 - Battery lần 1: 09:20:11–09:37:23 giờ VN 07/12, **EXIT=0**, log `~/workspace/day66-shots/pi-battery66-run1.log`, per-step `run-2026-12-07_09-20-11`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `eae8a5e` (commit báo cáo); cây chỉ bẩn `.github/workflows/` chưa commit (ngoại lệ đứng ci.yml). Đối chiếu bằng `scripts/check-battery-head.sh` → **PASS**.
-- Battery lần 2: [TBD — chạy trên cây sau commit điền số liệu lần 1, xem §6b].
-- Số test lần 1: **unit 880/880** (fail 0); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258** (shop 32, checkout 16, day58 19, day59voucher 9, day60ratelimit 15, day61edengift 14, day62reviewqueue 32, admin 54, totp 13, quality 54); **og-image 18/18**; **test-security 23 PASS, 0 FAIL**; **418/Hydration 0**. test:head: [TBD — chạy riêng sau battery 2, xem §6b].
+- Battery lần 2: 09:38:10–09:55:24 giờ VN 07/12, **EXIT=0**, log `~/workspace/day66-shots/pi-battery66-run2.log`, per-step `run-2026-12-07_09-38-10`. HEAD lúc bắt đầu = HEAD lúc kết thúc = `36c8065` (commit điền số liệu lần 1); cây chỉ bẩn `.github/workflows/` chưa commit. Đối chiếu bằng `scripts/check-battery-head.sh` → **PASS**.
+- Số test (cả 2 lần battery giống nhau): **unit 880/880** (fail 0); **test-db 366/366** ("✖ failing tests:" = 0); **e2e 258/258** (shop 32, checkout 16, day58 19, day59voucher 9, day60ratelimit 15, day61edengift 14, day62reviewqueue 32, admin 54, totp 13, quality 54); **og-image 18/18**; **test-security 23 PASS, 0 FAIL**; **418/Hydration 0**. test:head: **6 PASS + 2 SKIP, EXIT=0** (log `~/workspace/day66-shots/pi-test-head66.log`, chạy riêng trên cây cuối sau battery 2).
 - VM không bị thay trong ca Ngày 66 (uptime lúc bắt đầu 2:21, Postgres online suốt) nên không cần rebuild.
 
 ## §6b. Cây battery vs cây sẽ đẩy (rào chắn P3(a), ghi rõ — không để chênh lệch âm thầm)
 
 - Battery 1 chạy trên `eae8a5e` (commit báo cáo Ngày 66, chứa toàn bộ P0–P4 + bản nháp báo cáo). Đối chiếu bằng checker mới → PASS (HEAD đầu = HEAD cuối, chỉ bẩn `.github/workflows/`).
-- Battery 2 chạy trên cây sau commit điền số liệu lần 1 (commit này chỉ sửa `docs/reports/ngay-66.md` — điền số liệu lần 1, không đổi code/test/scripts). Đối chiếu bằng checker → [TBD].
-- Cây sẽ đẩy = cây battery 2 + commit điền số liệu lần 2 (chỉ `docs/reports/ngay-66.md`). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập trên main sau khi đẩy để bao phủ đúng cây đã đẩy.
+- Battery 2 chạy trên `36c8065` (commit điền số liệu lần 1 — chỉ sửa `docs/reports/ngay-66.md`). Đối chiếu bằng checker → PASS.
+- Cây sẽ đẩy = `36c8065` + commit điền số liệu lần 2 này (chỉ `docs/reports/ngay-66.md`, diff xác minh dưới đây chỉ có 1 file tài liệu). Chênh lệch duy nhất là điền số liệu tài liệu; Pi Em chạy battery độc lập trên main sau khi đẩy để bao phủ đúng cây đã đẩy.
 
 ## §7. Đẩy + kiểm live
 
