@@ -1,0 +1,262 @@
+# HƯỚNG DẪN DÁN (3 bước — Henry làm qua GitHub web, không cần token):
+# 1. Mở https://github.com/dinhhuong105/flowershop/new/main/.github/workflows/ci.yml
+# 2. Dán toàn bộ nội dung file này vào ô (giữ nguyên các dòng #), tên file: ci.yml
+# 3. Nhấn "Commit changes", rồi mở tab Actions xem lần chạy CI đầu tiên xanh hay đỏ.
+# (File này chỉ chứa mật khẩu giả dùng một lần "ci-test-password" cho Postgres trong runner, không có mật khẩu thật.)
+
+# CI — Hoa Tươi Demo (Ngày 17 §2)
+#
+# Chạy trên mọi push/PR lên main và hằng đêm lúc 02:00 giờ Việt Nam
+# (19:00 UTC — cron của GitHub Actions luôn tính theo UTC).
+#
+# Quy tắc deploy (đặc tả §2): CI đang chạy KHÔNG chặn deploy; CI báo
+# đỏ thì CHẶN deploy (không push, không deploy lên Vercel) cho tới khi
+# sửa xong và CI xanh lại.
+#
+# Jobs:
+#   lint, typecheck, test (unit, không cần DB), test-db (cần Postgres
+#   16 qua service — service chạy trên cùng runner nên DATABASE_URL
+#   trỏ localhost:5432, đúng điều kiện "chỉ localhost" mà test:db và
+#   recreate-test-data.ts yêu cầu), security (npm run test:security:
+#   unit bảo mật + quét tĩnh + kiểm động trên server standalone local),
+#   e2e (npm run test:e2e: Chrome + server standalone local),
+#   audit (Ngày 19 A5: `npm audit --omit=dev --audit-level=high` khi
+#   đẩy/PR, fail khi có High/Critical; audit-nightly chạy hằng đêm ở
+#   mức low, continue-on-error, chỉ báo cáo).
+# test:security KHÔNG đụng production — chỉ GET/HEAD lên localhost.
+# e2e (Ngày 26 Phần B: npm run test:e2e — Chrome có sẵn trên runner,
+# server standalone local, DB Postgres service; runner tự tạo mật khẩu
+# admin tạm, tự dọn dữ liệu E2E, kiểm DB về đường chuẩn cuối chạy).
+#
+# Lưu ý: job test-db/security tạo file .env TẠM trong runner (chỉ chứa
+# DATABASE_URL trỏ Postgres service + hash mật khẩu admin DÙNG MỘT LẦN
+# sinh từ mật khẩu ngẫu nhiên của job, không phải mật khẩu thật).
+# .env đã gitignore nên không bao giờ vào repo.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # 02:00 giờ Việt Nam hằng đêm (UTC+7 → 19:00 UTC hôm trước).
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+
+  test:
+    name: unit test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  test-db:
+    name: test:db (Postgres 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hoa
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: hoa_shop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready -U hoa -d hoa_shop
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://hoa:ci-test-password@localhost:5432/hoa_shop
+      SITE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      # test:db và các script phụ đọc .env qua process.loadEnvFile
+      # nên phải có file .env (tạm, trong runner). Mật khẩu admin là
+      # giá trị ngẫu nhiên của job, hash ngay tại chỗ, không dùng
+      # mật khẩu thật và không commit.
+      - name: Tạo .env tạm cho CI
+        run: |
+          ADMIN_HASH="$(printf '%s' "ci-admin-${GITHUB_RUN_ID}" | npx tsx scripts/hash-admin-password.ts)"
+          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\n' "$DATABASE_URL" "$ADMIN_HASH" > .env
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - run: npx tsx scripts/recreate-test-data.ts
+      # Ngày 24 A2: test:db luôn ghi toàn bộ đầu ra ra tệp (không
+      # dùng tail); CI lưu tệp log làm artifact để lần rớt nào cũng
+      # trích được tên test + lỗi.
+      - run: npm run test:db > test-db.log 2>&1 || (tail -n 100 test-db.log; exit 1)
+      - name: Lưu log test:db
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-db-log
+          path: test-db.log
+      - name: Dọn dữ liệu test
+        if: always()
+        run: npx tsx scripts/clean-test-data.ts --delete
+
+  security:
+    name: test:security (standalone local)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hoa
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: hoa_shop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready -U hoa -d hoa_shop
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://hoa:ci-test-password@localhost:5432/hoa_shop
+      SITE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Tạo .env tạm cho CI
+        run: |
+          ADMIN_HASH="$(printf '%s' "ci-admin-${GITHUB_RUN_ID}" | npx tsx scripts/hash-admin-password.ts)"
+          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\n' "$DATABASE_URL" "$ADMIN_HASH" > .env
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - run: npm run build
+      - run: npm run test:security
+
+  e2e:
+    name: test:e2e (Chrome + standalone local)
+    # Bộ e2e trong kho (Ngày 26 Phần B): Chrome headless thật qua CDP
+    # thô, server standalone local trên cổng trống, DB Postgres service
+    # (localhost:5432). Runner ubuntu-latest đã có sẵn google-chrome.
+    # Runner tự tạo mật khẩu admin tạm trong .env.e2e (không dùng mật
+    # khẩu thật), tự dọn dữ liệu E2E và kiểm DB về đường chuẩn cuối chạy.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hoa
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: hoa_shop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready -U hoa -d hoa_shop
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://hoa:ci-test-password@localhost:5432/hoa_shop
+      SITE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Tạo .env tạm cho CI
+        run: |
+          ADMIN_HASH="$(printf '%s' "ci-admin-${GITHUB_RUN_ID}" | npx tsx scripts/hash-admin-password.ts)"
+          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\n' "$DATABASE_URL" "$ADMIN_HASH" > .env
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - run: npx tsx scripts/recreate-test-data.ts
+      - run: npx tsx scripts/reset-allow-indexing-off.ts
+      - run: npm run build
+      - run: npm run test:e2e > e2e.log 2>&1 || (tail -n 120 e2e.log; exit 1)
+      - name: Lưu log + ảnh e2e
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-shots
+          path: |
+            e2e.log
+            e2e/shots/
+
+  audit:
+    name: npm audit (no High/Critical)
+    # Cổng khi đẩy/PR (Ngày 19 A5): chỉ High/Critical mới chặn.
+    # Job chạy đêm (schedule) dùng audit-nightly riêng ở mức low.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      # S11 (Ngày 19 A5): fail khi có High/Critical.
+      # --audit-level=high: Low/Moderate không chặn đẩy (trước đây
+      # mức mặc định low nên cả Low cũng fail — chặt hơn yêu cầu).
+      - run: npm audit --omit=dev --audit-level=high
+
+  audit-nightly:
+    name: npm audit nightly (low, report only)
+    # Chạy hằng đêm ở mức low CHỈ ĐỂ BÁO CÁO, không chặn đẩy
+    # (Ngày 19 A5): một advisory Low không liên quan không được
+    # chặn mọi lần đẩy; Low/Moderate mới xuất hiện sẽ thấy ở đây.
+    if: github.event_name == 'schedule'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=low
