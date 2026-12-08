@@ -32,7 +32,8 @@
     "postcss": "8.5.33",
     "zod": "4.6.6",
     "deepmerge-ts": "8.0.0",
-    "effect": "3.22.1"
+    "effect": "3.22.1",
+    "cross-spawn": "7.1.2"
   },
   "private": true,
   "scripts": {
