@@ -30,9 +30,11 @@
 # server standalone local, DB Postgres service; runner tự tạo mật khẩu
 # admin tạm, tự dọn dữ liệu E2E, kiểm DB về đường chuẩn cuối chạy).
 #
-# Lưu ý: job test-db/security tạo file .env TẠM trong runner (chỉ chứa
-# DATABASE_URL trỏ Postgres service + hash mật khẩu admin DÙNG MỘT LẦN
-# sinh từ mật khẩu ngẫu nhiên của job, không phải mật khẩu thật).
+# Lưu ý: job test-db/security/e2e tạo file .env TẠM trong runner (chỉ
+# chứa DATABASE_URL trỏ Postgres service + hash mật khẩu admin DÙNG MỘT
+# LẦN sinh từ mật khẩu ngẫu nhiên của job + hai khóa mã hóa ngẫu nhiên
+# theo từng lần chạy (AUTH_ENCRYPTION_KEY, BACKUP_ENCRYPTION_KEY — khác
+# nhau, xem bước "Tạo .env tạm cho CI"), không phải mật khẩu/khóa thật).
 # .env đã gitignore nên không bao giờ vào repo.
 name: CI
 
@@ -120,7 +122,15 @@ jobs:
       - name: Tạo .env tạm cho CI
         run: |
           ADMIN_HASH="$(printf '%s' "ci-admin-${GITHUB_RUN_ID}" | npx tsx scripts/hash-admin-password.ts)"
-          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\n' "$DATABASE_URL" "$ADMIN_HASH" > .env
+          # Ngày 78: test:db + kiểm động TOTP + tải sao lưu e2e đều cần
+          # cả hai khóa mã hóa (getBackupKey bắt buộc BACKUP hợp lệ VÀ
+          # AUTH hợp lệ khác nó; encryptTotpSecret bắt buộc AUTH).
+          # Hai giá trị ngẫu nhiên riêng theo từng lần chạy, sinh bằng
+          # openssl rand -base64 32 (đúng 32 byte base64 như code yêu
+          # cầu) — không phải khóa thật, không commit.
+          AUTH_KEY="$(openssl rand -base64 32)"
+          BACKUP_KEY="$(openssl rand -base64 32)"
+          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\nAUTH_ENCRYPTION_KEY=%s\nBACKUP_ENCRYPTION_KEY=%s\n' "$DATABASE_URL" "$ADMIN_HASH" "$AUTH_KEY" "$BACKUP_KEY" > .env
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npm run db:seed
@@ -169,7 +179,15 @@ jobs:
       - name: Tạo .env tạm cho CI
         run: |
           ADMIN_HASH="$(printf '%s' "ci-admin-${GITHUB_RUN_ID}" | npx tsx scripts/hash-admin-password.ts)"
-          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\n' "$DATABASE_URL" "$ADMIN_HASH" > .env
+          # Ngày 78: test:db + kiểm động TOTP + tải sao lưu e2e đều cần
+          # cả hai khóa mã hóa (getBackupKey bắt buộc BACKUP hợp lệ VÀ
+          # AUTH hợp lệ khác nó; encryptTotpSecret bắt buộc AUTH).
+          # Hai giá trị ngẫu nhiên riêng theo từng lần chạy, sinh bằng
+          # openssl rand -base64 32 (đúng 32 byte base64 như code yêu
+          # cầu) — không phải khóa thật, không commit.
+          AUTH_KEY="$(openssl rand -base64 32)"
+          BACKUP_KEY="$(openssl rand -base64 32)"
+          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\nAUTH_ENCRYPTION_KEY=%s\nBACKUP_ENCRYPTION_KEY=%s\n' "$DATABASE_URL" "$ADMIN_HASH" "$AUTH_KEY" "$BACKUP_KEY" > .env
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npm run db:seed
@@ -211,7 +229,15 @@ jobs:
       - name: Tạo .env tạm cho CI
         run: |
           ADMIN_HASH="$(printf '%s' "ci-admin-${GITHUB_RUN_ID}" | npx tsx scripts/hash-admin-password.ts)"
-          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\n' "$DATABASE_URL" "$ADMIN_HASH" > .env
+          # Ngày 78: test:db + kiểm động TOTP + tải sao lưu e2e đều cần
+          # cả hai khóa mã hóa (getBackupKey bắt buộc BACKUP hợp lệ VÀ
+          # AUTH hợp lệ khác nó; encryptTotpSecret bắt buộc AUTH).
+          # Hai giá trị ngẫu nhiên riêng theo từng lần chạy, sinh bằng
+          # openssl rand -base64 32 (đúng 32 byte base64 như code yêu
+          # cầu) — không phải khóa thật, không commit.
+          AUTH_KEY="$(openssl rand -base64 32)"
+          BACKUP_KEY="$(openssl rand -base64 32)"
+          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\nAUTH_ENCRYPTION_KEY=%s\nBACKUP_ENCRYPTION_KEY=%s\n' "$DATABASE_URL" "$ADMIN_HASH" "$AUTH_KEY" "$BACKUP_KEY" > .env
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npm run db:seed
