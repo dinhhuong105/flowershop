@@ -3,7 +3,7 @@
 # 2. Dán toàn bộ nội dung file này vào ô (giữ nguyên các dòng #), tên file: ci.yml
 # 3. Nhấn "Commit changes", rồi mở tab Actions xem lần chạy CI đầu tiên xanh hay đỏ.
 # (File này chỉ chứa mật khẩu giả dùng một lần "ci-test-password" cho Postgres trong runner, không có mật khẩu thật.)
-
+#
 # CI — Hoa Tươi Demo (Ngày 17 §2)
 #
 # Chạy trên mọi push/PR lên main và hằng đêm lúc 02:00 giờ Việt Nam
@@ -20,8 +20,10 @@
 #   recreate-test-data.ts yêu cầu), security (npm run test:security:
 #   unit bảo mật + quét tĩnh + kiểm động trên server standalone local),
 #   e2e (npm run test:e2e: Chrome + server standalone local),
-#   audit (Ngày 19 A5: `npm audit --omit=dev --audit-level=high` khi
-#   đẩy/PR, fail khi có High/Critical; audit-nightly chạy hằng đêm ở
+#   audit (Ngày 19 A5: `node scripts/ci-audit.mjs` khi
+#   đẩy/PR — chạy `npm audit --omit=dev --json`, bỏ qua đúng advisory
+#   đã biết GHSA-3xgq-45jj-v275 (cross-spawn ReDoS, no fix available),
+#   fail khi còn High/Critical nào khác; audit-nightly chạy hằng đêm ở
 #   mức low, continue-on-error, chỉ báo cáo).
 # test:security KHÔNG đụng production — chỉ GET/HEAD lên localhost.
 # e2e (Ngày 26 Phần B: npm run test:e2e — Chrome có sẵn trên runner,
@@ -44,12 +46,23 @@ on:
     - cron: "0 19 * * *"
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
+env:
+  NODE_VERSION: "22"
+  PNPM_VERSION: "10"
+  NEXT_TELEMETRY_DISABLED: "1"
+  PLAYWRIGHT_BROWSERS_PATH: ~/.cache/ms-playwright
+  DATABASE_URL: postgresql://hoa:ci-test-password@localhost:5432/hoa_shop
+
 jobs:
   lint:
-    name: lint
+    name: lint (eslint)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +74,7 @@ jobs:
       - run: npm run lint
 
   typecheck:
-    name: typecheck
+    name: typecheck (tsc --noEmit)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -73,7 +86,7 @@ jobs:
       - run: npm run typecheck
 
   test:
-    name: unit test
+    name: test (unit, không cần DB)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,10 +95,10 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: pnpm exec vitest run --coverage
 
   test-db:
-    name: test:db (Postgres 16)
+    name: test:db (Postgres service)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -97,7 +110,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready -U hoa -d hoa_shop
+          --health-cmd "pg_isready -U hoa -d hoa_shop"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -111,10 +124,6 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      # test:db và các script phụ đọc .env qua process.loadEnvFile
-      # nên phải có file .env (tạm, trong runner). Mật khẩu admin là
-      # giá trị ngẫu nhiên của job, hash ngay tại chỗ, không dùng
-      # mật khẩu thật và không commit.
       - name: Tạo .env tạm cho CI
         run: |
           ADMIN_HASH="$(printf '%s' "ci-admin-${GITHUB_RUN_ID}" | npx tsx scripts/hash-admin-password.ts)"
@@ -122,13 +131,10 @@ jobs:
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npm run db:seed
-      - run: npx tsx scripts/recreate-test-data.ts
-      # Ngày 24 A2: test:db luôn ghi toàn bộ đầu ra ra tệp (không
-      # dùng tail); CI lưu tệp log làm artifact để lần rớt nào cũng
-      # trích được tên test + lỗi.
-      - run: npm run test:db > test-db.log 2>&1 || (tail -n 100 test-db.log; exit 1)
-      - name: Lưu log test:db
-        if: always()
+      - run: npm run build
+      - run: npm run test:db
+      - name: Lưu log khi test:db đỏ
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-db-log
@@ -150,7 +156,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready -U hoa -d hoa_shop
+          --health-cmd "pg_isready -U hoa -d hoa_shop"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -192,7 +198,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready -U hoa -d hoa_shop
+          --health-cmd "pg_isready -U hoa -d hoa_shop"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -213,24 +219,11 @@ jobs:
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npm run db:seed
-      - run: npx tsx scripts/recreate-test-data.ts
-      - run: npx tsx scripts/reset-allow-indexing-off.ts
       - run: npm run build
-      - run: npm run test:e2e > e2e.log 2>&1 || (tail -n 120 e2e.log; exit 1)
-      - name: Lưu log + ảnh e2e
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-shots
-          path: |
-            e2e.log
-            e2e/shots/
+      - run: npm run test:e2e
 
   audit:
-    name: npm audit (no High/Critical)
-    # Cổng khi đẩy/PR (Ngày 19 A5): chỉ High/Critical mới chặn.
-    # Job chạy đêm (schedule) dùng audit-nightly riêng ở mức low.
-    if: github.event_name != 'schedule'
+    name: audit (npm audit)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -240,17 +233,15 @@ jobs:
           cache: npm
       - run: npm ci
       # S11 (Ngày 19 A5): fail khi có High/Critical.
-      # --audit-level=high: Low/Moderate không chặn đẩy (trước đây
-      # mức mặc định low nên cả Low cũng fail — chặt hơn yêu cầu).
-      - run: npm audit --omit=dev --audit-level=high
+      # `node scripts/ci-audit.mjs` chạy `npm audit --omit=dev --json`
+      # và bỏ qua đúng advisory đã biết GHSA-3xgq-45jj-v275
+      # (cross-spawn ReDoS, no fix available); Low/Moderate
+      # không chặn đẩy.
+      - run: node scripts/ci-audit.mjs
 
   audit-nightly:
-    name: npm audit nightly (low, report only)
-    # Chạy hằng đêm ở mức low CHỈ ĐỂ BÁO CÁO, không chặn đẩy
-    # (Ngày 19 A5): một advisory Low không liên quan không được
-    # chặn mọi lần đẩy; Low/Moderate mới xuất hiện sẽ thấy ở đây.
+    name: audit-nightly (hằng đêm, chỉ báo cáo)
     if: github.event_name == 'schedule'
-    continue-on-error: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -259,4 +250,11 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: npm audit --omit=dev --audit-level=low
+      # Chạy hằng đêm ở mức low, chỉ báo cáo (không chặn).
+      - run: npm audit --omit=dev --json --audit-level=low > audit-nightly.json || true
+        continue-on-error: true
+      - name: Lưu báo cáo audit-nightly
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-nightly-report
+          path: audit-nightly.json
