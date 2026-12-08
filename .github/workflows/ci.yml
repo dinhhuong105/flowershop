@@ -30,10 +30,23 @@
 # server standalone local, DB Postgres service; runner tự tạo mật khẩu
 # admin tạm, tự dọn dữ liệu E2E, kiểm DB về đường chuẩn cuối chạy).
 #
-# Lưu ý: job test-db/security tạo file .env TẠM trong runner (chỉ chứa
-# DATABASE_URL trỏ Postgres service + hash mật khẩu admin DÙNG MỘT LẦN
-# sinh từ mật khẩu ngẫu nhiên của job, không phải mật khẩu thật).
+# Lưu ý: job test-db/security/e2e tạo file .env TẠM trong runner (chỉ
+# chứa DATABASE_URL trỏ Postgres service + hash mật khẩu admin DÙNG MỘT
+# LẦN sinh từ mật khẩu ngẫu nhiên của job + hai khóa mã hóa ngẫu nhiên
+# theo từng lần chạy (AUTH_ENCRYPTION_KEY, BACKUP_ENCRYPTION_KEY — khác
+# nhau, xem bước "Tạo .env tạm cho CI"), không phải mật khẩu/khóa thật).
 # .env đã gitignore nên không bao giờ vào repo.
+#
+# Node 24 (sửa Ngày 78 — KHÔNG dùng Node 22): test gọi trực tiếp
+# server action Ngày 59 P3 (src/app/actions/order.db.test.ts) dùng
+# resolve hook test-support/next-stub-loader.mjs (module.register)
+# để trỏ next/* sang stub; hook này KHÔNG chạy dưới Node 22 +
+# tsx --test (đã kiểm chứng local: Node 22.23.5 fail 0/5, hook
+# không in một dòng nào; Node 24.22.1 pass 5/5, cả 4 module đều
+# redirect) nên CI Node 22 đỏ đúng test đó dù code không sai.
+# Máy kiểm local (battery + chạy tay) cũng dùng Node 24.22.1.
+# Dockerfile vẫn node:22 — chỉ ảnh hưởng cơ chế stub của test,
+# không ảnh hưởng app chạy trên Vercel/Docker.
 name: CI
 
 on:
@@ -57,7 +70,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - run: npm run lint
@@ -69,7 +82,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - run: npm run typecheck
@@ -81,7 +94,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - run: npm test
@@ -110,7 +123,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       # test:db và các script phụ đọc .env qua process.loadEnvFile
@@ -120,11 +133,27 @@ jobs:
       - name: Tạo .env tạm cho CI
         run: |
           ADMIN_HASH="$(printf '%s' "ci-admin-${GITHUB_RUN_ID}" | npx tsx scripts/hash-admin-password.ts)"
-          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\n' "$DATABASE_URL" "$ADMIN_HASH" > .env
+          # Ngày 78: test:db + kiểm động TOTP + tải sao lưu e2e đều cần
+          # cả hai khóa mã hóa (getBackupKey bắt buộc BACKUP hợp lệ VÀ
+          # AUTH hợp lệ khác nó; encryptTotpSecret bắt buộc AUTH).
+          # Hai giá trị ngẫu nhiên riêng theo từng lần chạy, sinh bằng
+          # openssl rand -base64 32 (đúng 32 byte base64 như code yêu
+          # cầu) — không phải khóa thật, không commit.
+          AUTH_KEY="$(openssl rand -base64 32)"
+          BACKUP_KEY="$(openssl rand -base64 32)"
+          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\nAUTH_ENCRYPTION_KEY=%s\nBACKUP_ENCRYPTION_KEY=%s\n' "$DATABASE_URL" "$ADMIN_HASH" "$AUTH_KEY" "$BACKUP_KEY" > .env
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npm run db:seed
       - run: npx tsx scripts/recreate-test-data.ts
+      # Ngày 78: khối HTTP trong test:db (bulk-toggle-auth + blob-v1)
+      # cần build standalone mới (.next/standalone/server.js) — thiếu
+      # build thì test "khối HTTP cần build mới" FAIL rõ ràng thay vì
+      #  bỏ qua (đã đỏ ở CI run #5 khi job này chưa build); job
+      # security/e2e đã build trước test, job test-db trước đây chưa
+      # có bước này. Build ở đây chạy sau seed/recreate-test-data
+      # như các job khác.
+      - run: npm run build
       # Ngày 24 A2: test:db luôn ghi toàn bộ đầu ra ra tệp (không
       # dùng tail); CI lưu tệp log làm artifact để lần rớt nào cũng
       # trích được tên test + lỗi.
@@ -163,13 +192,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - name: Tạo .env tạm cho CI
         run: |
           ADMIN_HASH="$(printf '%s' "ci-admin-${GITHUB_RUN_ID}" | npx tsx scripts/hash-admin-password.ts)"
-          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\n' "$DATABASE_URL" "$ADMIN_HASH" > .env
+          # Ngày 78: test:db + kiểm động TOTP + tải sao lưu e2e đều cần
+          # cả hai khóa mã hóa (getBackupKey bắt buộc BACKUP hợp lệ VÀ
+          # AUTH hợp lệ khác nó; encryptTotpSecret bắt buộc AUTH).
+          # Hai giá trị ngẫu nhiên riêng theo từng lần chạy, sinh bằng
+          # openssl rand -base64 32 (đúng 32 byte base64 như code yêu
+          # cầu) — không phải khóa thật, không commit.
+          AUTH_KEY="$(openssl rand -base64 32)"
+          BACKUP_KEY="$(openssl rand -base64 32)"
+          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\nAUTH_ENCRYPTION_KEY=%s\nBACKUP_ENCRYPTION_KEY=%s\n' "$DATABASE_URL" "$ADMIN_HASH" "$AUTH_KEY" "$BACKUP_KEY" > .env
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npm run db:seed
@@ -205,13 +242,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - name: Tạo .env tạm cho CI
         run: |
           ADMIN_HASH="$(printf '%s' "ci-admin-${GITHUB_RUN_ID}" | npx tsx scripts/hash-admin-password.ts)"
-          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\n' "$DATABASE_URL" "$ADMIN_HASH" > .env
+          # Ngày 78: test:db + kiểm động TOTP + tải sao lưu e2e đều cần
+          # cả hai khóa mã hóa (getBackupKey bắt buộc BACKUP hợp lệ VÀ
+          # AUTH hợp lệ khác nó; encryptTotpSecret bắt buộc AUTH).
+          # Hai giá trị ngẫu nhiên riêng theo từng lần chạy, sinh bằng
+          # openssl rand -base64 32 (đúng 32 byte base64 như code yêu
+          # cầu) — không phải khóa thật, không commit.
+          AUTH_KEY="$(openssl rand -base64 32)"
+          BACKUP_KEY="$(openssl rand -base64 32)"
+          printf 'DATABASE_URL=%s\nSITE_URL=http://localhost:3000\nADMIN_USERNAME=admin\nADMIN_PASSWORD_HASH=%s\nAUTH_ENCRYPTION_KEY=%s\nBACKUP_ENCRYPTION_KEY=%s\n' "$DATABASE_URL" "$ADMIN_HASH" "$AUTH_KEY" "$BACKUP_KEY" > .env
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npm run db:seed
@@ -238,7 +283,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       # S11 (Ngày 19 A5, sửa Ngày 78): fail khi có High/Critical —
@@ -263,7 +308,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=low
