@@ -20,8 +20,10 @@
 #   recreate-test-data.ts yêu cầu), security (npm run test:security:
 #   unit bảo mật + quét tĩnh + kiểm động trên server standalone local),
 #   e2e (npm run test:e2e: Chrome + server standalone local),
-#   audit (Ngày 19 A5: `npm audit --omit=dev --audit-level=high` khi
-#   đẩy/PR, fail khi có High/Critical; audit-nightly chạy hằng đêm ở
+#   audit (Ngày 19 A5, sửa Ngày 78: `node scripts/ci-audit.mjs` khi
+#   đẩy/PR — chạy `npm audit --omit=dev --json`, bỏ qua đúng advisory
+#   đã biết GHSA-3xgq-45jj-v275 (cross-spawn ReDoS, no fix available),
+#   fail khi còn High/Critical nào khác; audit-nightly chạy hằng đêm ở
 #   mức low, continue-on-error, chỉ báo cáo).
 # test:security KHÔNG đụng production — chỉ GET/HEAD lên localhost.
 # e2e (Ngày 26 Phần B: npm run test:e2e — Chrome có sẵn trên runner,
@@ -97,7 +99,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready -U hoa -d hoa_shop
+          --health-cmd "pg_isready -U hoa -d hoa_shop"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -150,7 +152,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready -U hoa -d hoa_shop
+          --health-cmd "pg_isready -U hoa -d hoa_shop"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -192,7 +194,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready -U hoa -d hoa_shop
+          --health-cmd "pg_isready -U hoa -d hoa_shop"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -239,10 +241,15 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      # S11 (Ngày 19 A5): fail khi có High/Critical.
-      # --audit-level=high: Low/Moderate không chặn đẩy (trước đây
-      # mức mặc định low nên cả Low cũng fail — chặt hơn yêu cầu).
-      - run: npm audit --omit=dev --audit-level=high
+      # S11 (Ngày 19 A5, sửa Ngày 78): fail khi có High/Critical —
+      # trừ đúng advisory đã biết GHSA-3xgq-45jj-v275 (cross-spawn
+      # ReDoS, Critical, no fix available tính đến 08/12/2026; xem
+      # scripts/ci-audit.mjs). Script chạy `npm audit --omit=dev
+      # --json`, bỏ qua đúng advisory đó, exit 1 nếu còn High/Critical
+      # nào khác — cổng audit vẫn chặn deploy khi có lỗ hổng mới.
+      # audit-nightly (chạy đêm, chỉ báo cáo) vẫn dùng npm audit trực
+      # tiếp, KHÔNG đổi.
+      - run: node scripts/ci-audit.mjs
 
   audit-nightly:
     name: npm audit nightly (low, report only)
