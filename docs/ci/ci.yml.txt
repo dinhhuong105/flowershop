@@ -36,6 +36,17 @@
 # theo từng lần chạy (AUTH_ENCRYPTION_KEY, BACKUP_ENCRYPTION_KEY — khác
 # nhau, xem bước "Tạo .env tạm cho CI"), không phải mật khẩu/khóa thật).
 # .env đã gitignore nên không bao giờ vào repo.
+#
+# Node 24 (sửa Ngày 78 — KHÔNG dùng Node 22): test gọi trực tiếp
+# server action Ngày 59 P3 (src/app/actions/order.db.test.ts) dùng
+# resolve hook test-support/next-stub-loader.mjs (module.register)
+# để trỏ next/* sang stub; hook này KHÔNG chạy dưới Node 22 +
+# tsx --test (đã kiểm chứng local: Node 22.23.5 fail 0/5, hook
+# không in một dòng nào; Node 24.22.1 pass 5/5, cả 4 module đều
+# redirect) nên CI Node 22 đỏ đúng test đó dù code không sai.
+# Máy kiểm local (battery + chạy tay) cũng dùng Node 24.22.1.
+# Dockerfile vẫn node:22 — chỉ ảnh hưởng cơ chế stub của test,
+# không ảnh hưởng app chạy trên Vercel/Docker.
 name: CI
 
 on:
@@ -59,7 +70,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - run: npm run lint
@@ -71,7 +82,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - run: npm run typecheck
@@ -83,7 +94,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - run: npm test
@@ -112,7 +123,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       # test:db và các script phụ đọc .env qua process.loadEnvFile
@@ -135,6 +146,14 @@ jobs:
       - run: npx prisma migrate deploy
       - run: npm run db:seed
       - run: npx tsx scripts/recreate-test-data.ts
+      # Ngày 78: khối HTTP trong test:db (bulk-toggle-auth + blob-v1)
+      # cần build standalone mới (.next/standalone/server.js) — thiếu
+      # build thì test "khối HTTP cần build mới" FAIL rõ ràng thay vì
+      # bỏ qua (đã đỏ ở CI run #5 khi job này chưa build); job
+      # security/e2e đã build trước test, job test-db trước đây chưa
+      # có bước này. Build ở đây chạy sau seed/recreate-test-data
+      # như các job khác.
+      - run: npm run build
       # Ngày 24 A2: test:db luôn ghi toàn bộ đầu ra ra tệp (không
       # dùng tail); CI lưu tệp log làm artifact để lần rớt nào cũng
       # trích được tên test + lỗi.
@@ -173,7 +192,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - name: Tạo .env tạm cho CI
@@ -223,7 +242,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - name: Tạo .env tạm cho CI
@@ -264,7 +283,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       # S11 (Ngày 19 A5, sửa Ngày 78): fail khi có High/Critical —
@@ -289,7 +308,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=low
