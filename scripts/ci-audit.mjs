@@ -15,6 +15,12 @@
 // Kiểm lại khi có bản vá: xóa GHSA-3xgq-45jj-v275 khỏi ALLOWED dưới đây
 // rồi chạy lại; nếu CI vẫn xanh thì gỡ miễn trừ hẳn.
 //
+// Fail-closed (sửa Ngày 78, sau khi phát hiện ở local): nếu `npm audit`
+// trả JSON lỗi (có trường `error`, ví dụ proxy chặn endpoint audit với
+// 403) hoặc JSON không có trường `vulnerabilities`, script PHẢI exit 1
+// chứ không được lặng lẽ coi là "0 lỗ hổng" — một cổng kiểm lặng lẽ pass
+// khi không đọc được kết quả thì tệ hơn là đỏ.
+//
 // Chạy: node scripts/ci-audit.mjs [--fixture <đường-dẫn-json>]
 //   --fixture: đọc kết quả audit từ file JSON thay vì chạy `npm audit`
 //   thật (dùng để test ở local — proxy của VM chặn npm audit, 403).
@@ -69,6 +75,23 @@ function main(argv) {
     report = loadReport(argv);
   } catch (err) {
     console.error("ci-audit: không đọc được kết quả npm audit:", err.message);
+    process.exitCode = 1;
+    return;
+  }
+  // Fail-closed: JSON lỗi (có trường `error`) hoặc thiếu trường
+  // `vulnerabilities` nghĩa là kết quả audit không đọc được — exit 1,
+  // không được coi là "0 lỗ hổng".
+  if (
+    !report ||
+    typeof report !== "object" ||
+    report.error ||
+    !report.vulnerabilities ||
+    typeof report.vulnerabilities !== "object"
+  ) {
+    console.error(
+      "ci-audit: không đọc được kết quả npm audit:",
+      report?.error ? JSON.stringify(report.error) : "thiếu trường vulnerabilities",
+    );
     process.exitCode = 1;
     return;
   }
