@@ -17,6 +17,19 @@
 - Claude (verdict Ngày 79) cho rằng hoãn tới vòng 41 là quá dài, nghiêng về xếp vào ngày cố định (ví dụ ngay sau 3 nightly xanh).
 - Chỉ thị của Henry (05/12) vẫn đứng: hoãn rehearsal để tập trung tính năng. Đề xuất của Claude không tự ghi đè — chờ Henry quyết (đưa lại vào Day 81).
 
-## Vercel / XFF
+## Đếm nightly xanh liên tiếp (cập nhật 09/12)
+- Nightly xanh liên tiếp: **1** — run schedule 48225100879, 04:00 UTC 09/12 (11:00 VN), head 2c94bc0, success; job "npm audit nightly (low, report only)" success. Link: https://github.com/dinhhuong105/flowershop/actions/runs/48225100879
+- Còn cách ngưỡng "3 nightly xanh": 2 (cần thêm nightly 10/12 và 11/12 xanh).
+- Lưu ý: workflow CI chỉ tạo 08/12 18:56 nên không có run schedule nào trước 09/12.
+
+## Checklist Day 81 (11/12) — kiểm nhẹ
+- Health trả đúng commit head lúc kiểm.
+- Smoke-live 22/22.
+- Run mới nhất trên main còn xanh; nightly gần nhất (10/12 và 11/12) — đếm lại số nightly xanh liên tiếp, cập nhật con số ở trên.
+- Audit fail-closed: script không đổi; xem nightly có báo CVE mới không.
+- Workflow live vẫn khớp docs/ci/ci.yml.txt (2 chỗ comment không ảnh hưởng đã biết).
+- Baseline 21/3/4 (nếu kiểm).
+
+## XFF — CHƯA KIỂM
+- Chưa kiểm live, Vercel not_connected, Henry quyết bỏ qua tạm thời (09/12). Không đánh dấu xanh, không gộp vào kết quả xanh.
 - Khi Henry kết nối Vercel thì kiểm XFF ngay trong lượt đó, không đợi lịch cách ngày (verdict Ngày 78).
-- 09/12 Henry quyết bỏ qua vụ extension chặn trang kết nối tạm thời → Vercel vẫn `not_connected`, XFF vẫn chưa kiểm live được.
