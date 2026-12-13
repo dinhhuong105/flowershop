@@ -1,7 +1,7 @@
 # Nhịp kiểm nhẹ CI — quy tắc giãn nhịp (ĐÃ CHỐT, Henry đồng ý 11/12)
 
 ## Nhịp hiện tại
-- Kiểm nhẹ cách ngày: Day 79, 81, 83, … (verdict Claude Ngày 77).
+- Kiểm nhẹ mỗi 3 ngày từ Day 83 (13/12): nightly 11/12 + 12/12 đều success nên đã giãn nhịp theo quy tắc đã chốt; cron đã đổi sang 72h, lượt sau Day 86 (16/12 13:00 VN). Trước đó cách ngày: Day 79, 81, 83 (verdict Claude Ngày 77).
 - Mỗi lần kiểm: health đúng head, smoke-live 22/22, run mới nhất trên main còn xanh, nightly (nếu đã chạy), audit fail-closed, workflow live khớp `docs/ci/ci.yml.txt`.
 - Thoát nhịp cách ngày ngay trong ngày nếu: Henry kết nối Vercel, health SHA đổi, smoke-live rớt, baseline đổi (verdict Ngày 77).
 
@@ -21,10 +21,10 @@
 - Claude đề nghị (follow-up 11/12): nếu Day 83 không đạt điều kiện giãn nhịp thì mục A vẫn giữ 16/12, trừ khi nguyên nhân không đạt là nightly đỏ liên quan đến database hoặc migration.
 - Chuẩn bị trước 16/12: chốt bản backup sẽ dùng, restore vào database riêng (không đụng production); tiêu chí đạt: restore không lỗi, schema khớp, số dòng các bảng chính khớp mốc lúc backup, app chạy smoke được trên bản restore.
 
-## Đếm nightly xanh liên tiếp (cập nhật 11/12)
-- Nightly xanh liên tiếp: **2** — run schedule 48225100879 (09/12, head 2c94bc0, success, 12m18s) + 48500945047 (10/12, head 1e9b55f, success, 7/7 job xanh, nightly audit `found 0 vulnerabilities`, 11m56s). Link: https://github.com/dinhhuong105/flowershop/actions/runs/48225100879 và https://github.com/dinhhuong105/flowershop/actions/runs/48500945047
-- Còn cách ngưỡng "3 nightly xanh": 1 (cần thêm nightly 11/12 xanh).
-- Lưu ý: nightly 10/12 về muộn 13 tiếng (lịch 02:00 VN, chạy 15:02 VN) — GitHub schedule delay; nightly 11/12 chưa chạy lúc kiểm Day 81 (~05:30 VN 11/12), có thể về muộn trong ngày. Thời gian chạy 2 nightly ổn định (~12 phút).
+## Đếm nightly xanh liên tiếp (cập nhật 13/12, Day 83)
+- Nightly xanh liên tiếp: **4** — 48225100879 (09/12, 2c94bc0, 12m18s) + 48500945047 (10/12, 1e9b55f, 11m56s) + 48755408812 (11/12, 977bd0e, 12m20s, chạy 16:34 VN) + 48960730220 (12/12, 977bd0e, 12m14s, chạy 17:00 VN); cả 4 đều success, 7/7 job xanh, nightly audit `found 0 vulnerabilities`.
+- Đã qua ngưỡng 3 nightly xanh và đủ điều kiện giãn nhịp (nightly 11/12 + 12/12 success) → chuyển mỗi 3 ngày từ Day 83, lượt sau Day 86 (16/12).
+- Lưu ý: nightly vẫn về muộn nhiều tiếng so lịch 02:00 VN (GitHub schedule delay); thời gian chạy ổn định ~12 phút. Run push f12a8aa (48665392561) failure ở e2e shop console 1 FAIL, run push 977bd0e success toàn bộ — theo dõi flake.
 - Lưu ý cũ: workflow CI chỉ tạo 08/12 18:56 nên không có run schedule nào trước 09/12.
 
 ## Checklist Day 81 (11/12) — kiểm nhẹ
@@ -35,6 +35,6 @@
 - Workflow live vẫn khớp docs/ci/ci.yml.txt (2 chỗ comment không ảnh hưởng đã biết).
 - Baseline 21/3/4 (nếu kiểm).
 
-## XFF — CHƯA KIỂM
-- Chưa kiểm live, Vercel not_connected, Henry quyết bỏ qua tạm thời (09/12). Không đánh dấu xanh, không gộp vào kết quả xanh.
-- Khi Henry kết nối Vercel thì kiểm XFF ngay trong lượt đó, không đợi lịch cách ngày (verdict Ngày 78).
+## XFF — CHƯA KIỂM (Vercel đã connected 13/12)
+- Day 83: `vercel status` = connected (trước đó not_connected, Henry bỏ qua tạm thời 09/12). Đã kiểm ngay trong lượt: project flowershop, production READY ở 977bd0e, có preview READY (dependabot), nhưng runtime logs không lộ header/IP và app không có route chẩn đoán → chuỗi XFF thực vẫn chưa quan sát được. Không đánh dấu xanh, không gộp vào kết quả xanh.
+- Cần Claude chốt cách kiểm tiếp (route chẩn đoán an toàn hay thăm dò trên preview); không gửi XFF giả lên live.
