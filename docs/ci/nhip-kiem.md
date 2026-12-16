@@ -1,7 +1,7 @@
 # Nhịp kiểm nhẹ CI — quy tắc giãn nhịp (ĐÃ CHỐT, Henry đồng ý 11/12)
 
 ## Nhịp hiện tại
-- Kiểm nhẹ mỗi 3 ngày từ Day 83 (13/12): nightly 11/12 + 12/12 đều success nên đã giãn nhịp theo quy tắc đã chốt; cron đã đổi sang 72h, lượt sau Day 86 (16/12 13:00 VN). Trước đó cách ngày: Day 79, 81, 83 (verdict Claude Ngày 77).
+- Kiểm nhẹ mỗi 3 ngày từ Day 83 (13/12): nightly 11/12 + 12/12 đều success nên đã giãn nhịp theo quy tắc đã chốt; cron 72h. Day 86 (16/12) đã kiểm: 7 nightly xanh liên tiếp, giữ nhịp 3 ngày, lượt sau Day 89 (19/12). Trước đó cách ngày: Day 79, 81, 83 (verdict Claude Ngày 77).
 - Mỗi lần kiểm: health đúng head, smoke-live 22/22, run mới nhất trên main còn xanh, nightly (nếu đã chạy), audit fail-closed, workflow live khớp `docs/ci/ci.yml.txt`.
 - Thoát nhịp cách ngày ngay trong ngày nếu: Henry kết nối Vercel, health SHA đổi, smoke-live rớt, baseline đổi (verdict Ngày 77).
 
@@ -21,10 +21,12 @@
 - Claude đề nghị (follow-up 11/12): nếu Day 83 không đạt điều kiện giãn nhịp thì mục A vẫn giữ 16/12, trừ khi nguyên nhân không đạt là nightly đỏ liên quan đến database hoặc migration.
 - Chuẩn bị trước 16/12: chốt bản backup sẽ dùng, restore vào database riêng (không đụng production); tiêu chí đạt: restore không lỗi, schema khớp, số dòng các bảng chính khớp mốc lúc backup, app chạy smoke được trên bản restore.
 
-## Đếm nightly xanh liên tiếp (cập nhật 13/12, Day 83)
-- Nightly xanh liên tiếp: **4** — 48225100879 (09/12, 2c94bc0, 12m18s) + 48500945047 (10/12, 1e9b55f, 11m56s) + 48755408812 (11/12, 977bd0e, 12m20s, chạy 16:34 VN) + 48960730220 (12/12, 977bd0e, 12m14s, chạy 17:00 VN); cả 4 đều success, 7/7 job xanh, nightly audit `found 0 vulnerabilities`.
-- Đã qua ngưỡng 3 nightly xanh và đủ điều kiện giãn nhịp (nightly 11/12 + 12/12 success) → chuyển mỗi 3 ngày từ Day 83, lượt sau Day 86 (16/12).
-- Lưu ý: nightly vẫn về muộn nhiều tiếng so lịch 02:00 VN (GitHub schedule delay); thời gian chạy ổn định ~12 phút. Run push f12a8aa (48665392561) failure ở e2e shop console 1 FAIL, run push 977bd0e success toàn bộ — theo dõi flake.
+## Đếm nightly xanh liên tiếp (cập nhật 16/12, Day 86)
+- Nightly xanh liên tiếp: **7** — 09/12 (48225100879) + 10/12 (48500945047) + 11/12 (48755408812) + 12/12 (48960730220) + 13/12 (49083996032, 72a9bcb, 11m53s, chạy 14:51 VN) + 14/12 (49244652326, 72a9bcb, 12m41s, chạy 15:29 VN) + 15/12 (49564400135, 72a9bcb, 12m29s, chạy 21:33 VN); cả 7 đều success, 7/7 job xanh, nightly audit `found 0 vulnerabilities` (kiểm log 15/12).
+- Giữ nhịp mỗi 3 ngày. Quay lại cách ngày nếu nightly đỏ / CVE mới / push đổi code production.
+- Lưu ý: nightly vẫn về muộn nhiều tiếng so lịch 02:00 VN (GitHub schedule delay); thời gian chạy ổn định ~12 phút. Nightly 16/12 chưa chạy lúc kiểm Day 86 (~13:00 VN).
+- Flake console e2e run push f12a8aa (48665392561): lỗi thật từ artifact e2e-shots là `[global-error] khong-co-ma` ở /hoa-tuoi @1440x1000 — không phải #418 (đếm 418/Hydration trong log: 0), không phải "Connection closed". Counter riêng "[global-error] shop (CI)": 1 lần. Harness đã in message+URL+viewport trong e2e.log; log job CI chỉ tail 120 dòng nên dòng FAIL không hiện ở đó.
+- Deployment: HEAD 72a9bcb, live 977bd0e, lệch do chỉ đổi docs (đã xác nhận bằng diff 2 file), chưa rõ vì sao không deploy — không có deployment 72a9bcb trên Vercel, không có status/check Vercel trên GitHub cho commit này, connector get_project không lộ cấu hình Git/Ignored Build Step. Run push 72a9bcb (49074870157) success toàn bộ.
 - Lưu ý cũ: workflow CI chỉ tạo 08/12 18:56 nên không có run schedule nào trước 09/12.
 
 ## Checklist Day 81 (11/12) — kiểm nhẹ
@@ -35,6 +37,11 @@
 - Workflow live vẫn khớp docs/ci/ci.yml.txt (2 chỗ comment không ảnh hưởng đã biết).
 - Baseline 21/3/4 (nếu kiểm).
 
-## XFF — CHƯA KIỂM (Vercel đã connected 13/12)
-- Day 83: `vercel status` = connected (trước đó not_connected, Henry bỏ qua tạm thời 09/12). Đã kiểm ngay trong lượt: project flowershop, production READY ở 977bd0e, có preview READY (dependabot), nhưng runtime logs không lộ header/IP và app không có route chẩn đoán → chuỗi XFF thực vẫn chưa quan sát được. Không đánh dấu xanh, không gộp vào kết quả xanh.
-- Cần Claude chốt cách kiểm tiếp (route chẩn đoán an toàn hay thăm dò trên preview); không gửi XFF giả lên live.
+## XFF — CHƯA KIỂM (Claude đã duyệt route chẩn đoán trên preview, verdict Ngày 83)
+- Day 83: `vercel status` = connected. Production READY ở 977bd0e, runtime logs không lộ header/IP, app không có route chẩn đoán → chuỗi XFF thực chưa quan sát được. Không đánh dấu xanh, không gộp vào kết quả xanh.
+- Verdict Ngày 83 duyệt: nhánh riêng từ 977bd0e, không merge main, giữ Deployment Protection, route dùng đúng hàm lấy IP của app, chỉ trả dữ liệu dẫn xuất (không dump header, không log IP), thử 3 ca (không gửi / XFF giả 203.0.113.7 / XFF nhiều hop + x-real-ip giả), PASS khi giá trị giả không bao giờ thành IP app dùng, ghi "đo trên preview", xong xóa nhánh.
+- Day 86: chưa làm trong lượt kiểm nhẹ (đẩy nhánh + preview vượt phạm vi kiểm nhẹ) — chờ Henry/Claude xếp lượt riêng. Nếu đẩy nhánh mà không thấy preview thì dừng và báo, không deploy tay (liên quan việc 72a9bcb không có deployment, nguyên nhân chưa rõ).
+
+## Mục A Day 86 — CHƯA KIỂM (thiếu phê duyệt đọc key)
+- Day 86 (16/12): chưa làm được vì đọc key backup ở Vercel Production cần Henry phê duyệt rõ ràng (verdict Ngày 83) và lượt tự động chưa có phê duyệt đó; workspace cũng không có file backup live hiện tại. Không tự đọc secret, không bịa key, không ghi là đã làm.
+- Cần Henry: duyệt đọc key Production qua connector + chốt file backup live sẽ dùng; sau đó restore vào DB riêng theo scripts/restore-drill.sh, tiêu chí đạt như mục A ở trên.
