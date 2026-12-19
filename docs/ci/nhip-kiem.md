@@ -1,7 +1,7 @@
 # Nhịp kiểm nhẹ CI — quy tắc giãn nhịp (ĐÃ CHỐT, Henry đồng ý 11/12)
 
 ## Nhịp hiện tại
-- Kiểm nhẹ mỗi 3 ngày từ Day 83 (13/12): nightly 11/12 + 12/12 đều success nên đã giãn nhịp theo quy tắc đã chốt; cron 72h. Day 86 (16/12) đã kiểm: 7 nightly xanh liên tiếp, giữ nhịp 3 ngày, lượt sau Day 89 (19/12). Trước đó cách ngày: Day 79, 81, 83 (verdict Claude Ngày 77).
+- Kiểm nhẹ mỗi 3 ngày từ Day 83 (13/12): nightly 11/12 + 12/12 đều success nên đã giãn nhịp theo quy tắc đã chốt; cron 72h. Day 86 (16/12) đã kiểm: 7 nightly xanh liên tiếp. Day 89 (19/12) đã kiểm: 11 nightly xanh liên tiếp, giữ nhịp 3 ngày, lượt sau Day 92 (22/12). Trước đó cách ngày: Day 79, 81, 83 (verdict Claude Ngày 77).
 - Mỗi lần kiểm: health đúng head, smoke-live 22/22, run mới nhất trên main còn xanh, nightly (nếu đã chạy), audit fail-closed, workflow live khớp `docs/ci/ci.yml.txt`.
 - Thoát nhịp cách ngày ngay trong ngày nếu: Henry kết nối Vercel, health SHA đổi, smoke-live rớt, baseline đổi (verdict Ngày 77).
 
@@ -21,12 +21,12 @@
 - Claude đề nghị (follow-up 11/12): nếu Day 83 không đạt điều kiện giãn nhịp thì mục A vẫn giữ 16/12, trừ khi nguyên nhân không đạt là nightly đỏ liên quan đến database hoặc migration.
 - Chuẩn bị trước 16/12: chốt bản backup sẽ dùng, restore vào database riêng (không đụng production); tiêu chí đạt: restore không lỗi, schema khớp, số dòng các bảng chính khớp mốc lúc backup, app chạy smoke được trên bản restore.
 
-## Đếm nightly xanh liên tiếp (cập nhật 16/12, Day 86)
-- Nightly xanh liên tiếp: **7** — 09/12 (48225100879) + 10/12 (48500945047) + 11/12 (48755408812) + 12/12 (48960730220) + 13/12 (49083996032, 72a9bcb, 11m53s, chạy 14:51 VN) + 14/12 (49244652326, 72a9bcb, 12m41s, chạy 15:29 VN) + 15/12 (49564400135, 72a9bcb, 12m29s, chạy 21:33 VN); cả 7 đều success, 7/7 job xanh, nightly audit `found 0 vulnerabilities` (kiểm log 15/12).
+## Đếm nightly xanh liên tiếp (cập nhật 19/12, Day 89)
+- Nightly xanh liên tiếp: **11** — 09/12 (48225100879) + 10/12 (48500945047) + 11/12 (48755408812) + 12/12 (48960730220) + 13/12 (49083996032) + 14/12 (49244652326) + 15/12 (49564400135) + 16/12 15:53 VN (49757804766, 5d00c1b, 12m17s) + 17/12 07:43 VN (49944076914, 5d00c1b, 12m22s) + 18/12 05:39 VN (50175055181, 5d00c1b, 12m33s) + 19/12 05:37 VN (50403151933, 5d00c1b, 12m07s); cả 11 đều success, 7/7 job xanh, nightly audit mới nhất `found 0 vulnerabilities` (kiểm log 19/12).
 - Giữ nhịp mỗi 3 ngày. Quay lại cách ngày nếu nightly đỏ / CVE mới / push đổi code production.
 - Lưu ý: nightly vẫn về muộn nhiều tiếng so lịch 02:00 VN (GitHub schedule delay); thời gian chạy ổn định ~12 phút. Nightly 16/12 chưa chạy lúc kiểm Day 86 (~13:00 VN).
 - Flake console e2e run push f12a8aa (48665392561): lỗi thật từ artifact e2e-shots là `[global-error] khong-co-ma` ở /hoa-tuoi @1440x1000 — không phải #418 (đếm 418/Hydration trong log: 0), không phải "Connection closed". Counter riêng "[global-error] shop (CI)": 1 lần. Harness đã in message+URL+viewport trong e2e.log; log job CI chỉ tail 120 dòng nên dòng FAIL không hiện ở đó.
-- Deployment: HEAD 72a9bcb, live 977bd0e, lệch do chỉ đổi docs (đã xác nhận bằng diff 2 file), chưa rõ vì sao không deploy — không có deployment 72a9bcb trên Vercel, không có status/check Vercel trên GitHub cho commit này, connector get_project không lộ cấu hình Git/Ignored Build Step. Run push 72a9bcb (49074870157) success toàn bộ.
+- Deployment: HEAD 5d00c1b, live 977bd0e, lệch do chỉ đổi docs (đã xác nhận bằng diff 3 file), chưa rõ vì sao không deploy — Vercel không deploy 72a9bcb lẫn 5d00c1b; Henry kiểm tra Vercel Settings → Git / GitHub Vercel App connection. Run push 5d00c1b (49732088982) success toàn bộ.
 - Lưu ý cũ: workflow CI chỉ tạo 08/12 18:56 nên không có run schedule nào trước 09/12.
 
 ## Checklist Day 81 (11/12) — kiểm nhẹ
@@ -44,4 +44,4 @@
 
 ## Mục A Day 86 — CHƯA KIỂM (thiếu phê duyệt đọc key)
 - Day 86 (16/12): chưa làm được vì đọc key backup ở Vercel Production cần Henry phê duyệt rõ ràng (verdict Ngày 83) và lượt tự động chưa có phê duyệt đó; workspace cũng không có file backup live hiện tại. Không tự đọc secret, không bịa key, không ghi là đã làm.
-- Cần Henry: duyệt đọc key Production qua connector + chốt file backup live sẽ dùng; sau đó restore vào DB riêng theo scripts/restore-drill.sh, tiêu chí đạt như mục A ở trên.
+- Henry quyết 16/12 hoãn diễn tập ('Chưa làm diễn tập, để sau') — không nhắc lại; chỉ chạy khi Henry duyệt đọc key Production + chốt file backup live sẽ dùng, restore vào DB riêng theo scripts/restore-drill.sh.
