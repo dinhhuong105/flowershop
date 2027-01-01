@@ -160,7 +160,7 @@ jobs:
       - run: npm run test:db > test-db.log 2>&1 || (tail -n 100 test-db.log; exit 1)
       - name: Lưu log test:db
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-db-log
           path: test-db.log
@@ -266,7 +266,7 @@ jobs:
       - run: npm run test:e2e > e2e.log 2>&1 || (tail -n 120 e2e.log; exit 1)
       - name: Lưu log + ảnh e2e
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-shots
           path: |
